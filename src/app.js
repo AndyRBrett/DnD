@@ -6682,10 +6682,12 @@ $("adv-open").onclick = async () => {
 let characterDraft = null;
 function drawCharacterMaker() {
   $("char-new").hidden = !isHost || !state?.ai || ended || !backend.dmAsk;
-  if (!$("char-level").value) $("char-level").value = String(partyLevel());
+  // The party's level once it has loaded, unless the host has typed one.
+  if (state?.party?.length && !$("char-level").dataset.edited) $("char-level").value = String(partyLevel());
   $("char-add").disabled = (state?.party?.length ?? 0) >= 8;
   $("char-add").textContent = (state?.party?.length ?? 0) >= 8 ? "The table is full (eight characters)" : "Add to this table";
 }
+$("char-level").oninput = () => { $("char-level").dataset.edited = "1"; };
 $("char-go").onclick = async () => {
   const concept = $("char-concept").value.trim();
   if (!concept) { $("char-status").textContent = "Describe the character first."; return; }
@@ -6708,8 +6710,11 @@ $("char-go").onclick = async () => {
 };
 $("char-add").onclick = async () => {
   if (!characterDraft || (state?.party?.length ?? 0) >= 8) return;
-  let name = characterDraft.name;
-  if (state.party.some(member => member.name.toLowerCase() === name.toLowerCase())) name += " II";
+  // A name already at the table gets the next free numeral (II, III, …): HP,
+  // resources and sheets are all kept by name.
+  const taken = new Set(state.party.map(member => member.name.toLowerCase()));
+  const numerals = ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX"];
+  const name = [characterDraft.name, ...numerals.map(numeral => characterDraft.name + " " + numeral)].find(option => !taken.has(option.toLowerCase()));
   $("char-add").disabled = true;
   try {
     await backend.saveParty(room, [...state.party.map(({ name, role, moves }) => ({ name, role, moves })), { name, role: characterDraft.role, moves: characterDraft.moves }]);

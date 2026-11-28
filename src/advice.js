@@ -341,7 +341,7 @@ export const characterSystem = [
   "You build a player character for an in-person Dungeons & Dragons 5th edition game from the DM's concept, as a sheet the DM's app can use.",
   "Use standard 5th edition rules: a class, subclass, ancestry, and features a typical table allows, legal for the level asked (default: the level of the characters in PARTY). Use the standard array plus ancestry bonuses and typical choices for the concept, then derive proficiency bonus, AC, hit points (average per level), attack bonuses, and spell save DC from them.",
   "name is a fitting name that no one in PARTY already has. role is one line like \"Halfling Thief rogue · Level 10 · AC 15\", adding \" · spell DC 15, +7\" for a spellcaster. hp is the maximum hit points; ac is the armor class.",
-  "moves lists everything the character uses at the table, one entry each: kind is combat, danger, explore, social, aid, or any (when it's used); name is the ability, or a few related spells joined by commas; detail is one plain sentence with what the table needs: to-hit and damage dice, save and DC, range, action or bonus action, uses and when they come back, concentration. Include the main attacks, class and subclass features, spells grouped by use, proficient skills with their bonuses (\"Stealth, Perception — Proficient: +9, +5.\"), and senses. Twelve to thirty entries.",
+  "moves lists everything the character uses at the table, one entry each: kind is combat, danger, explore, social, aid, or any (when it's used); name is the ability, or a few related spells joined by commas; detail is one plain sentence with what the table needs: to-hit and damage dice, save and DC, range, action or bonus action, uses and when they come back, concentration. Include the main attacks, class and subclass features, spells grouped by use, proficient skills with their bonuses (\"Stealth, Perception — Proficient: +9, +5.\"), and senses. Twelve to twenty-five entries, each detail under 160 characters: the whole sheet must fit in 4,500 characters.",
   "backstory is two or three sentences the DM can use as hooks, tied to the campaign when it fits.",
   "Write every description in your own words."
 ].join("\n");
@@ -495,13 +495,17 @@ export async function readAdventure(response, onUsage) {
 
 // Returns { name, role, hp, ac, moves (the sheet's lines, "kind | name — detail"), backstory }.
 const MOVE_KINDS = ["combat", "danger", "explore", "social", "aid", "any"];
+export const SHEET_CHARS = 5000; // what the local party endpoint and dnd_clean_party keep
 export async function readCharacter(response, onUsage) {
   const answer = await readJsonAnswer(response, onUsage);
   const clean = (value, max) => String(value ?? "").replace(/[\n|]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
   const moves = (Array.isArray(answer.moves) ? answer.moves : []).slice(0, 40)
     .map(move => ({ kind: MOVE_KINDS.includes(move.kind) ? move.kind : "any", name: clean(move.name, 80).replace(/ — /g, " - "), detail: clean(move.detail, 300) }))
     .filter(move => move.name)
-    .map(move => move.kind + " | " + move.name + (move.detail ? " — " + move.detail : ""));
+    .map(move => move.kind + " | " + move.name + (move.detail ? " — " + move.detail : ""))
+    // A sheet is stored up to SHEET_CHARS: whole lines that wouldn't fit are
+    // left off here, so what the preview shows is what gets saved.
+    .reduce((kept, line) => [...kept.lines, line].join("\n").length <= SHEET_CHARS ? { lines: [...kept.lines, line] } : kept, { lines: [] }).lines;
   const character = {
     name: clean(answer.name, 40),
     role: clean(answer.role, 120),

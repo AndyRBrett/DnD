@@ -544,3 +544,13 @@ test("starting something new: an adventure from scratch and a character sheet, h
   assert.ok(body.system.includes("player character"));
   assert.deepEqual(body.output_config.format.schema.properties.moves.items.properties.kind.enum, ["combat", "danger", "explore", "social", "aid", "any"]);
 });
+
+test("a generated sheet fits what the party store keeps, dropping whole lines rather than cutting one", async () => {
+  const { readCharacter, SHEET_CHARS } = await import("../src/advice.js");
+  const moves = Array.from({ length: 40 }, (_, index) => ({ kind: "combat", name: "Ability " + index, detail: "x".repeat(290) }));
+  const sheet = await readCharacter(Response.json({ stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ name: "Pip", role: "Rogue · Level 3", hp: 20, ac: 14, backstory: "", moves }) }] }));
+  assert.ok(sheet.moves.length <= SHEET_CHARS && SHEET_CHARS === 5000);
+  const lines = sheet.moves.split("\n");
+  assert.ok(lines.length > 10 && lines.length < 40);
+  assert.ok(lines.every(line => line.endsWith("x".repeat(290))), "no line is cut short");
+});
