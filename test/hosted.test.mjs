@@ -226,6 +226,12 @@ test("the AI DM narrates each new round of a fight, and a requested roll closes 
   assert.match(advice, /Narrate the fight since your last update like a DM at the table/);
   assert.match(advice, /mid-round after a few attacks or a big moment/);
   assert.match(step, /fightNarrationDue\(\{ beats: fightBeats\(since\), every: aiDmNarrateEvery\(\)/);
+  // A DM move goes first, and the host's steer is trimmed so the 600-character limit never cuts the move.
+  const withMove = new Function("return " + app.match(/const withMove = (\(steer, move\) => \{[\s\S]+?\n\});/)[1])();
+  const move = "Bring in a memorable NPC who fits this scene.";
+  const combined = withMove("x".repeat(600), move);
+  assert.ok(combined.length <= 600 && combined.startsWith(move));
+  assert.equal(withMove("  ", move), move);
 });
 
 test("the DM tab has a shortcut row: a chip per card that's showing, which scrolls to it and opens it", async () => {
