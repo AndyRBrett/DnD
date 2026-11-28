@@ -472,6 +472,29 @@
               <summary>Adventure notes (players never see these)</summary>
               <textarea id="ai-dm-notes" rows="5" maxlength="3000" aria-label="Adventure notes" placeholder="The secret, the villain's goal, the scenes, what's behind each door. Leave empty and Claude improvises from the story."></textarea>
             </details>
+            <details id="ai-dm-new" class="ai-dm-new">
+              <summary>✨ Start a new adventure</summary>
+              <p class="fineprint">Claude writes a secret plan (threat, scenes, clues, NPCs, fights, ending) sized for this party, and an opening to read out. Nothing posts until you tap.</p>
+              <textarea id="adv-prompt" rows="3" maxlength="500" aria-label="What kind of story" placeholder="What kind of story? A heist in a floating city, a haunted lighthouse… or leave it empty and be surprised."></textarea>
+              <label class="ai-dm-pace">It's
+                <select id="adv-kind">
+                  <option value="campaign">The next chapter of the campaign</option>
+                  <option value="standalone">A standalone one-shot</option>
+                </select>
+              </label>
+              <button id="adv-go" class="ghost" type="button">Write the adventure</button>
+              <p id="adv-status" class="fineprint" role="status"></p>
+              <div id="adv-out" class="dm-ask-out" hidden>
+                <h3 id="adv-title"></h3>
+                <p id="adv-pitch" class="fineprint"></p>
+                <p><strong>Opening:</strong> <span id="adv-opening"></span></p>
+                <details><summary>Secret notes</summary><p id="adv-notes" class="adv-notes"></p></details>
+                <div class="controls">
+                  <button id="adv-use" class="cta" type="button">Use as adventure notes</button>
+                  <button id="adv-open" class="ghost" type="button">Post the opening</button>
+                </div>
+              </div>
+            </details>
             <label class="check"><input type="checkbox" id="ai-dm-auto"> Autopilot: take DM turns when everyone has acted, and run fights</label>
             <label class="ai-dm-pace">Difficulty
               <select id="ai-dm-difficulty">
@@ -532,6 +555,21 @@
           <summary class="card-summary">Edit character sheets</summary>
           <p class="fineprint">One ability per line. Start with <code>combat</code>, <code>danger</code>, <code>explore</code>, <code>social</code>, <code>aid</code>, or <code>any</code>, then <code>|</code>, the name, <code>—</code>, and any cost or limit. Use <code>check</code> for abilities the DM hasn't confirmed: they show on the sheet but are never suggested. Example: <code>combat | Sacred Flame — action, visible creature in range, no spell slot.</code></p>
           <form id="party-form"><div id="roster"></div><button type="submit" class="cta">Save characters</button></form>
+          <div id="char-new" class="char-new" hidden>
+            <h3>✨ Create a character</h3>
+            <p class="fineprint">Claude builds a full 5e sheet from a concept, in this app's format. Check it, then add it to the table; edit it here like any sheet.</p>
+            <textarea id="char-concept" rows="2" maxlength="400" aria-label="Character concept" placeholder="A halfling rogue who used to deal cards at the casino; quick hands, quicker mouth."></textarea>
+            <label class="ai-dm-pace">Level <input id="char-level" type="number" min="1" max="20" inputmode="numeric"></label>
+            <button id="char-go" class="ghost" type="button">Build the character</button>
+            <p id="char-status" class="fineprint" role="status"></p>
+            <div id="char-out" class="dm-ask-out" hidden>
+              <h3 id="char-name"></h3>
+              <p id="char-role" class="fineprint"></p>
+              <p id="char-backstory"></p>
+              <pre id="char-moves" class="char-moves"></pre>
+              <button id="char-add" class="cta" type="button">Add to this table</button>
+            </div>
+          </div>
         </details>
         <details id="history-editor" class="card" hidden>
           <summary class="card-summary">Campaign history <span id="history-size"></span></summary>

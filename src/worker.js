@@ -60,7 +60,9 @@ async function askClaude(apiKey, code, character, scenes, party, question = "", 
 async function dmAsk(request, db, room, code, env, body) {
   if (request.headers.get("x-table-host") !== room.host) return json({ error: "Only the DM can ask this." }, 403);
   const prompt = typeof body.prompt === "string" ? body.prompt.trim().slice(0, 600) : "";
-  if (!prompt && body.mode !== "run") return json({ error: body.mode === "enemies" ? "Describe the enemies you want." : "Ask the assistant something." }, 400);
+  if (!prompt && body.mode !== "run" && body.mode !== "adventure") {
+    return json({ error: body.mode === "enemies" ? "Describe the enemies you want." : body.mode === "character" ? "Describe the character you want." : "Ask the assistant something." }, 400);
+  }
   const usage = aiUsage.get(code) ?? { count: 0, last: new Map() };
   const run = body.mode === "run";
   const slot = run ? -2 : -1;
@@ -84,7 +86,8 @@ async function dmAsk(request, db, room, code, env, body) {
       return json(await readAiDm(response, sheets, logTokens("run")));
     }
     const response = await fetch(CLAUDE_URL, { ...dmRequest(env.ANTHROPIC_API_KEY, body.mode, { scenes, party, prompt, table, recap }), signal: AbortSignal.timeout(60000) });
-    return json(body.mode === "enemies" ? await readEnemies(response, logTokens(body.mode)) : await readDmHelp(response, logTokens(body.mode)));
+    const read = { enemies: readEnemies, adventure: readAdventure, character: readCharacter }[body.mode] ?? readDmHelp;
+    return json(await read(response, logTokens(body.mode)));
   } catch (error) {
     if (!(error instanceof AdviceError)) console.error(error);
     return json({ error: error instanceof AdviceError ? error.message : "Claude could not answer. Try again." }, 502);
@@ -137,7 +140,7 @@ const endpoints = {
   async advise(request, db, room, code, env) {
     if (!env.ANTHROPIC_API_KEY) return json({ error: "Claude suggestions are off on this server." }, 404);
     const body = await request.json();
-    if (body.mode === "enemies" || body.mode === "dm" || body.mode === "run") return await dmAsk(request, db, room, code, env, body);
+    if (DM_TOOL_MODES.includes(body.mode) || body.mode === "run") return await dmAsk(request, db, room, code, env, body);
     const index = Number(body.character);
     const party = importHistory(JSON.parse(room.party));
     const character = party[index];
