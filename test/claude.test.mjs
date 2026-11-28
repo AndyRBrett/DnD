@@ -499,11 +499,48 @@ test("every request keeps cache lifetimes in order (no 1-hour block after a 5-mi
   for (const withRecap of [null, recap]) {
     for (const history of ["", "Campaign notes."]) {
       assert.ok(ordered(claudeRequest("k", { name: "Arcturus", moves: "" }, scenes, history, [], "", "", withRecap)));
-      assert.ok(ordered(dmRequest("k", "dm", { scenes, history, recap: withRecap, prompt: "?" })));
+      for (const mode of ["dm", "enemies", "adventure", "character"]) assert.ok(ordered(dmRequest("k", mode, { scenes, history, recap: withRecap, prompt: "?" })), mode);
       // The case that broke the first AI DM practice table once its recap was written.
       const turn = aiDmRequest("k", { scenes, history, party: sheetsFor, notes: "Secret.", recap: withRecap });
       assert.ok(ordered(turn), "AI DM request, recap " + Boolean(withRecap) + ", history " + Boolean(history));
       assert.ok(JSON.parse(turn.body).messages[0].content.filter(block => block.cache_control).length <= 4);
     }
   }
+});
+
+test("starting something new: an adventure from scratch and a character sheet, host only", async () => {
+  const { post, host } = await room({ DB: openDatabase(), ANTHROPIC_API_KEY: "test-key" });
+  reply = () => ({ stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({
+    title: "The Drowned Lantern", pitch: "A lighthouse has gone dark.", notes: "PREMISE: a keeper bargained with the sea.\nTHREAT: …", opening: "Salt wind tugs at your cloaks." }) }] });
+  assert.equal((await post("/advise", { mode: "adventure" })).status, 403, "players can't ask");
+  const adventure = await post("/advise", { mode: "adventure", prompt: "" }, { "x-table-host": host });
+  assert.equal(adventure.status, 200, "the pitch is optional");
+  assert.deepEqual(adventure.body, { title: "The Drowned Lantern", pitch: "A lighthouse has gone dark.", notes: "PREMISE: a keeper bargained with the sea.\nTHREAT: …", opening: "Salt wind tugs at your cloaks." });
+  let { body } = requests.at(-1);
+  assert.ok(body.system.includes("ready-to-run adventure"));
+  assert.deepEqual(body.output_config.format.schema.required, ["title", "pitch", "notes", "opening"]);
+  assert.match(body.messages[0].content.at(-1).text, /THE ADVENTURE THE DM WANTS:\n\(no preference: surprise us\)/);
+  assert.match(body.messages[0].content.at(-1).text, /Logan Ninefingers/, "sized for the party");
+
+  await new Promise(resolve => setTimeout(resolve, 0));
+  reply = () => ({ stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({
+    name: "Pip Quickfingers", role: "Halfling Thief rogue · Level 10 · AC 15", hp: 999, ac: 15, backstory: "Dealt cards at the casino.",
+    moves: [{ kind: "combat", name: "Rapier", detail: "+9 to hit, 1d8+5 piercing.\nSneak Attack 5d6 once a turn." },
+      { kind: "sorcery", name: "Cunning Action — Dash | Hide", detail: "Bonus action." }, { kind: "explore", name: "", detail: "dropped" }] }) }] });
+  assert.equal((await post("/advise", { mode: "character", prompt: " " }, { "x-table-host": host })).status, 400, "a concept is needed");
+  const realNow = Date.now;
+  Date.now = () => realNow() + 60000; // past the DM tools' cooldown
+  try {
+    const character = await post("/advise", { mode: "character", prompt: "Level 10. A halfling card sharp." }, { "x-table-host": host });
+    assert.equal(character.status, 200);
+    assert.equal(character.body.name, "Pip Quickfingers");
+    assert.equal(character.body.hp, 500, "clamped");
+    assert.equal(character.body.moves, "combat | Rapier — +9 to hit, 1d8+5 piercing. Sneak Attack 5d6 once a turn.\nany | Cunning Action - Dash Hide — Bonus action.",
+      "the app's sheet format: one line each, a known kind, no stray | or — in the name");
+  } finally {
+    Date.now = realNow;
+  }
+  ({ body } = requests.at(-1));
+  assert.ok(body.system.includes("player character"));
+  assert.deepEqual(body.output_config.format.schema.properties.moves.items.properties.kind.enum, ["combat", "danger", "explore", "social", "aid", "any"]);
 });

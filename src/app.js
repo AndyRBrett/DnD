@@ -5573,6 +5573,7 @@ function setHost(value) {
   isHost = value;
   $("table").classList.toggle("player-room", !isHost);
   for (const id of ["host", "party-editor", "close-wrap"]) $(id).hidden = !isHost;
+  drawCharacterMaker();
   if (state) renderStory();
   $("history-editor").hidden = !isHost || !backend.saveHistory;
   $("tab-dm").hidden = !isHost;
@@ -6632,6 +6633,100 @@ $("ai-dm-undo").onclick = async () => {
     $("ai-dm-undo").disabled = false;
   }
 };
+// ── Starting something new: an adventure from scratch, and a new character ──
+let adventureDraft = null;
+$("adv-go").onclick = async () => {
+  const button = $("adv-go");
+  button.disabled = true;
+  $("adv-status").textContent = "Claude is writing the adventure (up to a minute)…";
+  try {
+    const pitch = $("adv-prompt").value.trim();
+    const kind = $("adv-kind").value === "standalone" ? "A standalone one-shot, not tied to the campaign so far." : "The next chapter of this campaign, building on its history and open threads.";
+    adventureDraft = await backend.dmAsk(room, "adventure", (kind + " " + pitch).trim(), dmTableState());
+    $("adv-title").textContent = adventureDraft.title;
+    $("adv-pitch").textContent = adventureDraft.pitch;
+    $("adv-opening").textContent = adventureDraft.opening;
+    $("adv-notes").textContent = adventureDraft.notes;
+    $("adv-out").hidden = false;
+    $("adv-status").textContent = "Read it over: use the notes to have the AI DM run it, and post the opening when the table's ready.";
+  } catch (error) {
+    $("adv-status").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+$("adv-use").onclick = () => {
+  if (!adventureDraft) return;
+  if ($("ai-dm-notes").value.trim() && !window.confirm("Replace your adventure notes with " + (adventureDraft.title || "this adventure") + "?")) return;
+  $("ai-dm-notes").value = (adventureDraft.title ? adventureDraft.title.toUpperCase() + "\n" : "") + adventureDraft.notes;
+  storage.set(AI_DM_NOTES(), $("ai-dm-notes").value);
+  $("ai-dm-notes").closest("details")?.setAttribute("open", "");
+  $("adv-status").textContent = "Saved as this table's adventure notes. The AI DM reads them every turn; players never see them.";
+};
+$("adv-open").onclick = async () => {
+  if (!adventureDraft) return;
+  $("adv-open").disabled = true;
+  try {
+    await backend.postScene(room, adventureDraft.opening);
+    // The opening is the DM's turn: the autopilot waits for the players' answers to it.
+    aiDmMark([]);
+    $("adv-status").textContent = "Opening posted to the table.";
+    await sync();
+  } catch (error) {
+    $("adv-status").textContent = error.message;
+  } finally {
+    $("adv-open").disabled = false;
+  }
+};
+
+let characterDraft = null;
+function drawCharacterMaker() {
+  $("char-new").hidden = !isHost || !state?.ai || ended || !backend.dmAsk;
+  if (!$("char-level").value) $("char-level").value = String(partyLevel());
+  $("char-add").disabled = (state?.party?.length ?? 0) >= 8;
+  $("char-add").textContent = (state?.party?.length ?? 0) >= 8 ? "The table is full (eight characters)" : "Add to this table";
+}
+$("char-go").onclick = async () => {
+  const concept = $("char-concept").value.trim();
+  if (!concept) { $("char-status").textContent = "Describe the character first."; return; }
+  const level = Math.max(1, Math.min(20, Math.round(Number($("char-level").value) || partyLevel())));
+  $("char-go").disabled = true;
+  $("char-status").textContent = "Claude is building the sheet (up to a minute)…";
+  try {
+    characterDraft = await backend.dmAsk(room, "character", "Level " + level + ". " + concept, "");
+    $("char-name").textContent = characterDraft.name;
+    $("char-role").textContent = characterDraft.role + " · " + characterDraft.hp + " HP";
+    $("char-backstory").textContent = characterDraft.backstory;
+    $("char-moves").textContent = characterDraft.moves;
+    $("char-out").hidden = false;
+    $("char-status").textContent = "Check the sheet against the rules your table uses before adding it.";
+  } catch (error) {
+    $("char-status").textContent = error.message;
+  } finally {
+    $("char-go").disabled = false;
+  }
+};
+$("char-add").onclick = async () => {
+  if (!characterDraft || (state?.party?.length ?? 0) >= 8) return;
+  let name = characterDraft.name;
+  if (state.party.some(member => member.name.toLowerCase() === name.toLowerCase())) name += " II";
+  $("char-add").disabled = true;
+  try {
+    await backend.saveParty(room, [...state.party.map(({ name, role, moves }) => ({ name, role, moves })), { name, role: characterDraft.role, moves: characterDraft.moves }]);
+    await sync();
+    const index = state.party.findIndex(member => member.name === name);
+    if (index >= 0 && hpAvailable()) await backend.setHp(room, index, { hp: characterDraft.hp, max: characterDraft.hp, temp: 0, ac: characterDraft.ac }).catch(() => {});
+    $("char-status").textContent = name + " joined the table. Players pick them from the character list.";
+    $("char-out").hidden = true;
+    characterDraft = null;
+    await sync();
+  } catch (error) {
+    $("char-status").textContent = /five characters/i.test(error.message) ? "Adding a sixth character needs the latest database update (migration 0019)." : error.message;
+  } finally {
+    drawCharacterMaker();
+  }
+};
+
 // Who at the table has been quiet lately (out of a fight), for the AI DM.
 function aiDmSpotlight() {
   const here = [...presentNames()];

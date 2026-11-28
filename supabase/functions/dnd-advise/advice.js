@@ -293,6 +293,59 @@ export const dmSystem = [
   "The DM updates are speech-to-text transcripts and may contain recognition errors or fragments; read them charitably and in context. A long session may begin with a recap of its earlier part, written from the transcript; treat it as what happened, and the lines after it as the newest."
 ].join("\n");
 
+// ── Starting something new: an adventure from scratch, and a new character ──
+// Host-only like the DM's other tools. The adventure comes back as secret
+// notes for the AI DM (or the human DM) plus an opening to read out; the
+// character as a sheet in the app's format.
+
+export const adventureSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["title", "pitch", "notes", "opening"],
+  properties: { title: { type: "string" }, pitch: { type: "string" }, notes: { type: "string" }, opening: { type: "string" } }
+};
+
+export const adventureSystem = [
+  "You write a ready-to-run adventure for the DM of an in-person Dungeons & Dragons 5th edition game. The DM (or the app's AI DM) will run it from your notes.",
+  "Fit it to PARTY: their classes, levels, and how many they are. If the DM asks for a standalone story or a one-shot, make it self-contained. Otherwise build on the campaign history and the session so far: open threads, NPCs, and places the party knows.",
+  "title is two to six words. pitch is one sentence the players can hear, with no secrets.",
+  "notes is the secret plan, plain text under 2,800 characters, as short labelled lines: PREMISE; THREAT (who or what, what they want, how they go about it); SCENES (three to five, each with a place, what happens, and a check or choice with its DC); CLUES (what reveals the secret, and where it's found); NPCS (name, what they want, their manner); FIGHTS (at most two, with the enemies by kind and rough challenge rating, sized for the party); TWIST; ENDING (what success and failure look like).",
+  "opening is the narration that starts the adventure, read aloud to the table: three to five vivid sentences in second person plural, ending on a clear invitation to act. Under 1,200 characters.",
+  "Write everything in your own words: no published adventure's plot, names, or text.",
+  "The DM updates are speech-to-text transcripts and may contain recognition errors; read them charitably. A long session may begin with a recap of its earlier part; treat it as what happened."
+].join("\n");
+
+export const characterSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["name", "role", "hp", "ac", "moves", "backstory"],
+  properties: {
+    name: { type: "string" },
+    role: { type: "string" },
+    hp: { type: "integer" },
+    ac: { type: "integer" },
+    moves: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["kind", "name", "detail"],
+        properties: { kind: { type: "string", enum: ["combat", "danger", "explore", "social", "aid", "any"] }, name: { type: "string" }, detail: { type: "string" } }
+      }
+    },
+    backstory: { type: "string" }
+  }
+};
+
+export const characterSystem = [
+  "You build a player character for an in-person Dungeons & Dragons 5th edition game from the DM's concept, as a sheet the DM's app can use.",
+  "Use standard 5th edition rules: a class, subclass, ancestry, and features a typical table allows, legal for the level asked (default: the level of the characters in PARTY). Use the standard array plus ancestry bonuses and typical choices for the concept, then derive proficiency bonus, AC, hit points (average per level), attack bonuses, and spell save DC from them.",
+  "name is a fitting name that no one in PARTY already has. role is one line like \"Halfling Thief rogue · Level 10 · AC 15\", adding \" · spell DC 15, +7\" for a spellcaster. hp is the maximum hit points; ac is the armor class.",
+  "moves lists everything the character uses at the table, one entry each: kind is combat, danger, explore, social, aid, or any (when it's used); name is the ability, or a few related spells joined by commas; detail is one plain sentence with what the table needs: to-hit and damage dice, save and DC, range, action or bonus action, uses and when they come back, concentration. Include the main attacks, class and subclass features, spells grouped by use, proficient skills with their bonuses (\"Stealth, Perception — Proficient: +9, +5.\"), and senses. Twelve to thirty entries.",
+  "backstory is two or three sentences the DM can use as hooks, tied to the campaign when it fits.",
+  "Write every description in your own words."
+].join("\n");
+
 // The story every DM ask carries: history and the session, cached.
 function storyBlocks(scenes, history, actions, recap = null) {
   const after = sinceRecap(scenes, actions, recap);
@@ -311,12 +364,23 @@ function storyBlocks(scenes, history, actions, recap = null) {
 
 // mode: "enemies" (stat blocks from a description) or "dm" (the assistant).
 // party: [{ name, role }] from the roster. table: the DM's TABLE STATE.
+const DM_MODES = {
+  enemies: { schema: enemySchema, system: enemySystem, ask: "THE ENEMIES THE DM WANTS:\n" },
+  dm: { schema: dmSchema, system: dmSystem, ask: "THE DM ASKS:\n" },
+  adventure: { schema: adventureSchema, system: adventureSystem, ask: "THE ADVENTURE THE DM WANTS:\n" },
+  character: { schema: characterSchema, system: characterSystem, ask: "THE CHARACTER THE DM WANTS:\n" }
+};
+export const DM_TOOL_MODES = Object.keys(DM_MODES);
+
+// mode: "enemies" (stat blocks from a description), "dm" (the assistant),
+// "adventure" (a new adventure; the prompt is optional) or "character" (a new
+// character from a concept).
 export function dmRequest(apiKey, mode, { scenes = [], history = "", actions = [], party = [], prompt = "", table = "", recap = null } = {}) {
-  const enemies = mode === "enemies";
+  const { schema, system, ask } = DM_MODES[mode] ?? DM_MODES.dm;
   const content = storyBlocks(scenes, history, actions, recap);
   content.push({ type: "text", text: "PARTY:\n" + party.map(member => "- " + member.name + (member.role ? " (" + member.role + ")" : "")).join("\n")
     + (String(table).trim() ? "\n\nTABLE STATE (from the DM's app, right now):\n" + String(table).trim().slice(0, 3000) : "")
-    + "\n\n" + (enemies ? "THE ENEMIES THE DM WANTS:\n" : "THE DM ASKS:\n") + String(prompt).trim().slice(0, 600) });
+    + "\n\n" + ask + (String(prompt).trim().slice(0, 600) || "(no preference: surprise us)") });
   return {
     method: "POST",
     headers: {
@@ -329,8 +393,8 @@ export function dmRequest(apiKey, mode, { scenes = [], history = "", actions = [
       model: CLAUDE_MODEL,
       max_tokens: 8000,
       fallbacks: "default",
-      output_config: { effort: "medium", format: { type: "json_schema", schema: enemies ? enemySchema : dmSchema } },
-      system: enemies ? enemySystem : dmSystem,
+      output_config: { effort: "medium", format: { type: "json_schema", schema } },
+      system,
       messages: [{ role: "user", content }]
     })
   };
@@ -414,6 +478,40 @@ export async function readDmHelp(response, onUsage) {
       line: String(idea.line ?? "").slice(0, 600)
     }))
   };
+}
+
+// Returns { title, pitch, notes, opening }.
+export async function readAdventure(response, onUsage) {
+  const answer = await readJsonAnswer(response, onUsage);
+  const adventure = {
+    title: String(answer.title ?? "").trim().slice(0, 80),
+    pitch: String(answer.pitch ?? "").trim().slice(0, 300),
+    notes: String(answer.notes ?? "").trim().slice(0, 3000),
+    opening: String(answer.opening ?? "").trim().slice(0, 1300)
+  };
+  if (!adventure.notes || !adventure.opening) throw new AdviceError("Claude didn't finish the adventure. Try again.");
+  return adventure;
+}
+
+// Returns { name, role, hp, ac, moves (the sheet's lines, "kind | name — detail"), backstory }.
+const MOVE_KINDS = ["combat", "danger", "explore", "social", "aid", "any"];
+export async function readCharacter(response, onUsage) {
+  const answer = await readJsonAnswer(response, onUsage);
+  const clean = (value, max) => String(value ?? "").replace(/[\n|]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+  const moves = (Array.isArray(answer.moves) ? answer.moves : []).slice(0, 40)
+    .map(move => ({ kind: MOVE_KINDS.includes(move.kind) ? move.kind : "any", name: clean(move.name, 80).replace(/ — /g, " - "), detail: clean(move.detail, 300) }))
+    .filter(move => move.name)
+    .map(move => move.kind + " | " + move.name + (move.detail ? " — " + move.detail : ""));
+  const character = {
+    name: clean(answer.name, 40),
+    role: clean(answer.role, 120),
+    hp: whole(answer.hp, 1, 500, 10),
+    ac: whole(answer.ac, 5, 30, 12),
+    moves: moves.join("\n"),
+    backstory: String(answer.backstory ?? "").trim().slice(0, 600)
+  };
+  if (!character.name || !moves.length) throw new AdviceError("Claude didn't finish the character. Try again.");
+  return character;
 }
 
 // ── Cost: what each call used, and the running recap ──
