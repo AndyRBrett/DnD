@@ -6647,11 +6647,17 @@ const AI_DM_MOVES = {
   spotlight: "Give the character who has done the least lately a moment that suits their sheet: a hook, a choice, or a question only they can answer.",
   wrap: "Bring tonight's session to a satisfying pause: resolve the current moment, start no new fight, and end on a hook for next time."
 };
+// The move goes first and the host's own steer is trimmed to fit, so the
+// 600-character limit downstream never cuts the move.
+const withMove = (steer, move) => {
+  const room = 600 - move.length - 7;
+  const own = String(steer).trim().slice(0, Math.max(0, room)).trim();
+  return own ? move + " Also: " + own : move;
+};
 for (const button of document.querySelectorAll("#ai-dm-moves [data-move]")) {
   button.onclick = () => {
     if (aiDmBusy) return;
-    const steer = $("ai-dm-steer").value.trim();
-    aiDmTurn((steer ? steer + " " : "") + AI_DM_MOVES[button.dataset.move], button.textContent.trim() + ".");
+    aiDmTurn(withMove($("ai-dm-steer").value, AI_DM_MOVES[button.dataset.move]), button.textContent.trim() + ".");
   };
 }
 $("ai-dm-form").onsubmit = event => {
