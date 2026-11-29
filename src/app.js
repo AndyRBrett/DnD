@@ -671,6 +671,7 @@ function applyRoom(fresh, { cached = false } = {}) {
   // Hurt by someone else while concentrating (the DM applied an enemy's hit).
   // Not against a cached snapshot: that damage may be hours old.
   if (previous && !previousCached && playsHere()) checkRemoteDamage(previous, fresh);
+  if (!previousCached && playsHere()) conditionsFromStory(fresh);
   if (!cached) concentrationEndsAtZero();
   if (boardMode) queueMicrotask(drawBoard);
   if (JSON.stringify(previous?.combat) !== JSON.stringify(fresh.combat)) combatChanged(previous);
@@ -2463,6 +2464,19 @@ const SOUNDS = {
 
 // Your turn, or the DM asking you for a roll: a chime and a buzz, on every
 // phone that plays (switch off per phone with the 🔔).
+// Bigger text on this phone, for reading across the table.
+const BIG_TEXT = "dnd-big-text";
+function drawBigText() {
+  const on = storage.get(BIG_TEXT) === "1";
+  document.documentElement.classList.toggle("big-text", on);
+  $("big-text").setAttribute("aria-pressed", String(on));
+  $("big-text").hidden = boardMode;
+}
+$("big-text").onclick = () => {
+  storage.set(BIG_TEXT, storage.get(BIG_TEXT) === "1" ? "0" : "1");
+  drawBigText();
+};
+queueMicrotask(drawBigText); // after the whole module has loaded (boardMode is set further down)
 const ALERTS = "dnd-alerts";
 const alertsOn = () => storage.get(ALERTS) !== "0";
 function drawAlerts() {
@@ -2727,6 +2741,21 @@ function drawDmTurn(current, order) {
   }
 }
 
+// Your turn with a condition on: what it does, and a tap to clear it.
+function drawTurnConditions(isMyTurn) {
+  const active = Object.entries(activeConditions()).filter(([name]) => name !== "Concentrating");
+  $("turn-conditions").hidden = !isMyTurn || !active.length;
+  if ($("turn-conditions").hidden) return;
+  $("turn-conditions").replaceChildren(...active.map(([name, level]) => {
+    const { icon, text } = conditionByName[name];
+    const item = document.createElement("li");
+    const clear = element("button", "quiet", "Clear");
+    clear.type = "button";
+    clear.onclick = () => setCondition(name, 0).then(drawCombat);
+    item.append(element("span", "", icon + " " + conditionLabel(name, level) + ": " + text), clear);
+    return item;
+  }));
+}
 function drawCombat() {
   drawHp();
   drawHitReport();
@@ -2758,6 +2787,7 @@ function drawCombat() {
   const next = order.find(entry => entry.key === nextKey);
   $("combat-round").textContent = String(combat.round);
   $("combat-head").classList.toggle("is-my-turn", Boolean(current && current.key === myKey));
+  drawTurnConditions(Boolean(current && current.key === myKey));
   $("combat-turn").textContent = !current ? (isHost ? "Ready when you are" : "Roll initiative")
     : current.key === myKey ? "Your turn!" : current.name + (current.kind === "enemy" ? " acts" : "'s turn");
   $("combat-next").textContent = !current ? (isHost ? "Tap Next turn to start round 1. Players can still add their initiative." : "The DM starts the first turn once everyone has rolled.")
@@ -3044,6 +3074,31 @@ function concentrationEndsAtZero() {
 // gets its own save (two hits between polls are two saves, and healing in
 // between can't hide one). Without a shared story (local server), fall back
 // to the drop in HP between two polls.
+// A condition line for a character ("is Prone ⤵️", "is no longer Prone",
+// "has Exhaustion level 2"), whoever posted it (the player, or the DM ruling
+// on an enemy's hit), sets it on every phone that plays that character.
+let conditionsSeen = null;
+function conditionsFromStory(fresh) {
+  if (!Array.isArray(fresh.actions)) return;
+  const newest = Math.max(0, ...fresh.actions.map(action => Number(action.id) || 0));
+  if (conditionsSeen === null) { conditionsSeen = newest; return; } // not the history
+  for (const action of [...fresh.actions].sort((a, b) => Number(a.id) - Number(b.id))) {
+    if (Number(action.id) <= conditionsSeen) continue;
+    const index = (fresh.party ?? []).findIndex(character => character.name === action.name);
+    const text = String(action.text);
+    const off = text.match(/^is no longer (\w+)/u);
+    const on = text.match(/^is (\w+)\b/u);
+    const tired = text.match(/^has Exhaustion level (\d)/u);
+    const name = tired ? "Exhaustion" : off ? off[1].replace(/^Exhausted$/, "Exhaustion") : on?.[1];
+    if (index < 0 || !conditionByName[name] || (on && name === "Concentrating" && !off)) continue;
+    const key = "dnd-conditions:" + room + ":" + index;
+    const saved = readJson(key, {});
+    if (off) delete saved[name]; else saved[name] = tired ? Number(tired[1]) : 1;
+    storage.set(key, JSON.stringify(saved));
+  }
+  conditionsSeen = Math.max(conditionsSeen, newest);
+  drawConditions();
+}
 function checkRemoteDamage(previous, fresh) {
   const me = Number($("character").value);
   const name = partyName(me);
@@ -3064,9 +3119,36 @@ function checkRemoteDamage(previous, fresh) {
 }
 // sameHit: more damage from a hit already applied (an attack's poison rider):
 // not a fresh hit, so no extra death-save failure or concentration save.
+// Undo the last HP change made on this phone (a mis-tap, the wrong
+// character): it puts back the exact HP and death saves from before.
+let hpUndo = null;
+function offerHpUndo(snapshot, change) {
+  clearTimeout(hpUndo?.timer);
+  hpUndo = { ...snapshot, timer: setTimeout(() => { hpUndo = null; $("undo-toast").hidden = true; }, 15000) };
+  $("undo-text").textContent = (change < 0 ? "−" + -change + " HP" : "+" + change + " HP") + " · " + partyName(snapshot.index).replace(/^The /, "");
+  $("undo-toast").hidden = false;
+}
+$("undo-hp").onclick = async () => {
+  if (!hpUndo) return;
+  const { index, record, death, timer } = hpUndo;
+  clearTimeout(timer);
+  hpUndo = null;
+  $("undo-toast").hidden = true;
+  state.hp = { ...state.hp, [partyName(index)]: record };
+  writeDeath(index, death);
+  drawCombat();
+  try {
+    await backend.setHp(room, index, record);
+    $("notice").textContent = partyName(index).replace(/^The /, "") + " is back to " + record.hp + " HP.";
+  } catch (error) {
+    $("notice").textContent = error.message;
+  }
+  sync();
+};
 async function adjustHp(index, change, status, { sameHit = false } = {}) {
   const record = hpRecord(index);
   if (!record) { status.textContent = "Set max HP first."; return; }
+  const snapshot = { index, record: { ...record }, death: { ...readDeath(index) } };
   state.hp = { ...state.hp, [partyName(index)]: changePartyHp(record, change) };
   // Hurt while already down: a death save failure, whoever entered the damage
   // (the DM's Apply too). Stable and hurt again: death saves start over.
@@ -3090,6 +3172,7 @@ async function adjustHp(index, change, status, { sameHit = false } = {}) {
   try {
     await backend.adjustHp(room, index, change);
     if (reminder) status.textContent = reminder;
+    offerHpUndo(snapshot, change);
   } catch (error) {
     status.textContent = error.message;
   }
@@ -5286,11 +5369,21 @@ function resolveRuling(id, option) {
   if (row) { row.choose(option); return; }
   const chosen = ruling.options[option];
   settleRuling(id);
+  if (chosen?.condition) { applyCondition(ruling.index, chosen.condition, ruling.source); return; }
   if (!chosen?.amount) return;
   addNarration(ruling.source + " deals " + ruling.who + " " + chosen.amount + " damage" + (chosen.note ?? "") + ".");
   const sameHit = hitLanded(ruling.hit);
   landHit(ruling.hit);
   adjustHp(ruling.index, -chosen.amount, $("ai-dm-status"), { sameHit });
+}
+// The condition an enemy's rider names, if any ("knocked prone" → Prone).
+const RIDER_CONDITIONS = ["Prone", "Poisoned", "Grappled", "Restrained", "Frightened", "Blinded", "Deafened", "Charmed", "Incapacitated", "Stunned", "Paralyzed", "Petrified", "Unconscious"];
+const riderCondition = effect => RIDER_CONDITIONS.find(name => new RegExp("\\b" + name + "\\b", "i").test(String(effect ?? ""))) ?? null;
+// Puts a condition on a character from the DM's phone: a story line that the
+// character's phone picks up ("is Prone ⤵️ (Guard's Shield Bash)").
+function applyCondition(index, name, source) {
+  if (!conditionByName[name]) return;
+  tellTable(index, "is " + name + " " + conditionByName[name].icon + (source ? " (" + source + ")" : ""));
 }
 const rulingId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 // A hit's weapon damage and its rider are one hit (one death-save failure at
@@ -5336,6 +5429,25 @@ function riderRow(rider, critical, index, who, source, landed = { done: false })
   if (!rider.damage) {
     text.textContent = "Plus: " + who + " makes a " + saveText + " or " + (rider.effect ?? "suffers the effect") + ". Ask them to roll it.";
     box.append(text);
+    // An effect that is a condition ("knocked prone", "poisoned until…"): one
+    // tap puts it on the character (their phone shows it and reminds them).
+    const condition = riderCondition(rider.effect);
+    if (!condition || !saveText) return box;
+    const status = element("span", "fineprint", "");
+    const failed = element("button", "danger-soft", "Failed: " + condition);
+    const saved = element("button", "ghost", "Saved");
+    failed.type = saved.type = "button";
+    const ruling = { id: rulingId(), hit: landed.id, index, who, source, text: source + " → " + who + ": " + text.textContent, options: [{ label: "Failed: " + condition, amount: 0, condition }, { label: "Saved", amount: 0 }] };
+    const settle = (chosen, note) => {
+      settleRuling(ruling.id);
+      failed.disabled = saved.disabled = true;
+      chosen.classList.add("is-chosen");
+      status.textContent = note;
+    };
+    failed.onclick = () => { settle(failed, who + " is " + condition + "."); applyCondition(index, condition, source); };
+    saved.onclick = () => settle(saved, who + " saved.");
+    box.append(failed, saved, status);
+    addRuling(ruling, option => [failed, saved][option]?.click());
     return box;
   }
   const extra = roll(critical ? critExpression(rider.damage) : rider.damage);
