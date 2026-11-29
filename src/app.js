@@ -235,11 +235,14 @@ function resetClaude() {
   $("claude-status").textContent = "";
 }
 
+let claudeAsking = false;
 async function askClaude(question = "") {
   const index = $("character").value;
   const sceneId = state?.scenes.at(-1)?.id;
-  const buttons = [$("ask-claude"), $("question-form").querySelector("button")];
+  // Every way to ask is off until the answer is in, so one tap is one Claude call.
+  const buttons = [$("ask-claude"), $("question-form").querySelector("button"), $("ask-know")];
   for (const button of buttons) button.disabled = true;
+  claudeAsking = true;
   $("claude-status").textContent = (question ? "Claude is thinking about your question" : "Claude is reading the whole story")
     + " (about a minute). Keep playing: the answer shows up here.";
   try {
@@ -266,6 +269,7 @@ async function askClaude(question = "") {
     $("claude-status").textContent = error.message || "Claude could not answer. Try again.";
   } finally {
     for (const button of buttons) button.disabled = false;
+    claudeAsking = false;
   }
 }
 
@@ -341,7 +345,7 @@ function claudeOption(option, characterIndex) {
 $("question-form").onsubmit = event => {
   event.preventDefault();
   const question = $("question-text").value.trim();
-  if (question) askClaude(question);
+  if (question && !claudeAsking) askClaude(question);
 };
 
 // ── Character sheet: stats, then Attacks / Spells by level / Features /
@@ -1505,6 +1509,7 @@ function drawAiDmRolls() {
   }));
 }
 $("ask-know").onclick = () => {
+  if (claudeAsking) return;
   const name = partyName(Number($("character").value))?.replace(/^The /, "") ?? "my character";
   // Within the 300-character question limit. Updates marked "🔒 To:" someone else are ones they missed.
   $("question-text").value = ("What does " + name + " know? Sum up what they saw, heard and learned, counting only updates they heard (not ones marked 🔒 To: others), then what they missed.").slice(0, 300);
