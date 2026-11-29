@@ -704,7 +704,6 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   checkHpUndo();
   if (!previousCached && playsHere()) checkOpportunities(fresh);
   if (!boardMode) popStatusChanges(fresh, cached);
-  if (!boardMode && !cached) catchUp(fresh);
   if (!cached && asHost) applyInventoryRequests(fresh).then(() => drawInventory());
   drawInventory();
   if (!cached) concentrationEndsAtZero();
@@ -715,6 +714,9 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   if (hostChanged) setHost(asHost);
   if (!previous) rememberTable(room);
   if (rosterChanged || hostChanged) drawRoster();
+  // After drawRoster: it restores which character this phone plays, which
+  // decides the split-party updates it heard.
+  if (!boardMode && !cached) catchUp(fresh);
   if (scenesChanged) {
     if (previous && previous.scenes.at(-1)?.id !== state.scenes.at(-1)?.id && myScene()?.id === state.scenes.at(-1)?.id) flashScene();
     renderStory();
@@ -2991,18 +2993,34 @@ function catchUp(fresh) {
   const newest = Math.max(0, ...(fresh.scenes ?? []).map(scene => Number(scene.id) || 0));
   const stored = storage.get(CATCH_UP());
   storage.set(CATCH_UP(), String(newest));
-  if (!$("catch-up").hidden) return; // already showing what was missed
   const seen = stored === null ? null : Number(stored);
   // A first look mid-session: the story so far (up to six); otherwise what came since.
   const missed = seen === null ? heard.slice(-6) : heard.filter(scene => Number(scene.id) > seen);
-  if (missed.length < 2) return;
-  $("catch-up-title").textContent = seen === null ? "The story so far" : "While you were away · " + missed.length + " updates";
-  $("catch-up-list").replaceChildren(...missed.map(scene => {
+  const line = scene => {
     const text = sceneText(scene);
     return element("li", "", handout(text) ? "🖼️ " + (handout(text).caption || "A picture") : text.length > 260 ? text.slice(0, 260).replace(/\s+\S*$/, "") + "…" : text);
-  }));
+  };
+  // A card still open (not yet Got it) when the phone was put away again:
+  // what came in meanwhile is added to it, never marked seen and lost. (While
+  // the player is looking, new updates show as the scene as usual.)
+  const awayAgain = catchUpAway;
+  catchUpAway = false;
+  if (!$("catch-up").hidden) {
+    if (!awayAgain || !missed.length) return;
+    catchUpCount += missed.length;
+    $("catch-up-list").append(...missed.map(line));
+    $("catch-up-title").textContent = "While you were away · " + catchUpCount + " updates";
+    return;
+  }
+  if (missed.length < 2) return;
+  catchUpCount = missed.length;
+  $("catch-up-title").textContent = seen === null ? "The story so far" : "While you were away · " + missed.length + " updates";
+  $("catch-up-list").replaceChildren(...missed.map(line));
   $("catch-up").hidden = false;
 }
+let catchUpCount = 0;
+let catchUpAway = false;
+document.addEventListener("visibilitychange", () => { if (document.hidden) catchUpAway = true; });
 $("catch-up-done").onclick = () => { $("catch-up").hidden = true; };
 
 // Fight pop-ups: a short card at the top of every phone when an enemy or a
