@@ -1031,6 +1031,67 @@ export function splitSpeech(text) {
   return parts;
 }
 
+// Read-aloud voices, best first. Browsers ship robotic voices alongside good
+// ones: Edge's "Online (Natural)" and other neural voices, Apple's Premium,
+// Enhanced and Siri voices, then Google's. English only; the local language
+// variant (en-US, en-GB…) breaks ties, then the browser's default.
+export function voiceScore(voice, lang = "en-US") {
+  const name = String(voice?.name ?? "");
+  if (!/^en/i.test(voice?.lang ?? "")) return -1;
+  let score = 0;
+  if (/natural|neural/i.test(name)) score += 100;
+  else if (/premium/i.test(name)) score += 90;
+  else if (/enhanced|siri/i.test(name)) score += 80;
+  else if (/online/i.test(name)) score += 70;
+  else if (/^google/i.test(name)) score += 50;
+  if (/compact|espeak|eloquence|novelty|whisper|zarvox|bells|bubbles|cellos|trinoids|organ|bad news|good news|jester|superstar|boing|albert/i.test(name)) score -= 60;
+  if (String(voice.lang).toLowerCase() === String(lang).toLowerCase()) score += 5;
+  if (voice.localService === false) score += 2; // cloud voices are the newer, smoother ones
+  if (voice.default) score += 1;
+  return score;
+}
+export function rankVoices(voices, lang = "en-US") {
+  return [...(voices ?? [])].map(voice => [voice, voiceScore(voice, lang)]).filter(([, score]) => score >= 0)
+    .sort((a, b) => b[1] - a[1] || String(a[0].name).localeCompare(String(b[0].name))).map(([voice]) => voice);
+}
+
+// Action pop-ups: the moments worth a card on everyone's phone, read from a
+// story line the app posted for a character (a potion, healing, an item, a
+// rage, a feature, a condition, a death save, a critical hit, a natural 20
+// or 1). Returns { text, tone } (tone: "up", "item", "power", "down",
+// "status", "gold") or null for everything else (plain attacks, rolls,
+// turn ends, what a player typed).
+export function actionPop(name, text) {
+  const who = String(name ?? "").trim();
+  const raw = String(text ?? "").trim();
+  if (!who || !raw) return null;
+  let match;
+  if ((match = raw.match(/^💚 regains (\d+) HP \((.+)\)$/u))) {
+    const potion = /potion|elixir|draught|tonic/i.test(match[2]);
+    return { text: (potion ? "🧪 " + who + " drinks " + match[2] + ": +" : "💚 " + who + " regains ") + match[1] + " HP" + (potion ? "" : " (" + match[2] + ")"), tone: "up" };
+  }
+  if ((match = raw.match(/^💚 heals (.+?) for (\d+) HP \((.+)\)$/u))) return { text: "💚 " + who + " heals " + match[1] + " for " + match[2] + " HP (" + match[3] + ")", tone: "up" };
+  if ((match = raw.match(/^🎒 uses (.+)$/u))) return { text: (/potion|elixir|draught|tonic/i.test(match[1]) ? "🧪 " : "🎒 ") + who + " uses " + match[1], tone: "item" };
+  if ((match = raw.match(/^🎒 gives (.+?) to (.+)$/u))) return { text: "🤝 " + who + " gives " + match[1] + " to " + match[2], tone: "item" };
+  if ((match = raw.match(/^🎒 found (.+?)(?::.*)?$/u))) return { text: "🎁 " + who + " found " + match[1], tone: "gold" };
+  if ((match = raw.match(/^💰 buys (.+)$/u))) return { text: "💰 " + who + " buys " + match[1], tone: "gold" };
+  if (/^😤 starts raging/u.test(raw)) return { text: "😤 " + who + " flies into a rage!", tone: "power" };
+  if (/^😤 ends the rage/u.test(raw)) return { text: "😮‍💨 " + who + "'s rage ends", tone: "status" };
+  if (/^⚡ uses Action Surge/u.test(raw)) return { text: "⚡ " + who + " surges: one more action!", tone: "power" };
+  if ((match = raw.match(/^✨ uses (.+?)(?: \(.*\))?$/u))) return { text: "✨ " + who + " uses " + match[1], tone: "power" };
+  if (/^🧠 loses concentration/u.test(raw)) return { text: "🧠 " + who + " loses concentration: the spell ends", tone: "down" };
+  if (/^🧠 keeps concentrating/u.test(raw)) return { text: "🧠 " + who + " holds the spell", tone: "status" };
+  if ((match = raw.match(/^💀 death save (\d+): (.+)$/u))) return { text: "💀 " + who + " death save: " + match[1] + " · " + match[2], tone: Number(match[1]) >= 10 ? "status" : "down" };
+  if (/^🛌 takes a long rest/u.test(raw)) return { text: "🛌 " + who + " takes a long rest", tone: "up" };
+  if ((match = raw.match(/^is no longer (.+?)\s*$/u))) return { text: "✅ " + who + " is no longer " + match[1], tone: "up" };
+  if ((match = raw.match(/^is ([A-Z][A-Za-z]+)\b/u))) return { text: "⚠️ " + who + " is " + match[1], tone: "status" };
+  const moment = boardMoment(name, raw);
+  if (moment?.kind === "hit" && / lands a critical hit /.test(moment.text)) return { text: "💥 " + who + moment.text.slice(moment.who.length) + "!", tone: "power" };
+  if (moment?.kind === "roll" && moment.natural === 20) return { text: "🌟 Natural 20! " + who + " · " + moment.text, tone: "gold" };
+  if (moment?.kind === "roll" && moment.natural === 1) return { text: "🙈 Natural 1… " + who + " · " + moment.text, tone: "down" };
+  return null;
+}
+
 // Fight pop-ups: who changed between Healthy, Bloodied and Down since the
 // last snapshot. before/after: { combat, hp } (combat.enemies carry a public
 // status; hp is the party's records by name). Only while a fight is on, and

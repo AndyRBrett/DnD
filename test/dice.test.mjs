@@ -960,3 +960,42 @@ test("fight pop-ups: Healthy, Bloodied and Down changes for enemies and the part
   assert.deepEqual(statusChanges({ combat: combat([]), hp: {} }, { combat: combat([[3, "down"]]), hp: hp(0, 0) }, party), []);
   assert.deepEqual(statusChanges({ combat: combat([[1, "ok"]]), hp: hp(40, 30) }, { combat: combat([[1, "ok"]]), hp: hp(39, 29) }, party), []);
 });
+
+test("action pop-ups: potions, healing, items, powers, conditions, crits", async () => {
+  const { actionPop } = await import("../src/encounter.js");
+  const pop = (name, text) => actionPop(name, text)?.text ?? null;
+  assert.equal(pop("Roan", "💚 regains 9 HP (Potion of Healing)"), "🧪 Roan drinks Potion of Healing: +9 HP");
+  assert.equal(pop("Roan", "💚 regains 6 HP (Second Wind)"), "💚 Roan regains 6 HP (Second Wind)");
+  assert.equal(pop("Arcturus", "💚 heals The White Wizard for 11 HP (Cure Wounds)"), "💚 Arcturus heals The White Wizard for 11 HP (Cure Wounds)");
+  assert.equal(pop("Roan", "🎒 uses Potion of Healing"), "🧪 Roan uses Potion of Healing");
+  assert.equal(pop("Roan", "🎒 gives Rope to Arcturus"), "🤝 Roan gives Rope to Arcturus");
+  assert.equal(pop("Roan", "🎒 found Silver key: opens the vault"), "🎁 Roan found Silver key");
+  assert.equal(pop("Roan", "😤 starts raging (2 of 3 rages left)"), "😤 Roan flies into a rage!");
+  assert.equal(pop("Roan", "✨ uses Precision Attack (Superiority Dice: 3 left)"), "✨ Roan uses Precision Attack");
+  assert.equal(pop("Wiz", "🧠 loses concentration (Con save 8 vs DC 10)"), "🧠 Wiz loses concentration: the spell ends");
+  assert.equal(pop("Roan", "is Prone ⤵️"), "⚠️ Roan is Prone");
+  assert.equal(pop("Roan", "is no longer Prone"), "✅ Roan is no longer Prone");
+  assert.equal(actionPop("Roan", "💀 death save 4: 1 success, 2 failures").tone, "down");
+  assert.equal(pop("The White Wizard", "🎯 hit Goblin 1 for 18 damage — with Longsword, critical hit"), "💥 The White Wizard lands a critical hit on Goblin 1 with Longsword for 18 damage!");
+  assert.equal(pop("Roan", "🎲 Stealth: 22 (d20: 20 + 2)"), "🌟 Natural 20! Roan · Stealth");
+  assert.equal(pop("Roan", "🎯 hit Goblin 1 for 7 damage — with Longsword"), null);
+  // Ordinary lines stay quiet.
+  assert.equal(pop("Roan", "⏭️ ends the turn"), null);
+  assert.equal(pop("Roan", "I sneak toward the door."), null);
+  assert.equal(pop("Roan", "has a plan"), null);
+});
+
+test("read-aloud voices: natural and premium voices first, novelty and other languages out", async () => {
+  const { rankVoices } = await import("../src/encounter.js");
+  const voices = [
+    { name: "Microsoft David - English (United States)", lang: "en-US", localService: true, default: true },
+    { name: "Google UK English Female", lang: "en-GB", localService: false },
+    { name: "Microsoft Ava Online (Natural) - English (United States)", lang: "en-US", localService: false },
+    { name: "Samantha (Enhanced)", lang: "en-US", localService: true },
+    { name: "Zarvox", lang: "en-US", localService: true },
+    { name: "Thomas", lang: "fr-FR", localService: true }
+  ];
+  assert.deepEqual(rankVoices(voices).map(voice => voice.name.split(" ")[0] + " " + voice.name.split(" ")[1]), [
+    "Microsoft Ava", "Samantha (Enhanced)", "Google UK", "Microsoft David"]);
+  assert.deepEqual(rankVoices([]), []);
+});

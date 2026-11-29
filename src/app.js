@@ -7,7 +7,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -2956,7 +2956,9 @@ $("oa-skip").onclick = () => { $("oa-prompt").hidden = true; };
 // quick HP changes still pop when the table confirms them); never against a
 // cached snapshot, which may be hours old.
 let popsSeen = null;
+let actionsSeen = null; // the newest story line id this phone has popped (or skipped)
 function popStatusChanges(fresh, cached) {
+  popActions(fresh, cached);
   const snapshot = { combat: fresh.combat ? JSON.parse(JSON.stringify(fresh.combat)) : null, hp: JSON.parse(JSON.stringify(fresh.hp ?? {})) };
   const before = popsSeen;
   popsSeen = cached ? null : snapshot;
@@ -2964,6 +2966,21 @@ function popStatusChanges(fresh, cached) {
   const mine = myIndex() !== null ? partyName(myIndex()) : null;
   for (const change of statusChanges(before, snapshot, (fresh.party ?? []).map(member => member.name))) {
     statusPop(change.text, change.tone, change.kind === "pc" && change.who.replace(/^the /, "The ") === mine);
+  }
+}
+// What the others at the table just did (a potion, a rage, a crit…): one
+// card each. Your own character's lines don't pop on your phone; you did it.
+function popActions(fresh, cached) {
+  if (!Array.isArray(fresh.actions)) return;
+  const newest = Math.max(0, ...fresh.actions.map(action => Number(action.id) || 0));
+  const since = actionsSeen;
+  actionsSeen = cached ? null : Math.max(newest, actionsSeen ?? 0);
+  if (cached || since === null) return;
+  const mine = myIndex() !== null ? partyName(myIndex()) : null;
+  for (const action of fresh.actions.filter(action => Number(action.id) > since).sort((a, b) => a.id - b.id)) {
+    if (action.name === mine) continue;
+    const pop = actionPop(action.name, action.text);
+    if (pop) statusPop(pop.text, pop.tone);
   }
 }
 function statusPop(text, tone, mine = false) {
@@ -6592,8 +6609,13 @@ function drawBoardVoice() {
   $("board-voice").setAttribute("aria-pressed", String(on));
   $("board-voice").classList.toggle("is-locked", locked);
   $("board-voice").setAttribute("aria-label", locked ? "Tap to let this screen read aloud" : on ? "Reading aloud: tap to stop" : "Read aloud");
-  $("board-voice").replaceChildren(locked ? "🔇" : on ? "🔊" : "🔈", element("span", "board-voice-label", locked ? " Tap to hear the DM" : on ? " Reading aloud" : " Read aloud"));
-  fitBoardHeader();
+  // Only when it changes: replacing the label mid-tap (the first tap unlocks
+  // speech on pointerdown) would make the browser drop that tap's click.
+  const label = locked ? " Tap to hear the DM" : on ? " Reading aloud" : " Read aloud";
+  if ($("board-voice").textContent !== (locked ? "🔇" : on ? "🔊" : "🔈") + label) {
+    $("board-voice").replaceChildren(locked ? "🔇" : on ? "🔊" : "🔈", element("span", "board-voice-label", label));
+  }
+  drawVoicePick();
 }
 // The header's buttons float over the board's top row: the round badge keeps
 // clear of however wide they are on this screen.
@@ -6608,17 +6630,40 @@ $("board-voice").onclick = () => {
   if (boardVoiceOn() && Date.now() - speechUnlockedAt < 1500) { drawBoardVoice(); return; }
   storage.set(BOARD_VOICE, boardVoiceOn() ? "0" : "1");
   if (!boardVoiceOn()) stopSpeech();
-  else speechSynthesis.speak(new SpeechSynthesisUtterance("Reading the DM's updates aloud.")); // a tap unlocks speech
+  else sayAll("Reading the DM's updates aloud."); // in the voice it will use
   drawBoardVoice();
 };
 // Two voices: the narrator, and a different one for quoted speech (an NPC
 // talking), from what this browser has; the pitch tells them apart if it has
 // only one.
+// The narrator is the voice picked on this screen, else the most natural one
+// the browser has (rankVoices); the NPC voice is the next best.
+const VOICE_PICK = "dnd-voice-name";
 function boardVoices() {
-  const all = speechSynthesis.getVoices().filter(voice => /^en/i.test(voice.lang));
-  const narrator = all.find(voice => voice.default) ?? all[0] ?? null;
+  const all = rankVoices(speechSynthesis.getVoices(), navigator.language || "en-US");
+  const narrator = all.find(voice => voice.name === storage.get(VOICE_PICK)) ?? all[0] ?? null;
   return { narrator, npc: all.find(voice => voice !== narrator && voice.lang === narrator?.lang) ?? all.find(voice => voice !== narrator) ?? narrator };
 }
+const voiceLabel = voice => voice.name.replace(/^Microsoft /, "").replace(/ - English.*$/, "").replace(/\s*\(Natural\)/, " · natural");
+function drawVoicePick() {
+  const pick = $("voice-pick");
+  const voices = "speechSynthesis" in window ? rankVoices(speechSynthesis.getVoices(), navigator.language || "en-US") : [];
+  pick.hidden = !boardMode || !boardVoiceOn() || voices.length < 2;
+  if (pick.hidden) { fitBoardHeader(); return; }
+  const chosen = boardVoices().narrator?.name;
+  pick.replaceChildren(...voices.slice(0, 30).map((voice, index) => {
+    const option = element("option", "", voiceLabel(voice) + (index === 0 ? " ★" : ""));
+    option.value = voice.name;
+    option.selected = voice.name === chosen;
+    return option;
+  }));
+  fitBoardHeader();
+}
+if ("speechSynthesis" in window) speechSynthesis.addEventListener?.("voiceschanged", () => drawVoicePick());
+$("voice-pick").onchange = () => {
+  storage.set(VOICE_PICK, $("voice-pick").value);
+  if (speechUnlocked) sayAll("The torches flicker. \"Who goes there?\" growls the guard.");
+};
 function speak(text, quoted = false) {
   const voices = boardVoices();
   const line = new SpeechSynthesisUtterance(text);

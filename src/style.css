@@ -642,6 +642,8 @@ body.board-mode .hdr{position:fixed;top:0;right:0;left:auto;background:none;bord
 body.board-mode .hdr .brand,body.board-mode .hdr .role-pill{display:none}
 .board-exit{font:700 .8rem/1 var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);text-decoration:none;border:1px solid var(--border2);border-radius:999px;padding:10px 14px;opacity:.5}
 button.board-exit{background:none;cursor:pointer}
+button.board-exit *{pointer-events:none}
+select.voice-pick{background:var(--card);color:var(--text);opacity:1;max-width:220px;text-transform:none;letter-spacing:.02em;font-size:.8rem;min-height:0}
 .board-exit.is-locked{opacity:1;color:var(--text);border-color:var(--gold);animation:pulse-lock 1.6s ease-in-out infinite}
 @keyframes pulse-lock{50%{box-shadow:0 0 0 6px rgba(212,175,55,.25)}}
 @media (prefers-reduced-motion:reduce){.board-exit.is-locked{animation:none}}
@@ -856,6 +858,10 @@ body.in-combat .card-link{display:block}
 .status-pop.is-bloodied{border-left-color:#b3261e}
 .status-pop.is-down{border-left-color:var(--red);background:linear-gradient(90deg,rgba(229,57,53,.22),transparent 60%),var(--card)}
 .status-pop.is-up{border-left-color:#3fae6a}
+.status-pop.is-item{border-left-color:#5b8def}
+.status-pop.is-power{border-left-color:#a463f2}
+.status-pop.is-gold{border-left-color:var(--gold)}
+.status-pop.is-status{border-left-color:var(--muted)}
 .status-pop.is-mine{border-top-color:var(--gold-border);border-right-color:var(--gold-border);border-bottom-color:var(--gold-border)}
 @keyframes pop-in{from{opacity:0;transform:translateY(-10px) scale(.97)}}
 @media (prefers-reduced-motion:reduce){.status-pop{animation:none}}
