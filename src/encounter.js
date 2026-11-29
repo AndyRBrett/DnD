@@ -1050,9 +1050,11 @@ export function cleanJournal(data) {
 }
 const sameName = (a, b) => journalText(a, 200).toLowerCase().replace(/^the\s+/, "") === journalText(b, 200).toLowerCase().replace(/^the\s+/, "");
 // The AI DM's changes: a quest it names is added, or marked done (matched by
-// title); an NPC it names is added, or its note and place updated (matched by
-// name). Returns { journal, changes: ["New quest: …", …] }; nothing is removed.
+// name). Returns { journal, changed, changes: ["New quest: …", "Updated: …"] }:
+// changed is true whenever anything differs (a note or place too); nothing is
+// removed.
 export function mergeJournal(journal, { quests = [], npcs = [] } = {}) {
+  const before = JSON.stringify(cleanJournal(journal));
   const next = cleanJournal(journal);
   const changes = [];
   for (const entry of Array.isArray(quests) ? quests : []) {
@@ -1065,7 +1067,10 @@ export function mergeJournal(journal, { quests = [], npcs = [] } = {}) {
     } else if (entry?.done === true && !found.done) {
       found.done = true;
       changes.push("Quest done: " + found.title);
-    } else if (journalText(entry?.note, 240) && journalText(entry?.note, 240) !== found.note) found.note = journalText(entry.note, 240);
+    } else if (journalText(entry?.note, 240) && journalText(entry?.note, 240) !== found.note) {
+      found.note = journalText(entry.note, 240);
+      changes.push("Updated quest: " + found.title);
+    }
   }
   for (const entry of Array.isArray(npcs) ? npcs : []) {
     const name = journalText(entry?.name, 60);
@@ -1075,11 +1080,16 @@ export function mergeJournal(journal, { quests = [], npcs = [] } = {}) {
       next.npcs.push({ id: journalId(), name, note: journalText(entry?.note, 200), where: journalText(entry?.where, 80) });
       changes.push("New NPC: " + name);
     } else {
-      if (journalText(entry?.note, 200)) found.note = journalText(entry.note, 200);
-      if (journalText(entry?.where, 80)) found.where = journalText(entry.where, 80);
+      const note = journalText(entry?.note, 200) || found.note;
+      const where = journalText(entry?.where, 80) || found.where;
+      if (note !== found.note || where !== found.where) {
+        Object.assign(found, { note, where });
+        changes.push("Updated: " + found.name);
+      }
     }
   }
-  return { journal: cleanJournal(next), changes };
+  const merged = cleanJournal(next);
+  return { journal: merged, changed: JSON.stringify(merged) !== before, changes };
 }
 // The journal as Claude reads it (in the AI DM's table state), within max characters.
 export function journalLines(journal, max = 1400) {

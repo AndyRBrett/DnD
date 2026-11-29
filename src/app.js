@@ -7783,7 +7783,7 @@ async function aiDmTurn(steer = "", why = "") {
     if (turn.loot?.length) await aiDmLoot(turn.loot);
     if (journal && (turn.journal?.quests?.length || turn.journal?.npcs?.length)) {
       const merged = mergeJournal(journal, turn.journal);
-      if (merged.changes.length) {
+      if (merged.changed) {
         await saveJournal(merged.journal);
         aiDmLog("📜 " + merged.changes.join(" · "));
       }

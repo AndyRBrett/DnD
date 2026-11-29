@@ -1012,11 +1012,16 @@ test("the journal: shaped and capped, the AI DM's quests and NPCs merged by name
   let { journal, changes } = mergeJournal({}, { quests: [{ title: "Find the vault key", note: "Valerian has it?" }], npcs: [{ name: "Madame Vey", note: "Casino owner", where: "The Gilded Die" }] });
   assert.deepEqual(changes, ["New quest: Find the vault key", "New NPC: Madame Vey"]);
   ({ journal, changes } = mergeJournal(journal, { quests: [{ title: "find the vault key", done: true }], npcs: [{ name: "madame vey", note: "Holding the girl as collateral" }] }));
-  assert.deepEqual(changes, ["Quest done: Find the vault key"]);
+  assert.deepEqual(changes, ["Quest done: Find the vault key", "Updated: Madame Vey"]);
   assert.equal(journal.quests.length, 1);
   assert.equal(journal.quests[0].done, true);
   assert.deepEqual([journal.npcs[0].note, journal.npcs[0].where], ["Holding the girl as collateral", "The Gilded Die"]);
   assert.equal(mergeJournal(journal, { quests: [{ title: "" }], npcs: [{}] }).changes.length, 0);
+  assert.equal(mergeJournal(journal, { npcs: [{ name: "Madame Vey" }] }).changed, false, "nothing new: nothing to save");
+  // Only a note or place changing still counts as a change to save.
+  const moved = mergeJournal(journal, { npcs: [{ name: "Madame Vey", where: "The vault" }] });
+  assert.equal(moved.changed, true);
+  assert.equal(moved.journal.npcs[0].where, "The vault");
   ({ journal } = mergeJournal(journal, { quests: [{ title: "Rescue the girl" }] }));
   assert.equal(journalLines(journal), "QUESTS OPEN:\n- Rescue the girl\nQUESTS DONE: Find the vault key\nNPCS MET:\n- Madame Vey: Holding the girl as collateral (The Gilded Die)");
   assert.ok(journalLines({ npcs: Array.from({ length: 40 }, (_, index) => ({ name: "NPC " + index, note: "x".repeat(150) })) }).length <= 1400);
