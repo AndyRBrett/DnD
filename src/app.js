@@ -7,7 +7,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, splitSpeech, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, splitSpeech, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -673,6 +673,8 @@ function applyRoom(fresh, { cached = false } = {}) {
   if (previous && !previousCached && playsHere()) checkRemoteDamage(previous, fresh);
   if (!previousCached && playsHere()) conditionsFromStory(fresh);
   checkHpUndo();
+  if (!cached && asHost) applyInventoryRequests(fresh).then(() => drawInventory());
+  drawInventory();
   if (!cached) concentrationEndsAtZero();
   if (boardMode) queueMicrotask(drawBoard);
   if (JSON.stringify(previous?.combat) !== JSON.stringify(fresh.combat)) combatChanged(previous);
@@ -958,7 +960,7 @@ $("cancel").onclick = () => {
   $("cancel").hidden = true;
   $("publish").textContent = "Publish update";
 };
-$("character").onchange = () => { showOptions(); sayHere(); if (state && !isHost) renderStory(); }; // a split party: each character has its own scene
+$("character").onchange = () => { showOptions(); sayHere(); drawInventory(); if (state && !isHost) renderStory(); }; // a split party: each character has its own scene
 $("ask-claude").onclick = () => askClaude();
 async function copyForChat(wholeParty) {
   const character = selectedCharacter();
@@ -1184,6 +1186,112 @@ function markTonight(id, on) {
   if (on) done.add(id); else done.delete(id);
   storage.set(TONIGHT(), JSON.stringify([...done]));
   drawTonight();
+}
+
+// ── Inventory (Sheet tab): the character's 🎒 items and 💰 gold, from their
+// sheet. A player's change is a story line ("🎒 uses Potion of Healing"); the
+// host's phone applies it to the sheets. The host (or a table without story
+// lines) applies it straight away. ──
+function drawInventory() {
+  const index = Number($("character").value);
+  const member = state?.party?.[index];
+  $("inventory").hidden = !member || !playsHere() || ended;
+  if ($("inventory").hidden) return;
+  const { gold, items } = readInventory(member.moves);
+  $("inv-gold").textContent = String(gold);
+  const others = state.party.filter((_, at) => at !== index);
+  $("inv-items").replaceChildren(...(items.length ? items.map(item => {
+    const line = document.createElement("li");
+    const row = document.createElement("div");
+    row.className = "action-row";
+    const use = element("button", "ghost", "Use");
+    use.type = "button";
+    use.onclick = () => inventoryAsk("🎒 uses " + item.name);
+    const give = document.createElement("select");
+    give.setAttribute("aria-label", "Give " + item.name + " to");
+    give.append(new Option("Give to…", ""), ...others.map(other => new Option(other.name.replace(/^The /, ""), other.name)));
+    give.onchange = () => { if (give.value) inventoryAsk("🎒 gives " + item.name + " to " + give.value); };
+    const drop = element("button", "quiet", "Drop");
+    drop.type = "button";
+    drop.onclick = () => confirmTap(drop, "Drop it?") && inventoryAsk("🎒 drops " + item.name);
+    row.append(use, ...(others.length ? [give] : []), drop);
+    line.append(element("strong", "", "🎒 " + item.name), ...(item.detail ? [element("span", "fineprint", item.detail)] : []), row);
+    return line;
+  }) : [element("li", "fineprint", "Nothing yet. Loot from the DM lands here.")]));
+}
+async function inventoryAsk(text) {
+  const index = Number($("character").value);
+  const who = partyName(index);
+  const request = inventoryRequest(text);
+  // Checked here first, so a player hears "not enough gold" right away.
+  const check = applyInventory(state.party.map(({ name, role, moves }) => ({ name, role, moves })), who, request);
+  if (!check.party) { $("inv-status").textContent = check.note; return; }
+  try {
+    // One path: the story line, which the host's phone applies (the host's own
+    // too). A table without story lines (the local server) saves at once.
+    if (backend.postAction) {
+      await backend.postAction(room, index, text);
+      $("inv-status").textContent = isHost ? check.note : "Sent: the DM's phone updates your sheet.";
+    } else {
+      await backend.saveParty(room, check.party);
+      $("inv-status").textContent = check.note;
+    }
+    await sync();
+  } catch (error) {
+    $("inv-status").textContent = error.message;
+  }
+}
+$("inv-buy").onsubmit = event => {
+  event.preventDefault();
+  const item = $("inv-buy-item").value.trim();
+  const gold = Math.max(0, Math.round(Number($("inv-buy-gold").value) || 0));
+  if (!item) { $("inv-buy-item").focus(); return; }
+  $("inv-buy-item").value = $("inv-buy-gold").value = "";
+  inventoryAsk("💰 buys " + item + " for " + gold + " gp");
+};
+$("inv-gold-form").onsubmit = event => {
+  event.preventDefault();
+  const gold = Math.round(Number($("inv-gold-amount").value) || 0);
+  if (gold < 1) return;
+  $("inv-gold-amount").value = "";
+  inventoryAsk("💰 gets " + gold + " gp");
+};
+$("inv-pay").onclick = () => {
+  const gold = Math.round(Number($("inv-gold-amount").value) || 0);
+  if (gold < 1) { $("inv-gold-amount").focus(); return; }
+  $("inv-gold-amount").value = "";
+  inventoryAsk("💰 pays " + gold + " gp");
+};
+// The host's phone applies players' inventory requests to the sheets, once
+// each, in order (requests already there when it opened are history).
+let inventorySeen = null;
+let inventoryBusy = false;
+async function applyInventoryRequests(fresh) {
+  if (!isHost || boardMode || ended || inventoryBusy || !Array.isArray(fresh.actions) || !backend.saveParty) return;
+  const newest = Math.max(0, ...fresh.actions.map(action => Number(action.id) || 0));
+  const key = "dnd-inventory-seen:" + room;
+  if (inventorySeen === null) inventorySeen = Number(storage.get(key) ?? newest);
+  const pending = fresh.actions.filter(action => Number(action.id) > inventorySeen && inventoryRequest(action.text)).sort((a, b) => Number(a.id) - Number(b.id));
+  if (!pending.length) { inventorySeen = Math.max(inventorySeen, newest); storage.set(key, String(inventorySeen)); return; }
+  inventoryBusy = true;
+  let party = fresh.party.map(({ name, role, moves }) => ({ name, role, moves }));
+  const notes = [];
+  for (const action of pending) {
+    const result = applyInventory(party, action.name, inventoryRequest(action.text));
+    if (result.party) party = result.party;
+    if (result.note) notes.push((result.party ? "" : "⚠️ ") + result.note);
+  }
+  try {
+    if (notes.some(note => !note.startsWith("⚠️"))) await backend.saveParty(room, party);
+    inventorySeen = Math.max(inventorySeen, ...pending.map(action => Number(action.id)));
+    storage.set(key, String(inventorySeen));
+    if (!$("ai-dm").hidden) for (const note of notes) aiDmLog("🎒 " + note);
+    else $("notice").textContent = notes.join(" ");
+  } catch (error) {
+    $("notice").textContent = "Couldn't update the sheets: " + error.message;
+  } finally {
+    inventoryBusy = false;
+  }
 }
 
 // ── Tonight's stats (host): who hit hardest, who rolled hot, from the whole
@@ -7120,8 +7228,10 @@ async function aiDmLoot(loot) {
   for (const entry of loot) {
     const member = party.find(character => character.name === entry.character);
     if (!member) continue;
-    const line = "any | 🎒 " + entry.item + (entry.detail ? " — " + entry.detail : "");
-    const next = [String(member.moves ?? "").trim(), line].filter(Boolean).join("\n");
+    // Coins go to the character's gold; anything else is an item line.
+    const coins = coinAmount(entry.item);
+    const next = coins ? setGold(member.moves, readInventory(member.moves).gold + coins)
+      : [String(member.moves ?? "").trim(), "any | 🎒 " + entry.item + (entry.detail ? " — " + entry.detail : "")].filter(Boolean).join("\n");
     if (next.length > LOOT_SHEET_CHARS) { full.push(entry); continue; }
     member.moves = next;
     added.push(entry);
@@ -7352,6 +7462,7 @@ const AI_DM_MOVES = {
   npc: "Bring in a memorable NPC who fits this scene: a clear want, a distinctive manner, and a line of speech in quotes.",
   twist: "Introduce a twist that raises the stakes, consistent with the adventure notes and what's already been revealed.",
   spotlight: "Give the character who has done the least lately a moment that suits their sheet: a hook, a choice, or a question only they can answer.",
+  shop: "Open a shop or a merchant the party can trade with here, fitting the place: describe the merchant in a line, then list four to eight items that suit the party, each with a price in gold pieces (\"Potion of Healing, 50 gp\"). Players buy from their Inventory card; their gold is tracked.",
   wrap: "Bring tonight's session to a satisfying pause: resolve the current moment, start no new fight, and end on a hook for next time."
 };
 // The move goes first and the host's own steer is trimmed to fit, so the

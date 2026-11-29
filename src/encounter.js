@@ -1108,3 +1108,94 @@ export function sessionStats(actions = [], names = []) {
   ].filter(([, winner]) => winner).map(([title, winner, why]) => ({ title, name: winner.name, text: title + ": " + short(winner.name) + " (" + why(winner) + ")" }));
   return { rows: rows.map(({ d20, ...row }) => row), awards };
 }
+
+// ── Inventory and gold, kept on the character's sheet as lines the app
+// already understands: "any | 🎒 Potion of Healing — Action: drink…" for an
+// item and "any | 💰 Gold — 38 gp" for coins. Players ask with a story line
+// ("🎒 uses Potion of Healing", "💰 buys Rope for 1 gp"); the host's phone
+// applies it to the sheets. ──
+const ITEM_LINE = /^any \| 🎒 (.+?)(?: — (.*))?$/u;
+const GOLD_LINE = /^any \| 💰 Gold — (\d+) gp$/u;
+const sheetLines = moves => String(moves ?? "").split("\n").map(line => line.trim()).filter(Boolean);
+export function readInventory(moves) {
+  const lines = sheetLines(moves);
+  const gold = Number(lines.map(line => line.match(GOLD_LINE)?.[1]).find(Boolean) ?? 0);
+  const items = lines.map(line => line.match(ITEM_LINE)).filter(Boolean).map(match => ({ name: match[1].trim(), detail: (match[2] ?? "").trim() }));
+  return { gold, items };
+}
+const cleanItem = text => String(text ?? "").replace(/[\n|]/g, " ").replace(/ — /g, " - ").replace(/\s+/g, " ").trim().slice(0, 60);
+export function setGold(moves, gold) {
+  const lines = sheetLines(moves).filter(line => !GOLD_LINE.test(line));
+  const amount = Math.max(0, Math.min(999999, Math.round(Number(gold) || 0)));
+  return [...lines, ...(amount ? ["any | 💰 Gold — " + amount + " gp"] : [])].join("\n");
+}
+export function addItem(moves, name, detail = "") {
+  const item = cleanItem(name);
+  if (!item) return String(moves ?? "");
+  const about = String(detail ?? "").replace(/[\n|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
+  return [...sheetLines(moves), "any | 🎒 " + item + (about ? " — " + about : "")].join("\n");
+}
+// Removes one item by name (any case); returns null when it isn't there.
+export function takeItem(moves, name) {
+  const lines = sheetLines(moves);
+  const at = lines.findIndex(line => line.match(ITEM_LINE)?.[1].trim().toLowerCase() === cleanItem(name).toLowerCase());
+  if (at < 0) return null;
+  return { moves: lines.filter((_, index) => index !== at).join("\n"), detail: (lines[at].match(ITEM_LINE)[2] ?? "").trim() };
+}
+// Coins from loot ("38 gold pieces", "120 gp") go to gold, not the item list.
+export const coinAmount = item => Number(String(item ?? "").match(/^(\d[\d,]*)\s*(?:gp|gold(?: pieces?| coins?)?)$/i)?.[1].replace(/,/g, "") ?? 0);
+// A player's inventory request, from their story line.
+export function inventoryRequest(text) {
+  const raw = String(text ?? "");
+  let match;
+  if ((match = raw.match(/^🎒 uses (.+)$/u))) return { kind: "use", item: match[1].trim() };
+  if ((match = raw.match(/^🎒 drops (.+)$/u))) return { kind: "drop", item: match[1].trim() };
+  if ((match = raw.match(/^🎒 gives (.+) to (.+)$/u))) return { kind: "give", item: match[1].trim(), to: match[2].trim() };
+  if ((match = raw.match(/^💰 buys (.+) for (\d+) gp$/u))) return { kind: "buy", item: match[1].trim(), gold: Number(match[2]) };
+  if ((match = raw.match(/^💰 sells (.+) for (\d+) gp$/u))) return { kind: "sell", item: match[1].trim(), gold: Number(match[2]) };
+  if ((match = raw.match(/^💰 (pays|gets) (\d+) gp$/u))) return { kind: match[1] === "pays" ? "pay" : "get", gold: Number(match[2]) };
+  return null;
+}
+// Applies one request from `who` (a party member's name) to the party's
+// sheets: [{ name, role, moves }]. Returns { party, note } with a note for the
+// host's log, or { party: null, note } when it can't be done (no such item,
+// not enough gold).
+export function applyInventory(party, who, request) {
+  const next = party.map(member => ({ ...member }));
+  const me = next.find(member => member.name === who);
+  if (!me || !request) return { party: null, note: "" };
+  const short = name => String(name).replace(/^The /, "");
+  const gold = readInventory(me.moves).gold;
+  if (request.kind === "use" || request.kind === "drop") {
+    const taken = takeItem(me.moves, request.item);
+    if (!taken) return { party: null, note: short(who) + " has no " + request.item + "." };
+    me.moves = taken.moves;
+    return { party: next, note: short(who) + (request.kind === "use" ? " used " : " dropped ") + request.item + "." };
+  }
+  if (request.kind === "give") {
+    const to = next.find(member => member.name.toLowerCase() === request.to.toLowerCase() || short(member.name).toLowerCase() === request.to.toLowerCase());
+    const taken = takeItem(me.moves, request.item);
+    if (!to || to === me || !taken) return { party: null, note: short(who) + " couldn't give " + request.item + "." };
+    me.moves = taken.moves;
+    to.moves = addItem(to.moves, request.item, taken.detail);
+    return { party: next, note: short(who) + " gave " + request.item + " to " + short(to.name) + "." };
+  }
+  if (request.kind === "buy") {
+    if (request.gold > gold) return { party: null, note: short(who) + " can't afford " + request.item + " (" + request.gold + " gp, has " + gold + ")." };
+    me.moves = addItem(setGold(me.moves, gold - request.gold), request.item);
+    return { party: next, note: short(who) + " bought " + request.item + " for " + request.gold + " gp." };
+  }
+  if (request.kind === "sell") {
+    const taken = takeItem(me.moves, request.item);
+    if (!taken) return { party: null, note: short(who) + " has no " + request.item + " to sell." };
+    me.moves = setGold(taken.moves, gold + request.gold);
+    return { party: next, note: short(who) + " sold " + request.item + " for " + request.gold + " gp." };
+  }
+  if (request.kind === "pay") {
+    if (request.gold > gold) return { party: null, note: short(who) + " doesn't have " + request.gold + " gp." };
+    me.moves = setGold(me.moves, gold - request.gold);
+    return { party: next, note: short(who) + " paid " + request.gold + " gp." };
+  }
+  me.moves = setGold(me.moves, gold + request.gold);
+  return { party: next, note: short(who) + " got " + request.gold + " gp." };
+}

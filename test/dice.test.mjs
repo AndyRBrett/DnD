@@ -879,3 +879,27 @@ test("tonight's stats: damage, crits, d20s and awards from the story lines", asy
   ]);
   assert.deepEqual(sessionStats([], names).awards, [], "no awards from an empty night");
 });
+
+test("inventory and gold live on the sheet, and players' requests apply to it", async () => {
+  const { readInventory, setGold, addItem, takeItem, coinAmount, inventoryRequest, applyInventory } = await import("../src/encounter.js");
+  let moves = "combat | Longbow — +11 to hit\nany | 🎒 Potion of Healing — Action: drink to regain 2d4+2 HP.";
+  moves = setGold(moves, 38);
+  assert.deepEqual(readInventory(moves), { gold: 38, items: [{ name: "Potion of Healing", detail: "Action: drink to regain 2d4+2 HP." }] });
+  assert.equal(setGold(moves, 0).includes("💰"), false, "no coins, no gold line");
+  assert.match(addItem(moves, "Rope | 50 — ft"), /any \| 🎒 Rope 50 - ft$/, "a name can't break the sheet line");
+  assert.equal(takeItem(moves, "potion of healing").moves.includes("Potion"), false);
+  assert.equal(takeItem(moves, "Wand"), null);
+  assert.deepEqual(["38 gold pieces", "1,200 gp", "Gold coins", "Golden idol", "12 gold"].map(coinAmount), [38, 1200, 0, 0, 12]);
+  assert.deepEqual(inventoryRequest("💰 buys Rope (50 ft) for 1 gp"), { kind: "buy", item: "Rope (50 ft)", gold: 1 });
+  assert.deepEqual(inventoryRequest("🎒 gives Potion of Healing to Arcturus"), { kind: "give", item: "Potion of Healing", to: "Arcturus" });
+  assert.equal(inventoryRequest("🎒 found Potion of Healing: drink"), null, "the DM's finds are already on the sheet");
+  const party = [{ name: "Roan", role: "", moves }, { name: "Arcturus", role: "", moves: "" }];
+  const given = applyInventory(party, "Roan", inventoryRequest("🎒 gives Potion of Healing to arcturus"));
+  assert.deepEqual([readInventory(given.party[0].moves).items.length, readInventory(given.party[1].moves).items[0].detail], [0, "Action: drink to regain 2d4+2 HP."]);
+  const bought = applyInventory(party, "Roan", { kind: "buy", item: "Rope", gold: 30 });
+  assert.deepEqual(readInventory(bought.party[0].moves), { gold: 8, items: [{ name: "Potion of Healing", detail: "Action: drink to regain 2d4+2 HP." }, { name: "Rope", detail: "" }] });
+  assert.equal(applyInventory(party, "Roan", { kind: "buy", item: "Castle", gold: 900 }).party, null);
+  assert.match(applyInventory(party, "Roan", { kind: "use", item: "Wand" }).note, /has no Wand/);
+  assert.equal(readInventory(applyInventory(party, "Roan", { kind: "sell", item: "Potion of Healing", gold: 25 }).party[0].moves).gold, 63);
+  assert.equal(party[0].moves, moves, "the party passed in is left alone");
+});
