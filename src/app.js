@@ -6560,7 +6560,7 @@ function boardFlash(text, kind = "") {
   board.flashes.push({ text, kind });
   if (boardSoundOn()) SOUNDS[kind]?.();
   // Big moments are called out too ("Natural 20, Roan!"), after what's being read.
-  if (boardVoiceOn() && "speechSynthesis" in window) speak(text.replace(" · ", ", ").toLowerCase().replace(/^./, c => c.toUpperCase()) + "!");
+  if (boardVoiceOn() && "speechSynthesis" in window && !(voiceAudio && !voiceAudio.paused)) speak(text.replace(" · ", ", ").toLowerCase().replace(/^./, c => c.toUpperCase()) + "!");
   if (board.flashing) return;
   const next = () => {
     const flash = board.flashes.shift();
@@ -6621,12 +6621,33 @@ const boardVoiceOn = () => storage.get(BOARD_VOICE) === "1";
 let speechUnlocked = Boolean(navigator.userActivation?.hasBeenActive);
 let speechWaiting = null;
 let speechUnlockedAt = 0;
+// The natural voice (hosted app, dnd-voice edge function): OpenAI voices,
+// played from an mp3. Off for good on this page once the server says it has
+// no key (503); the browser's voices take over.
+const AI_VOICES = [["fable", "Fable · storyteller"], ["onyx", "Onyx · deep"], ["ash", "Ash"], ["ballad", "Ballad"], ["verse", "Verse"], ["sage", "Sage"], ["coral", "Coral"], ["nova", "Nova"]];
+let aiVoiceOff = !backend.voice;
+const voiceAudio = typeof Audio === "function" ? new Audio() : null;
+// A moment of silence, played on the first tap so later clips may play.
+function silentWav() {
+  const samples = 800;
+  const bytes = new Uint8Array(44 + samples);
+  const view = new DataView(bytes.buffer);
+  const text = (at, value) => [...value].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  text(0, "RIFF"); view.setUint32(4, 36 + samples, true); text(8, "WAVEfmt "); view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, 8000, true); view.setUint32(28, 8000, true);
+  view.setUint16(32, 1, true); view.setUint16(34, 8, true); text(36, "data"); view.setUint32(40, samples, true);
+  bytes.fill(128, 44);
+  return "data:audio/wav;base64," + btoa(String.fromCharCode(...bytes));
+}
 function unlockSpeech() {
-  if (speechUnlocked || !("speechSynthesis" in window)) return;
+  if (speechUnlocked || !("speechSynthesis" in window || voiceAudio)) return;
   speechUnlocked = true;
   speechUnlockedAt = Date.now();
-  speechSynthesis.cancel();
-  speechSynthesis.speak(new SpeechSynthesisUtterance(" "));
+  if ("speechSynthesis" in window) {
+    speechSynthesis.cancel();
+    speechSynthesis.speak(new SpeechSynthesisUtterance(" "));
+  }
+  if (voiceAudio && !aiVoiceOff) { voiceAudio.src = silentWav(); voiceAudio.play().catch(() => {}); }
   if (boardMode) drawBoardVoice();
   const waiting = speechWaiting;
   speechWaiting = null;
@@ -6659,7 +6680,9 @@ $("board-voice").onclick = () => {
   // A locked voice is turned on, not off: this tap just unlocked it.
   if (boardVoiceOn() && Date.now() - speechUnlockedAt < 1500) { drawBoardVoice(); return; }
   storage.set(BOARD_VOICE, boardVoiceOn() ? "0" : "1");
+  const latest = state?.scenes?.at(-1);
   if (!boardVoiceOn()) stopSpeech();
+  else if (useAiVoice() && latest && !sceneAudience(latest.text)) sayScene(latest); // the natural voice reads the update on screen
   else sayAll("Reading the DM's updates aloud."); // in the voice it will use
   drawBoardVoice();
 };
@@ -6669,8 +6692,12 @@ $("board-voice").onclick = () => {
 // The narrator is the voice picked on this screen, else the most natural one
 // the browser has (rankVoices); the NPC voice is the next best.
 const VOICE_PICK = "dnd-voice-name";
+// The picked voice: "ai:fable" for a natural voice, else a browser voice's
+// name. Nothing picked: the natural voice when the server has one.
+const pickedVoice = () => storage.get(VOICE_PICK) ?? "ai:" + AI_VOICES[0][0];
+const useAiVoice = () => !aiVoiceOff && pickedVoice().startsWith("ai:");
 function boardVoices() {
-  const all = rankVoices(speechSynthesis.getVoices(), navigator.language || "en-US");
+  const all = "speechSynthesis" in window ? rankVoices(speechSynthesis.getVoices(), navigator.language || "en-US") : [];
   const narrator = all.find(voice => voice.name === storage.get(VOICE_PICK)) ?? all[0] ?? null;
   return { narrator, npc: all.find(voice => voice !== narrator && voice.lang === narrator?.lang) ?? all.find(voice => voice !== narrator) ?? narrator };
 }
@@ -6678,21 +6705,24 @@ const voiceLabel = voice => voice.name.replace(/^Microsoft /, "").replace(/ - En
 function drawVoicePick() {
   const pick = $("voice-pick");
   const voices = "speechSynthesis" in window ? rankVoices(speechSynthesis.getVoices(), navigator.language || "en-US") : [];
-  pick.hidden = !boardMode || !boardVoiceOn() || voices.length < 2;
+  const natural = aiVoiceOff ? [] : AI_VOICES;
+  pick.hidden = !boardMode || !boardVoiceOn() || natural.length + voices.length < 2;
   if (pick.hidden) { fitBoardHeader(); return; }
-  const chosen = boardVoices().narrator?.name;
-  pick.replaceChildren(...voices.slice(0, 30).map((voice, index) => {
-    const option = element("option", "", voiceLabel(voice) + (index === 0 ? " ★" : ""));
-    option.value = voice.name;
-    option.selected = voice.name === chosen;
-    return option;
-  }));
+  const chosen = useAiVoice() ? pickedVoice() : boardVoices().narrator?.name;
+  const option = (value, label) => Object.assign(element("option", "", label), { value, selected: value === chosen });
+  pick.replaceChildren(
+    ...natural.map(([id, label], index) => option("ai:" + id, "✨ " + label + (index === 0 ? " ★" : ""))),
+    ...voices.slice(0, 30).map((voice, index) => option(voice.name, voiceLabel(voice) + (index === 0 && !natural.length ? " ★" : "")))
+  );
   fitBoardHeader();
 }
 if ("speechSynthesis" in window) speechSynthesis.addEventListener?.("voiceschanged", () => drawVoicePick());
 $("voice-pick").onchange = () => {
   storage.set(VOICE_PICK, $("voice-pick").value);
-  if (speechUnlocked) sayAll("The torches flicker. \"Who goes there?\" growls the guard.");
+  const latest = state?.scenes?.at(-1);
+  if (!speechUnlocked) return;
+  if (useAiVoice() && latest && !sceneAudience(latest.text)) sayScene(latest); // hear it on the update itself
+  else sayAll("The torches flicker. \"Who goes there?\" growls the guard.");
 };
 function speak(text, quoted = false) {
   const voices = boardVoices();
@@ -6707,31 +6737,67 @@ function speak(text, quoted = false) {
 // right after cancel() can drop the first piece in Chrome, so it waits a beat.
 // stopSpeech clears that wait too, so stopped or replaced speech never starts late.
 let speechTimer = null;
+let speechRun = 0; // bumped on every stop, so a natural-voice clip still loading never starts late
 function stopSpeech() {
   clearTimeout(speechTimer);
   speechTimer = null;
-  speechSynthesis.cancel();
+  speechRun++;
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  voiceAudio?.pause();
+}
+const speaking = () => Boolean(("speechSynthesis" in window && speechSynthesis.speaking) || speechTimer || voiceLoading || (voiceAudio && !voiceAudio.paused && !voiceAudio.ended));
+// A DM update in the natural voice when there is one (each clip fetched once
+// per page), else the browser's voices.
+const voiceClips = new Map();
+let voiceLoading = false;
+async function sayScene(scene) {
+  const text = plainSpeech(handout(sceneText(scene))?.caption ?? sceneText(scene));
+  if (!text) return;
+  if (!useAiVoice() || !voiceAudio) { sayAll(text); return; }
+  stopSpeech();
+  const run = speechRun;
+  const voice = pickedVoice().slice(3);
+  const key = scene.id + ":" + voice + ":" + scene.text;
+  try {
+    voiceLoading = true;
+    let clip = voiceClips.get(key);
+    if (!clip) {
+      clip = URL.createObjectURL(await backend.voice(room, scene.id, voice));
+      voiceClips.set(key, clip);
+      while (voiceClips.size > 12) { const [old, url] = voiceClips.entries().next().value; URL.revokeObjectURL(url); voiceClips.delete(old); }
+    }
+    if (run !== speechRun) return;
+    voiceAudio.src = clip;
+    await voiceAudio.play();
+  } catch (error) {
+    if (run !== speechRun) return;
+    if (error?.status === 503) { aiVoiceOff = true; drawVoicePick(); }
+    sayAll(text); // the browser's voice, so the table still hears it
+  } finally {
+    if (run === speechRun) voiceLoading = false;
+  }
 }
 function sayAll(text) {
   stopSpeech();
+  if (!("speechSynthesis" in window)) return;
   const chunks = speechChunks(text);
   speechTimer = setTimeout(() => { speechTimer = null; for (const part of chunks) speak(part.text, part.quoted); }, 80);
 }
 const plainSpeech = text => String(text).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").trim();
 function readAloud(scene) {
-  if (!boardVoiceOn() || !("speechSynthesis" in window) || sceneAudience(scene.text)) return;
-  const text = plainSpeech(handout(sceneText(scene))?.caption ?? sceneText(scene));
-  if (!text) return;
+  if (!boardVoiceOn() || !("speechSynthesis" in window || !aiVoiceOff) || sceneAudience(scene.text)) return;
   if (!speechUnlocked) { speechWaiting = scene; drawBoardVoice(); return; }
-  sayAll(text);
+  sayScene(scene);
 }
 // On a phone: tap 🔈 by the current scene to hear it (tap again to stop).
-$("scene-listen").hidden = !("speechSynthesis" in window);
+// A private update ("To: …") is read by the browser's voice only.
+$("scene-listen").hidden = !("speechSynthesis" in window || !aiVoiceOff);
 $("scene-listen").onclick = () => {
-  if (speechSynthesis.speaking || speechTimer) { stopSpeech(); return; }
+  if (speaking()) { stopSpeech(); voiceLoading = false; return; }
   const scene = myScene();
-  const text = scene ? plainSpeech(handout(sceneText(scene))?.caption ?? sceneText(scene)) : "";
-  if (text) sayAll(text);
+  if (!scene) return;
+  if (sceneAudience(scene.text)) sayAll(plainSpeech(sceneText(scene)));
+  else sayScene(scene);
 };
 function drawBoard() {
   if (!boardMode || !state) return;
