@@ -171,7 +171,14 @@ test("the AI DM's autopilot never applies a missed attack, keeps posts sent whil
   const app = await read("src/app.js");
   const step = app.slice(app.indexOf("function aiDmFightStep(now)"));
   // A ruling left on an enemy card stops every fight step before anything else.
-  assert.ok(step.indexOf('.enemy-swing button:not(:disabled)') < step.indexOf("#hit-list li.hit-ask"));
+  // Open rulings are a saved list (they survive a reload), checked before anything else moves.
+  assert.ok(step.includes("if (openRulings().length) {") && step.indexOf("openRulings()") < step.indexOf("#hit-list li.hit-ask"));
+  // The enemy turn it already ran is kept on the phone, so a reload never runs the same enemy twice.
+  assert.match(step, /if \(storage\.get\(AI_DM_ENEMY\(\)\) === key\) \{\s*stepTurn\(1\)/);
+  assert.ok(step.indexOf("storage.set(AI_DM_ENEMY(), key)") < step.indexOf("run.click()"), "marked before its attacks go out");
+  // Every ruling the enemy card offers is registered, and settled however it's answered.
+  for (const piece of ["addRuling(ruling, option => [full, half][option]?.click())", "addRuling(ruling, option => [full, saved][option]?.click())"]) assert.ok(app.includes(piece), piece);
+  assert.equal((app.match(/settleRuling\(ruling\.id\)/g) ?? []).length, 4, "hit, rider, a saved rider with no damage, and Dismiss");
   // Damage flagged "a miss?" is dismissed before any damage button is picked.
   const miss = step.indexOf("/— a miss\\?/.test(what)");
   assert.ok(miss > 0 && miss < step.indexOf('button.danger-soft:not(:disabled)'));

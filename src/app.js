@@ -4966,6 +4966,64 @@ async function toggleCombat() {
 // What else an enemy's hit does (the Assassin's poison, a wolf's trip): roll
 // the extra damage (doubled on a crit) and offer it whole or halved for a
 // save the player makes; an effect-only rider just says what to ask for.
+// ── Open rulings: an enemy's hit the app couldn't settle on its own (rage, an
+// unsure AC, a rider's save). Kept on this phone, not only on the enemy card,
+// so a reload or a redraw doesn't lose them: the AI DM card shows each one with
+// its buttons, and the autopilot waits until they're settled. ──
+const RULINGS_KEY = () => "dnd-rulings:" + room;
+const rulingRows = new Map(); // ruling id → { choose(i) } while its card row is on screen
+const openRulings = () => readJson(RULINGS_KEY(), []);
+function saveRulings(list) {
+  storage.set(RULINGS_KEY(), JSON.stringify(list.slice(-20)));
+  drawAiDmRulings();
+}
+function addRuling(ruling, choose) {
+  rulingRows.set(ruling.id, { choose });
+  saveRulings([...openRulings().filter(other => other.id !== ruling.id), ruling]);
+}
+function settleRuling(id) {
+  rulingRows.delete(id);
+  if (openRulings().some(ruling => ruling.id === id)) saveRulings(openRulings().filter(ruling => ruling.id !== id));
+}
+// From the AI DM card: the enemy card's own button when it's on screen (so it
+// shows what was chosen), or the same HP change directly after a reload.
+function resolveRuling(id, option) {
+  const ruling = openRulings().find(entry => entry.id === id);
+  if (!ruling) return;
+  const row = rulingRows.get(id);
+  if (row) { row.choose(option); return; }
+  const chosen = ruling.options[option];
+  settleRuling(id);
+  if (!chosen?.amount) return;
+  addNarration(ruling.source + " deals " + ruling.who + " " + chosen.amount + " damage" + (chosen.note ?? "") + ".");
+  adjustHp(ruling.index, -chosen.amount, $("ai-dm-status"), { sameHit: ruling.sameHit });
+}
+const rulingId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+function drawAiDmRulings() {
+  const list = openRulings();
+  const box = $("ai-dm-ruling");
+  if (!box) return;
+  box.hidden = !list.length;
+  box.replaceChildren(...(list.length ? [element("strong", "", "Your ruling")] : []), ...list.map(ruling => {
+    const item = document.createElement("div");
+    item.className = "ai-dm-ruling-item";
+    const buttons = document.createElement("div");
+    buttons.className = "action-row";
+    ruling.options.forEach((option, index) => {
+      const button = element("button", index ? "ghost" : "danger-soft", option.label);
+      button.type = "button";
+      button.onclick = () => resolveRuling(ruling.id, index);
+      buttons.append(button);
+    });
+    const skip = element("button", "quiet", "Dismiss");
+    skip.type = "button";
+    skip.onclick = () => settleRuling(ruling.id);
+    buttons.append(skip);
+    item.append(element("p", "", ruling.text), buttons);
+    return item;
+  }));
+}
+
 function riderRow(rider, critical, index, who, source, landed = { done: false }) {
   const box = document.createElement("div");
   box.className = "apply-row rider-row";
@@ -4982,7 +5040,9 @@ function riderRow(rider, critical, index, who, source, landed = { done: false })
   text.textContent = "Plus " + extra.total + type + " [" + extra.breakdown + "]" + (saveText ? ": " + who + " makes a " + saveText + (rider.half ? ", half on a success." : ", none on a success.") : ".");
   const status = document.createElement("span");
   status.className = "fineprint";
+  const ruling = { id: rulingId(), index, who, source, sameHit: true, text: source + " → " + who + ": " + text.textContent, options: [] };
   const give = (amount, note, chosen) => {
+    settleRuling(ruling.id);
     for (const button of box.querySelectorAll("button")) button.disabled = true;
     chosen?.classList.add("is-chosen");
     status.textContent = "Applied " + amount + type + " to " + who + ".";
@@ -5003,8 +5063,13 @@ function riderRow(rider, critical, index, who, source, landed = { done: false })
     saved.className = "ghost";
     const amount = rider.half ? Math.floor(extra.total / 2) : 0;
     saved.textContent = "Saved: " + amount;
-    saved.onclick = () => amount ? give(amount, " (saved for half)", saved) : (status.textContent = who + " saved: no" + type + " damage.", saved.disabled = full.disabled = true, saved.classList.add("is-chosen"));
+    saved.onclick = () => amount ? give(amount, " (saved for half)", saved) : (settleRuling(ruling.id), status.textContent = who + " saved: no" + type + " damage.", saved.disabled = full.disabled = true, saved.classList.add("is-chosen"));
     box.append(saved);
+    ruling.options = [{ label: "Failed: " + extra.total + type, amount: extra.total, note: " (failed the save)" }, { label: "Saved: " + amount, amount, note: " (saved for half)" }];
+    addRuling(ruling, option => [full, saved][option]?.click());
+  } else {
+    ruling.options = [{ label: "Apply " + extra.total + type, amount: extra.total, note: "" }];
+    addRuling(ruling, option => [full][option]?.click());
   }
   box.append(status);
   return box;
@@ -5373,7 +5438,11 @@ function enemyCard(enemy) {
           const status = document.createElement("span");
           status.className = "fineprint";
           const landed = { done: false }; // weapon damage and its rider are one hit
+          const ruling = { id: rulingId(), index, who, source: enemy.name + "'s " + name, sameHit: false,
+            text: enemy.name + "'s " + name + " → " + verdict.textContent + " · " + shown.total + " damage" + (readRes(index).raging ? " (" + who + " is raging: weapon damage is halved)" : ""),
+            options: [{ label: "Apply " + shown.total, amount: shown.total, note: "" }, { label: "Half (" + Math.floor(shown.total / 2) + ")", amount: Math.floor(shown.total / 2), note: " (halved)" }] };
           const apply = (amount, chosen) => {
+            settleRuling(ruling.id);
             for (const button of row.querySelectorAll("button")) button.disabled = true;
             chosen?.classList.add("is-chosen"); // which one was used stays visible
             status.textContent = "Applied " + amount + " to " + who + ".";
@@ -5403,6 +5472,7 @@ function enemyCard(enemy) {
           half.onclick = () => apply(Math.floor(shown.total / 2), half);
           row.append(full, half, status);
           parts.push(row);
+          addRuling(ruling, option => [full, half][option]?.click());
           if (rider) parts.push(riderRow(rider, toHit.critical, index, who, enemy.name + "'s " + name, landed));
           if (auto && (outcome === "hit" || outcome === "crit") && !readRes(index).raging) {
             apply(shown.total, full);
@@ -6419,7 +6489,9 @@ let aiDmNotesLoaded = false;
 let aiDmBusy = false;
 let aiDmNextStep = 0;
 let aiDmFightSeen = 0;
-let aiDmEnemyTurn = "";
+// The enemy turn the autopilot already ran ("en:<id>@<round>"), kept on this
+// phone so a reload doesn't run the same enemy's attacks twice.
+const AI_DM_ENEMY = () => "dnd-aidm-enemy:" + room;
 const aiDmSeen = new Map(); // action id → when this phone first saw it
 // The hosted room read doesn't say whether a table is a practice table, and
 // its opening "PRACTICE TABLE" update drops out of the latest 30 on a long
@@ -6443,6 +6515,7 @@ function drawAiDm() {
   if ($("ai-dm").hidden) return;
   $("ai-dm-on").checked = aiDmEnabled();
   $("ai-dm-body").hidden = !aiDmEnabled();
+  drawAiDmRulings();
   $("ai-dm-auto").checked = storage.get(AI_DM_AUTO()) === "1";
   $("ai-dm-pace").value = aiDmPace();
   $("ai-dm-difficulty").value = aiDmDifficulty();
@@ -6817,8 +6890,8 @@ function aiDmFightStep(now) {
   // An enemy's attack left a ruling for the host (rage, a rider's save): its
   // buttons live only on the enemy card, so nothing moves or redraws until
   // the host taps it.
-  if (document.querySelector(".enemy-swing button:not(:disabled)")) {
-    if (!aiDmWaiting) aiDmLog("Waiting for your ruling on an enemy's attack (rage or a save). Tap it and the fight goes on.");
+  if (openRulings().length) {
+    if (!aiDmWaiting) aiDmLog("Waiting for your ruling on an enemy's attack (rage or a save). It's on this card: tap it and the fight goes on.");
     aiDmWaitingFor("waiting for your ruling on an enemy's attack.");
     aiDmWaiting = true;
     return false;
@@ -6893,11 +6966,11 @@ function aiDmFightStep(now) {
     const enemy = enemies.find(foe => "en:" + foe.id === combat.turn);
     if (!enemy || enemy.hp <= 0) { stepTurn(1); return true; }
     const key = combat.turn + "@" + combat.round;
-    if (aiDmEnemyTurn === key) {
+    if (storage.get(AI_DM_ENEMY()) === key) {
       stepTurn(1); // its attacks went out on the last step
       return true;
     }
-    aiDmEnemyTurn = key;
+    storage.set(AI_DM_ENEMY(), key);
     const targets = order.filter(entry => entry.kind === "pc" && (hpRecord(entry.character)?.hp ?? 1) > 0);
     const target = targets[enemyTargetIndex(targets.map(entry => ({ hp: hpRecord(entry.character)?.hp ?? 1, max: hpRecord(entry.character)?.max ?? 1 })), aiDmDifficulty())];
     if (!target || !enemy.attacks?.length) {
