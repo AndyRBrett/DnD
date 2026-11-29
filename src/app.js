@@ -140,6 +140,7 @@ function useOnCard(link, index) {
 // quick smooth scroll, so a player can follow where they're being taken.
 function scrollToCard(element, duration = 0) {
   if (!element) return;
+  placeMoves++;
   requestAnimationFrame(() => {
     const covered = [document.querySelector(".hdr"), $("char-bar")]
       .filter(bar => bar && !bar.hidden && bar.offsetParent !== null)
@@ -230,7 +231,15 @@ function resetClaude() {
   $("claude").hidden = !state?.ai || ended;
   $("claude-off").hidden = !$("claude").hidden;
   if (key === claudeFor) return;
+  const sameCharacter = claudeFor !== "" && claudeFor.split(":")[0] === $("character").value;
   claudeFor = "";
+  // A new update doesn't snatch an answer the player is reading (the page
+  // would jump): it stays, marked as written before the latest update.
+  if (sameCharacter && !$("claude-answer").hidden) {
+    $("claude-status").textContent = "This answer was written before the latest update. Ask again for fresh ideas.";
+    claudeFor = $("character").value + ":earlier";
+    return;
+  }
   $("claude-answer").hidden = true;
   $("claude-status").textContent = "";
 }
@@ -545,6 +554,7 @@ function showTab(name) {
   $("char-bar").hidden = name === "dm";
   if (name === "dm") drawDmJump();
   storage.set(TAB_KEY, name);
+  placeMoves++;
   window.scrollTo({ top: 0 });
 }
 for (const button of document.querySelectorAll(".tab-btn")) button.onclick = () => showTab(button.dataset.tab);
@@ -654,7 +664,26 @@ async function sync() {
 // Draws the table from a room snapshot: the server's answer, or (cached) the
 // copy saved on this phone, shown at once on a reload while the first request
 // is still out. A cached snapshot never triggers actions (turn advancing).
-function applyRoom(fresh, { cached = false } = {}) {
+// A table update redraws the Sheet, Moves and Combat cards. Whatever the
+// player had open stays open, and the page stays where they were reading,
+// unless the app moves them on purpose (a new tab, their turn's card).
+let placeMoves = 0;
+const detailsKey = item => (item.closest("[id]")?.id ?? "") + "|" + (item.querySelector("summary")?.textContent ?? "").trim();
+function holdPlace() {
+  const y = window.scrollY;
+  const tab = currentTab;
+  const moves = placeMoves;
+  const open = new Set([...document.querySelectorAll("main details[open]")].map(detailsKey));
+  return () => {
+    for (const item of document.querySelectorAll("main details:not([open])")) if (open.has(detailsKey(item))) item.open = true;
+    if (currentTab === tab && placeMoves === moves && Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
+  };
+}
+function applyRoom(fresh, options) {
+  const keep = state && !boardMode ? holdPlace() : null;
+  try { applyRoomNow(fresh, options); } finally { keep?.(); }
+}
+function applyRoomNow(fresh, { cached = false } = {}) {
   // The TV board only shows the table: even signed in as the DM it never
   // acts as host (no encounter publishing, no automatic turn advancing).
   const asHost = Boolean(fresh.isHost) && !boardMode;
