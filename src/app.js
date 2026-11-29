@@ -7,7 +7,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -704,6 +704,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   checkHpUndo();
   if (!previousCached && playsHere()) checkOpportunities(fresh);
   if (!boardMode) popStatusChanges(fresh, cached);
+  if (!boardMode && !cached && (!previous || scenesChanged)) loadJournal();
   if (!cached && asHost) applyInventoryRequests(fresh).then(() => drawInventory());
   drawInventory();
   if (!cached) concentrationEndsAtZero();
@@ -2981,6 +2982,81 @@ $("oa-go").onclick = () => {
   scrollToCard($("attack-card"));
 };
 $("oa-skip").onclick = () => { $("oa-prompt").hidden = true; };
+
+// ── The journal: open quests and the people the party has met ──
+// On every phone (Scene tab); the host adds, ticks off and removes entries,
+// and the AI DM adds them as the story goes. Kept between sessions like party
+// HP. null until loaded, or when the store isn't there (migration 0025).
+let journal = null;
+let journalAt = 0;
+async function loadJournal() {
+  if (!backend.journal || Date.now() - journalAt < 3000) return;
+  journalAt = Date.now();
+  try {
+    const data = await backend.journal(room);
+    journal = data === null ? null : cleanJournal(data);
+  } catch { /* keep what this phone has */ }
+  drawJournal();
+}
+setInterval(() => { if (!document.hidden && state && !boardMode) loadJournal(); }, 30000);
+async function saveJournal(next) {
+  journal = cleanJournal(next);
+  drawJournal();
+  try {
+    await backend.saveJournal(room, journal);
+    $("journal-status").textContent = "";
+  } catch (error) {
+    $("journal-status").textContent = "Couldn't save the journal: " + error.message;
+  }
+}
+function drawJournal() {
+  const empty = !journal || (!journal.quests.length && !journal.npcs.length);
+  $("journal").hidden = !journal || (empty && !isHost) || ended;
+  if ($("journal").hidden) return;
+  $("journal-quest-form").hidden = !isHost;
+  $("journal-npc-form").hidden = !isHost;
+  const remove = (label, onclick) => {
+    const button = element("button", "quiet journal-x", "✕");
+    button.type = "button";
+    button.setAttribute("aria-label", label);
+    button.onclick = event => { if (confirmTap(event.currentTarget, "Remove?")) onclick(); };
+    return button;
+  };
+  const quests = [...journal.quests.filter(quest => !quest.done), ...journal.quests.filter(quest => quest.done)];
+  $("journal-quests").replaceChildren(...(quests.length ? quests.map(quest => {
+    const item = element("li", quest.done ? "is-done" : "");
+    const text = element("span", "", (quest.done ? "✅ " : "◻️ ") + quest.title + (quest.note ? " · " + quest.note : ""));
+    item.append(text);
+    if (isHost) {
+      const toggle = element("button", "quiet", quest.done ? "Reopen" : "Done");
+      toggle.type = "button";
+      toggle.onclick = () => saveJournal({ ...journal, quests: journal.quests.map(entry => entry.id === quest.id ? { ...entry, done: !entry.done } : entry) });
+      item.append(toggle, remove("Remove " + quest.title, () => saveJournal({ ...journal, quests: journal.quests.filter(entry => entry.id !== quest.id) })));
+    }
+    return item;
+  }) : [element("li", "fineprint", "No quests yet.")]));
+  $("journal-npcs").replaceChildren(...(journal.npcs.length ? journal.npcs.map(npc => {
+    const item = element("li", "");
+    item.append(element("span", "", npc.name + (npc.note ? ": " + npc.note : "") + (npc.where ? " · 📍 " + npc.where : "")));
+    if (isHost) item.append(remove("Remove " + npc.name, () => saveJournal({ ...journal, npcs: journal.npcs.filter(entry => entry.id !== npc.id) })));
+    return item;
+  }) : [element("li", "fineprint", "Nobody yet.")]));
+}
+$("journal-quest-form").onsubmit = event => {
+  event.preventDefault();
+  const title = $("journal-quest").value.trim();
+  if (!title || !journal) return;
+  $("journal-quest").value = "";
+  saveJournal(mergeJournal(journal, { quests: [{ title }] }).journal);
+};
+$("journal-npc-form").onsubmit = event => {
+  event.preventDefault();
+  const name = $("journal-npc").value.trim();
+  if (!name || !journal) return;
+  const entry = { name, note: $("journal-npc-note").value, where: $("journal-npc-where").value };
+  for (const id of ["journal-npc", "journal-npc-note", "journal-npc-where"]) $(id).value = "";
+  saveJournal(mergeJournal(journal, { npcs: [entry] }).journal);
+};
 
 // While you were away: a phone that missed two or more DM updates (the
 // screen was off, the app closed, or this is a late joiner's first look)
@@ -7681,7 +7757,7 @@ async function aiDmTurn(steer = "", why = "") {
   const lastScene = Math.max(0, ...(state?.scenes ?? []).map(scene => Number(scene.id) || 0));
   try {
     const prevMark = readJson(AI_DM_MARK(), null);
-    const table = [AI_DM_DIFFICULTIES[aiDmDifficulty()], state.combat ? "" : aiDmSpotlight(), dmTableState()].filter(Boolean).join("\n");
+    const table = [AI_DM_DIFFICULTIES[aiDmDifficulty()], state.combat ? "" : aiDmSpotlight(), dmTableState(), journal ? journalLines(journal, 1200) : ""].filter(Boolean).join("\n");
     const turn = await backend.dmAsk(room, "run", steer, table.slice(0, 3000), $("ai-dm-notes").value);
     turn.narration = tidyModelText(turn.narration) || turn.narration;
     turn.hostNote = tidyModelText(turn.hostNote);
@@ -7705,6 +7781,13 @@ async function aiDmTurn(steer = "", why = "") {
       ...(turn.hostNote ? [element("blockquote", "", "Only you see this: " + turn.hostNote)] : []));
     $("ai-dm-out").hidden = false;
     if (turn.loot?.length) await aiDmLoot(turn.loot);
+    if (journal && (turn.journal?.quests?.length || turn.journal?.npcs?.length)) {
+      const merged = mergeJournal(journal, turn.journal);
+      if (merged.changed) {
+        await saveJournal(merged.journal);
+        aiDmLog("📜 " + merged.changes.join(" · "));
+      }
+    }
     if (turn.milestone) aiDmLog("🏆 Milestone: " + turn.milestone + " A level-up is your call (Edit character sheets).");
     if (turn.combat.start) await aiDmFight(turn.combat);
     if (turn.combat.end && state.combat) {

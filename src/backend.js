@@ -89,6 +89,8 @@ function localBackend() {
     },
     advise: (code, character, question = "", spent = [], table = "") => post(code, "advise", { character, question, spent, table }, false),
     setResources: (code, character, state) => post(code, "resources", { character, state }, false),
+    journal: code => call("/" + code + "/journal"),
+    saveJournal: (code, data) => post(code, "journal", { data }),
     here: (code, character) => post(code, "here", { character, phone: phoneId() }, false),
     deleteScene: (code, id) => post(code, "scene", { id, delete: true }),
     setHp: (code, character, { hp, max, temp, ac }) => post(code, "hp", { character, hp, max, temp, ac }, false),
@@ -196,6 +198,12 @@ function hostedBackend({ url, anonKey }) {
     setHp: (code, character, { hp, max, temp, ac }) => rpc("dnd_hp_set", { p_code: code, p_character: character, p_hp: hp, p_max: max, p_temp: temp ?? 0, p_ac: ac ?? null }),
     adjustHp: (code, character, change) => rpc("dnd_hp_adjust", { p_code: code, p_character: character, p_change: change }),
     setResources: (code, character, state) => rpc("dnd_resources_set", { p_code: code, p_character: character, p_state: state }),
+    // The journal (quests and NPCs). Null until supabase/migrations/0025 runs.
+    async journal(code) {
+      try { return await rpc("dnd_journal_get", { p_code: code }); }
+      catch (error) { if (/could not find the function/i.test(error.message)) return null; throw error; }
+    },
+    saveJournal: (code, data) => rpc("dnd_journal_save", { p_code: code, p_data: data }),
     here: (code, character) => rpc("dnd_here", { p_code: code, p_character: character }),
     encounterGet: code => rpc("dnd_encounter_get", { p_code: code }),
     encounterSave: (code, enemies) => rpc("dnd_encounter_save", { p_code: code, p_enemies: enemies }),
