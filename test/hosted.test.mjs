@@ -178,7 +178,16 @@ test("the AI DM's autopilot never applies a missed attack, keeps posts sent whil
   assert.ok(step.indexOf("storage.set(AI_DM_ENEMY(), key)") < step.indexOf("run.click()"), "marked before its attacks go out");
   // Every ruling the enemy card offers is registered, and settled however it's answered.
   for (const piece of ["addRuling(ruling, option => [full, half][option]?.click())", "addRuling(ruling, option => [full, saved][option]?.click())"]) assert.ok(app.includes(piece), piece);
-  assert.equal((app.match(/settleRuling\(ruling\.id\)/g) ?? []).length, 4, "hit, rider, a saved rider with no damage, and Dismiss");
+  // A rider that names a condition gets Failed / Saved, and Failed puts it on the character.
+  const RIDER_CONDITIONS = JSON.parse(app.match(/const RIDER_CONDITIONS = (\[[^\]]+\]);/)[1]);
+  const riderCondition = new Function("RIDER_CONDITIONS", "return " + app.match(/const riderCondition = (effect => [^;]+);/)[1])(RIDER_CONDITIONS);
+  assert.deepEqual(["knocked prone", "Poisoned until the end of its next turn", "pulled 10 ft toward it", "grappled (escape DC 14)", ""].map(riderCondition), ["Prone", "Poisoned", null, "Grappled", null]);
+  assert.match(app, /if \(chosen\?\.condition\) \{ applyCondition\(ruling\.index, chosen\.condition, ruling\.source\); return; \}/);
+  // Clearing exhaustion ("is no longer exhausted") is read in any case; an HP undo is withdrawn once the record changes elsewhere.
+  assert.match(app, /toLowerCase\(\)\.replace\(\/\^exhausted\$\/, "exhaustion"\)/);
+  assert.match(app, /if \(!sameHp\(hpRecord\(index\), after\)\) \{/);
+  assert.ok(app.includes("checkHpUndo();"));
+  assert.equal((app.match(/settleRuling\(ruling\.id\)/g) ?? []).length, 5, "hit, rider, a saved rider with no damage, a rider's condition, and Dismiss");
   // Following the turn never moves a half-typed story action to another character.
   const follow = app.slice(app.indexOf("if (turnPc && before?.turn !== now.turn && followsTurn()"));
   assert.ok(follow.indexOf('if ($("action-text").value.trim())') < follow.indexOf('$("character").value = turnPc[1]'));
