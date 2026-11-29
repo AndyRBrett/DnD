@@ -1222,3 +1222,21 @@ function changeInventory(party, who, request) {
   me.moves = setGold(me.moves, gold + request.gold);
   return { party: next, note: short(who) + " got " + request.gold + " gp." };
 }
+
+// ── Positions in a fight (theater of the mind): an enemy is in Melee unless
+// a "📍 Near" or "📍 Far" tag says otherwise (kept with its conditions, so
+// every phone, the TV and Claude see it). ──
+export const ZONES = ["Melee", "Near", "Far"];
+export const zoneOf = enemy => (enemy?.conditions ?? []).find(tag => /^📍 /u.test(tag))?.slice(3) ?? "Melee";
+export function withZone(conditions, zone) {
+  const rest = (conditions ?? []).filter(tag => !/^📍 /u.test(tag));
+  return zone && zone !== "Melee" ? [...rest, "📍 " + zone] : rest;
+}
+// "↩️ Guard 2 pulls back out of melee — opportunity attacks!" → "Guard 2".
+export const OPPORTUNITY = name => "↩️ " + name + " pulls back out of melee — opportunity attacks!";
+export const opportunityFrom = text => String(text ?? "").match(/^↩️ (.+) pulls back out of melee/u)?.[1] ?? null;
+// A picture handout: "🖼️ caption" and an https link on the next line.
+export function handout(text) {
+  const match = String(text ?? "").match(/^🖼️ ?(.*)\n(https:\/\/\S+)\s*$/u);
+  return match ? { caption: match[1].trim(), url: match[2] } : null;
+}

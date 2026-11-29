@@ -915,3 +915,17 @@ test("inventory and gold live on the sheet, and players' requests apply to it", 
   assert.equal(tooBig.party, null);
   assert.match(tooBig.note, /sheet is full/);
 });
+
+test("positions, opportunity attacks and picture handouts read from plain lines", async () => {
+  const { zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout } = await import("../src/encounter.js");
+  assert.equal(zoneOf({ conditions: ["Prone"] }), "Melee");
+  assert.deepEqual(withZone(["Prone", "📍 Near"], "Far"), ["Prone", "📍 Far"]);
+  assert.deepEqual(withZone(["📍 Far"], "Melee"), [], "melee is no tag");
+  assert.equal(zoneOf({ conditions: withZone([], "Near") }), "Near");
+  assert.equal(opportunityFrom(OPPORTUNITY("Crimson House Guard 2")), "Crimson House Guard 2");
+  assert.equal(opportunityFrom("The guard pulls back."), null);
+  assert.deepEqual(handout("🖼️ The map of the vault\nhttps://example.com/map.png"), { caption: "The map of the vault", url: "https://example.com/map.png" });
+  assert.deepEqual(handout("🖼️ \nhttps://example.com/a.jpg"), { caption: "", url: "https://example.com/a.jpg" });
+  assert.equal(handout("🖼️ x\nhttp://example.com/a.jpg"), null, "https only");
+  assert.equal(handout("🖼️ x\njavascript:alert(1)"), null);
+});
