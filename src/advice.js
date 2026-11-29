@@ -380,7 +380,27 @@ function storyBlocks(scenes, history, actions, recap = null) {
   const blocks = [];
   if (String(history).trim()) blocks.push({ type: "text", text: "CAMPAIGN HISTORY (the group's notes on earlier sessions, oldest first):\n\n" + String(history).trim(), cache_control: { type: "ephemeral", ttl: "1h" } });
   if (after.recap) blocks.push(recapBlock(after.recap));
-  if (timeline.length) blocks.push({ type: "text", text: (after.recap ? "THIS SESSION SINCE THAT RECAP" : "THIS SESSION SO FAR") + " (DM updates and what players said their characters did, oldest first):\n" + timeline.map(entry => "- " + entry.line).join("\n"), cache_control: { type: "ephemeral" } });
+  if (timeline.length) blocks.push(...sessionChunks((after.recap ? "THIS SESSION SINCE THAT RECAP" : "THIS SESSION SO FAR") + " (DM updates and what players said their characters did, oldest first):", timeline.map(entry => "- " + entry.line)));
+  return blocks;
+}
+
+// The session in fixed chunks of SESSION_CHUNK lines, so a turn re-caches
+// only what's new. A cache entry is found only at a block boundary: one
+// growing block was a new block every turn, and the whole session was written
+// to the cache again each time. Here every complete chunk keeps its exact
+// text from turn to turn; the cache mark sits on the last complete one (the
+// previous turn's mark is still a boundary, so everything up to it is read
+// back), and the newest few lines ride along uncached. An hour, like the
+// blocks before it, so a pause between turns doesn't expire it.
+export const SESSION_CHUNK = 6;
+export function sessionChunks(header, lines) {
+  const whole = lines.length - lines.length % SESSION_CHUNK;
+  const blocks = [];
+  for (let start = 0; start < whole; start += SESSION_CHUNK) {
+    blocks.push({ type: "text", text: (start ? "" : header + "\n") + lines.slice(start, start + SESSION_CHUNK).join("\n") });
+  }
+  if (blocks.length) blocks.at(-1).cache_control = { type: "ephemeral", ttl: "1h" };
+  if (whole < lines.length) blocks.push({ type: "text", text: (whole ? "" : header + "\n") + lines.slice(whole).join("\n") });
   return blocks;
 }
 

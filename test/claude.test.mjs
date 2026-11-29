@@ -590,3 +590,29 @@ test("an AI DM turn can hand out loot to real party members, and flag a mileston
   const quiet = await readAiDm(answer({}), sheetsFor);
   assert.deepEqual([quiet.loot, quiet.milestone], [[], ""]);
 });
+
+test("AI DM turns re-cache only the newest lines: the last turn's cached block is still a block, unchanged", async () => {
+  const { aiDmRequest, SESSION_CHUNK } = await import("../src/advice.js");
+  const scenes = Array.from({ length: 9 }, (_, index) => ({ id: index + 1, text: "Update " + (index + 1) + ": the vault hums.", created: index * 10 }));
+  const actions = Array.from({ length: 9 }, (_, index) => ({ name: "Roan", text: "I check the door " + index + ".", created: index * 10 + 5 }));
+  const blocksAt = count => JSON.parse(aiDmRequest("k", { scenes: scenes.slice(0, count), actions: actions.slice(0, count), history: "Notes.", party: [{ name: "Roan", role: "", moves: "" }] }).body).messages[0].content;
+  for (let count = 4; count < 9; count++) {
+    const before = blocksAt(count);
+    const after = blocksAt(count + 1);
+    const marked = before.findLastIndex(block => block.cache_control);
+    // The block the last turn cached is byte-identical at the same place, so the next turn reads it back.
+    // (The mark itself may move on to a newer chunk; the lookback finds the old entry at this boundary.)
+    assert.equal(after[marked].text, before[marked].text, "turn " + count);
+    assert.ok(after.findLastIndex(block => block.cache_control) >= marked);
+    assert.ok(after.filter(block => block.cache_control).length <= 4);
+    // Nothing is lost or reordered: the session reads the same as one block would.
+    const session = after.filter(block => !/^(CAMPAIGN HISTORY|ADVENTURE NOTES|TABLE STATE|Take your DM turn)/.test(block.text)).map(block => block.text).join("\n");
+    assert.match(session, new RegExp("THIS SESSION SO FAR[^\\n]*\\n- DM: Update 1:[\\s\\S]*- Roan \\(player\\): I check the door " + count + "\\.$"));
+  }
+  // The newest lines (fewer than a chunk) ride along uncached; whole chunks are cached for an hour.
+  const blocks = blocksAt(8);
+  const sessionBlocks = blocks.slice(2, -1);
+  assert.equal(sessionBlocks.length, Math.ceil(16 / SESSION_CHUNK));
+  assert.deepEqual(sessionBlocks.at(-2).cache_control, { type: "ephemeral", ttl: "1h" });
+  assert.equal(sessionBlocks.at(-1).cache_control, undefined);
+});
