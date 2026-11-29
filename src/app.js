@@ -7,7 +7,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -3060,6 +3060,25 @@ $("journal-npc-form").onsubmit = event => {
   saveJournal(mergeJournal(journal, { npcs: [entry] }).journal);
 };
 
+// ── The host's cost card: what this table's AI has used, estimated in
+// dollars from the token log (hosted only; read when the card is opened). ──
+async function drawCosts() {
+  if (!backend.costs || !isHost) return;
+  $("costs-status").textContent = "Reading the log…";
+  try {
+    const costs = await backend.costs(room);
+    if (costs === null) { $("costs-status").textContent = "The cost card needs supabase/migrations/0026 applied."; return; }
+    const { rows, total } = costEstimate(costs);
+    $("costs-list").replaceChildren(...(rows.length ? rows.map(row => element("li", "", row.label + " · " + row.calls + (row.label === "Natural voice" ? " clips" : " calls") + " · " + dollars(row.dollars))) : [element("li", "fineprint", "Nothing yet.")]));
+    $("costs-total").textContent = "About " + dollars(total) + " so far";
+    $("costs-status").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ".";
+  } catch (error) {
+    $("costs-status").textContent = "Couldn't read the costs: " + error.message;
+  }
+}
+$("costs").addEventListener("toggle", () => { if ($("costs").open) drawCosts(); });
+$("costs-refresh").onclick = drawCosts;
+
 // ── Effect timers: a concentration spell or Rage started in a fight posts
 // "⏳ Bless (concentration): 10 rounds from round 3 · fight …"; every phone
 // and the TV count it down, and the caster's phone warns a round before it
@@ -4401,6 +4420,7 @@ function drawHp() {
   $("hp-sheet").hidden = !ready;
   $("hp-combat").hidden = !ready || !state?.combat || isHost;
   $("party-hp").hidden = !isHost || !state || ended || !backend.setHp;
+  $("costs").hidden = !isHost || !state || !backend.costs;
   if (isHost && state?.hpUnavailable && backend.setHp) {
     const note = document.createElement("p");
     note.className = "fineprint";

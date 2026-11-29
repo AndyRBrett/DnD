@@ -476,6 +476,14 @@
           <button id="party-full" class="ghost" type="button">Everyone to full HP</button>
           <p id="party-full-status" class="fineprint"></p>
         </section>
+        <details id="costs" class="card costs" hidden>
+          <summary class="display sm">💸 This table's AI cost</summary>
+          <p class="fineprint">An estimate from the token log: Claude (AI DM, Ask Claude, your DM tools, recaps) and the natural voice, for this table.</p>
+          <ul id="costs-list" class="costs-list"></ul>
+          <p id="costs-total" class="costs-total"></p>
+          <button id="costs-refresh" class="ghost" type="button">Refresh</button>
+          <p id="costs-status" class="fineprint" aria-live="polite"></p>
+        </details>
         <section id="encounter" class="card" hidden aria-labelledby="encounter-count">
           <p class="eyebrow red">ENCOUNTER · ONLY YOU SEE THIS</p>
           <h2 id="encounter-count" class="display sm">No enemies yet</h2>
