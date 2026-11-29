@@ -499,7 +499,7 @@ test("every request keeps cache lifetimes in order (no 1-hour block after a 5-mi
   for (const withRecap of [null, recap]) {
     for (const history of ["", "Campaign notes."]) {
       assert.ok(ordered(claudeRequest("k", { name: "Arcturus", moves: "" }, scenes, history, [], "", "", withRecap)));
-      for (const mode of ["dm", "enemies", "adventure", "character"]) assert.ok(ordered(dmRequest("k", mode, { scenes, history, recap: withRecap, prompt: "?" })), mode);
+      for (const mode of ["dm", "enemies", "adventure", "character", "chapter"]) assert.ok(ordered(dmRequest("k", mode, { scenes, history, recap: withRecap, prompt: "?" })), mode);
       // The case that broke the first AI DM practice table once its recap was written.
       const turn = aiDmRequest("k", { scenes, history, party: sheetsFor, notes: "Secret.", recap: withRecap });
       assert.ok(ordered(turn), "AI DM request, recap " + Boolean(withRecap) + ", history " + Boolean(history));
@@ -553,4 +553,21 @@ test("a generated sheet fits what the party store keeps, dropping whole lines ra
   const lines = sheet.moves.split("\n");
   assert.ok(lines.length > 10 && lines.length < 40);
   assert.ok(lines.every(line => line.endsWith("x".repeat(290))), "no line is cut short");
+});
+
+test("tonight's chapter: host only, no note needed, the session written up with threads and people", async () => {
+  const { post, host } = await room({ DB: openDatabase(), ANTHROPIC_API_KEY: "test-key" });
+  reply = () => ({ stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({
+    title: "The Mirror  Hall", summary: "The party fought the Shard Wraiths.", threads: ["Who sent Vey?", "  ", "x".repeat(300)], people: Array.from({ length: 10 }, (_, i) => "NPC " + i + ": someone") }) }] });
+  assert.equal((await post("/advise", { mode: "chapter" })).status, 403, "players can't ask");
+  const result = await post("/advise", { mode: "chapter", prompt: "" }, { "x-table-host": host });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.title, "The Mirror Hall");
+  assert.deepEqual(result.body.threads, ["Who sent Vey?", "x".repeat(240)], "blank lines dropped, long ones cut");
+  assert.equal(result.body.people.length, 8);
+  const { body } = requests.at(-1);
+  assert.ok(body.system.includes("campaign history"));
+  assert.deepEqual(body.output_config.format.schema.required, ["title", "summary", "threads", "people"]);
+  assert.match(body.messages[0].content.at(-1).text, /WRITE UP THIS SESSION/);
+  assert.match(body.messages[0].content.map(block => block.text).join("\n"), /Roll initiative\. Two guards raise their muskets\./, "the session goes along");
 });

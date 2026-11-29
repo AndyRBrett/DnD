@@ -60,7 +60,7 @@ async function askClaude(apiKey, code, character, scenes, party, question = "", 
 async function dmAsk(request, db, room, code, env, body) {
   if (request.headers.get("x-table-host") !== room.host) return json({ error: "Only the DM can ask this." }, 403);
   const prompt = typeof body.prompt === "string" ? body.prompt.trim().slice(0, 600) : "";
-  if (!prompt && body.mode !== "run" && body.mode !== "adventure") {
+  if (!prompt && !["run", "adventure", "chapter"].includes(body.mode)) {
     return json({ error: body.mode === "enemies" ? "Describe the enemies you want." : body.mode === "character" ? "Describe the character you want." : "Ask the assistant something." }, 400);
   }
   const usage = aiUsage.get(code) ?? { count: 0, last: new Map() };
@@ -86,7 +86,7 @@ async function dmAsk(request, db, room, code, env, body) {
       return json(await readAiDm(response, sheets, logTokens("run")));
     }
     const response = await fetch(CLAUDE_URL, { ...dmRequest(env.ANTHROPIC_API_KEY, body.mode, { scenes, party, prompt, table, recap }), signal: AbortSignal.timeout(60000) });
-    const read = { enemies: readEnemies, adventure: readAdventure, character: readCharacter }[body.mode] ?? readDmHelp;
+    const read = { enemies: readEnemies, adventure: readAdventure, character: readCharacter, chapter: readChapter }[body.mode] ?? readDmHelp;
     return json(await read(response, logTokens(body.mode)));
   } catch (error) {
     if (!(error instanceof AdviceError)) console.error(error);
