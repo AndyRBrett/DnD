@@ -2925,8 +2925,19 @@ function checkOpportunities(fresh) {
 }
 $("oa-go").onclick = () => {
   const me = myIndex();
+  if (me === null || !opportunityTarget) { $("oa-prompt").hidden = true; return; }
+  // The opportunity attack is a fresh attack: a finished one on the card is
+  // cleared, and an unfinished one is finished first (the reaction waits).
+  if (attackFlow.character === me && attackFlow.step !== "ready") {
+    if (!attackFinished()) {
+      showTab("combat");
+      $("combat-status").textContent = "Finish the attack on the card first, then take the opportunity attack.";
+      scrollToCard($("attack-card"));
+      return;
+    }
+    resetAttack();
+  }
   $("oa-prompt").hidden = true;
-  if (me === null || !opportunityTarget) return;
   setReaction(me, true);
   showTab("combat");
   drawAttack();
