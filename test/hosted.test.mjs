@@ -182,6 +182,10 @@ test("the AI DM's autopilot never applies a missed attack, keeps posts sent whil
   // Following the turn never moves a half-typed story action to another character.
   const follow = app.slice(app.indexOf("if (turnPc && before?.turn !== now.turn && followsTurn()"));
   assert.ok(follow.indexOf('if ($("action-text").value.trim())') < follow.indexOf('$("character").value = turnPc[1]'));
+  // While Claude is answering, no way to ask (the button, the question, What do I know?) starts another call.
+  assert.match(app, /const buttons = \[\$\("ask-claude"\), \$\("question-form"\)\.querySelector\("button"\), \$\("ask-know"\)\];/);
+  assert.match(app, /if \(question && !claudeAsking\) askClaude\(question\);/);
+  assert.match(app, /\$\("ask-know"\)\.onclick = \(\) => \{\n  if \(claudeAsking\) return;/);
   // A hit's weapon damage and its rider share one hit id, and whether that hit already dealt damage is saved,
   // so settling them in either order, before or after a reload, counts one death-save failure at most.
   assert.match(app, /const landed = \{ done: false, id: rulingId\(\) \};/);

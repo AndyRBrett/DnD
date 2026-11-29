@@ -215,6 +215,7 @@
         </form>
         <section id="attack-card" class="card stack" hidden aria-labelledby="attack-title">
           <h3 id="attack-title" class="display xs">Attack</h3>
+          <p id="attack-slots" class="fineprint" hidden></p>
           <div id="turn-features" class="turn-features" role="group" aria-label="This turn" hidden></div>
           <div id="attack-list" class="attack-list" role="group" aria-label="Your attacks"></div>
           <p id="attack-note" class="fineprint"></p>
@@ -276,6 +277,7 @@
           <form id="question-form" class="stack">
             <label for="question-text">Or ask Claude a question</label>
             <div class="action-row"><input id="question-text" maxlength="300" autocomplete="off" enterkeyhint="send" placeholder="e.g. Can I cast Silence with one arm held?"><button type="submit" class="ghost">Ask</button></div>
+            <button id="ask-know" class="chip" type="button">📖 What does my character know?</button>
           </form>
           <p id="claude-status" class="notice" role="status"></p>
         </div>
@@ -339,6 +341,10 @@
 
       <!-- DM -->
       <section class="tab-panel" data-panel="dm" hidden>
+        <details id="tonight" class="card tonight" hidden>
+          <summary class="card-summary">Tonight's checklist <span id="tonight-count"></span></summary>
+          <ol id="tonight-steps" class="tonight-steps"></ol>
+        </details>
         <nav id="dm-jump" class="dm-jump" aria-label="Jump to a DM card">
           <button type="button" class="chip" data-jump="ai-dm">AI DM</button>
           <button type="button" class="chip" data-jump="host">Mic</button>
