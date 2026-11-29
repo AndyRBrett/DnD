@@ -6896,6 +6896,10 @@ async function aiDmFight(fight) {
   aiDmLog("Fight: " + names.join(", ") + ". Players, roll initiative.");
 }
 
+// Lines the AI DM's own turn posts under a character (a roll request, a find):
+// not the players acting, so they never make the autopilot take another turn.
+const dmMadePost = action => /^(🎲 DM asks|🎒 found )/u.test(String(action.text));
+
 // Loot from a DM turn goes on each character's sheet as a 🎒 line (the
 // host's normal sheet save), so Ask Claude and the AI DM know it's there, and
 // a "🎒 found" line goes to the story. A sheet that's full keeps what it has
@@ -7191,7 +7195,7 @@ function aiDmWaitingFor(text) {
 function aiDmStoryStep(now) {
   const mark = readJson(AI_DM_MARK(), null) ?? { after: 0, at: 0, asked: [] };
   const age = action => now - (aiDmSeen.get(action.id) ?? now);
-  const fresh = (state.actions ?? []).filter(action => Number(action.id) > mark.after && !String(action.text).startsWith("🎲 DM asks"))
+  const fresh = (state.actions ?? []).filter(action => Number(action.id) > mark.after && !dmMadePost(action))
     .map(action => ({ name: action.name, roll: String(action.text).startsWith("🎲 "), age: age(action) }));
   // Every roll still owed, from this turn's requests or an earlier one's.
   const owed = (state.party ?? []).flatMap((_, index) => pendingRollAsks(index).filter(({ ask }) => ask.kind !== "attack")

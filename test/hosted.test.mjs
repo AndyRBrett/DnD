@@ -185,6 +185,11 @@ test("the AI DM's autopilot never applies a missed attack, keeps posts sent whil
   // While Claude is answering, no way to ask (the button, the question, What do I know?) starts another call.
   assert.match(app, /const buttons = \[\$\("ask-claude"\), \$\("question-form"\)\.querySelector\("button"\), \$\("ask-know"\)\];/);
   assert.match(app, /if \(question && !claudeAsking\) askClaude\(question\);/);
+  // The AI DM's own lines under a character (roll requests, loot finds) never count as players acting.
+  const story = app.slice(app.indexOf("function aiDmStoryStep(now)"));
+  assert.match(story.slice(0, 400), /Number\(action\.id\) > mark\.after && !dmMadePost\(action\)/);
+  const dmMadePost = new Function("return " + app.match(/const dmMadePost = (action => [^;]+);/)[1])();
+  assert.deepEqual(["🎒 found Potion of Healing: drink", "🎲 DM asks: Perception, DC 12", "I open the chest", "🎲 Perception: 14"].map(text => dmMadePost({ text })), [true, true, false, false]);
   assert.match(app, /\$\("ask-know"\)\.onclick = \(\) => \{\n  if \(claudeAsking\) return;/);
   // A hit's weapon damage and its rider share one hit id, and whether that hit already dealt damage is saved,
   // so settling them in either order, before or after a reload, counts one death-save failure at most.
