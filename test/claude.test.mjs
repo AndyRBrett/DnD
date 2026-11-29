@@ -409,7 +409,7 @@ test("an AI DM turn carries the sheets and secret notes (cached), the newest rol
   const body = JSON.parse(aiDmRequest("k", { scenes, history: "Earlier: the casino.", actions, party: sheetsFor, notes: "The mage is behind the mirror.", prompt: "Make it tense.", table: "Round 1" }).body);
   const blocks = body.messages[0].content;
   assert.equal(body.system, aiDmSystem);
-  assert.equal(body.output_config.format.schema.required.join(), "narration,to,rolls,combat,host_note");
+  assert.equal(body.output_config.format.schema.required.join(), "narration,to,rolls,combat,loot,milestone,host_note");
   assert.deepEqual(body.output_config.format.schema.properties.combat.required, ["start", "end", "enemies"]);
   assert.match(blocks[0].text, /^CAMPAIGN HISTORY/);
   assert.match(blocks[1].text, /^ADVENTURE NOTES \(secret; from the host\):\nThe mage is behind the mirror\./);
@@ -570,4 +570,23 @@ test("tonight's chapter: host only, no note needed, the session written up with 
   assert.deepEqual(body.output_config.format.schema.required, ["title", "summary", "threads", "people"]);
   assert.match(body.messages[0].content.at(-1).text, /WRITE UP THIS SESSION/);
   assert.match(body.messages[0].content.map(block => block.text).join("\n"), /Roll initiative\. Two guards raise their muskets\./, "the session goes along");
+});
+
+test("an AI DM turn can hand out loot to real party members, and flag a milestone", async () => {
+  const { readAiDm } = await import("../src/advice.js");
+  const answer = body => Response.json({ stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ narration: "The guards fall.", to: [], rolls: [], host_note: "", combat: { start: false, end: false, enemies: [] }, ...body }) }] });
+  const turn = await readAiDm(answer({
+    loot: [{ character: "arcturus", item: "Potion of Healing", detail: "Action: drink\nto regain 2d4+2 HP." },
+      { character: "Nobody", item: "Crown", detail: "" },
+      { character: "The White Wizard", item: "Ring | of — Warmth", detail: "Resistance to cold." },
+      { character: "Arcturus", item: "", detail: "dropped" }],
+    milestone: "  The mirror hall is cleared. "
+  }), sheetsFor);
+  assert.deepEqual(turn.loot, [
+    { character: "Arcturus", item: "Potion of Healing", detail: "Action: drink to regain 2d4+2 HP." },
+    { character: "The White Wizard", item: "Ring of - Warmth", detail: "Resistance to cold." }
+  ], "only real names, one line each, no stray | or — that would break the sheet line");
+  assert.equal(turn.milestone, "The mirror hall is cleared.");
+  const quiet = await readAiDm(answer({}), sheetsFor);
+  assert.deepEqual([quiet.loot, quiet.milestone], [[], ""]);
 });

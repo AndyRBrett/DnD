@@ -695,9 +695,19 @@ export async function refreshRecap(apiKey, scenes, actions, recap = null, party 
 export const aiDmSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["narration", "to", "rolls", "combat", "host_note"],
+  required: ["narration", "to", "rolls", "combat", "loot", "milestone", "host_note"],
   properties: {
     narration: { type: "string" },
+    loot: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["character", "item", "detail"],
+        properties: { character: { type: "string" }, item: { type: "string" }, detail: { type: "string" } }
+      }
+    },
+    milestone: { type: "string" },
     combat: {
       type: "object",
       additionalProperties: false,
@@ -734,6 +744,8 @@ export const aiDmSystem = [
   "Each enemy: name (\"Masked Croupier\"; the app numbers copies), count (1 to 12), cr as a string, ac, hp as dice like \"11d8+22\", init (the Dexterity modifier), speed, saves (exactly six integers: Str, Dex, Con, Int, Wis, Cha), attacks (at most three; put \"(×2)\" in the name for an attack made twice a turn; hit is the to-hit bonus; damage is dice like \"1d10+4\"; fill extra_damage and extra_type and/or save, dc and effect for what a hit also does, otherwise empty strings and dc 0), routine (indexes of the attacks one turn uses), abilities (two to four short sentences: specials, resistances, tactics, in your own words). Use standard 5th edition math for the CR, and balance the fight for THE PARTY at the DIFFICULTY in TABLE STATE (a fair fight when none is given). At most four kinds of enemy.",
   "During a fight (TABLE STATE shows the round), you take a turn as each new round begins, and also mid-round after a few attacks or a big moment (someone drops, a critical hit, a death save; HOST SAYS tells you which). Narrate the fight since your last update like a DM at the table: two to four vivid sentences built from the attack lines the app posted since then (who struck whom, who staggered, who went down), how the enemies look now (fresh, bloodied, wavering), and what happens to anything the characters tried besides attacking. Use only the results that were posted: never invent hits, damage numbers, or deaths, and don't ask for attack rolls.",
   "host_note is private to the host, one to three short sentences: what you decided and why, DCs or secrets in play, and anything the host should do in the app. Empty string if nothing.",
+  "loot is usually empty. When the party wins a fight, searches somewhere worth searching, or is rewarded, give what they find: things that fit the story and the enemies, sized for the party's level (mostly coins, gems and consumables such as potions or scrolls; now and then a minor magic item; rarely more). Each item goes to one character by exact name from THE PARTY (spread them around); item is its short name (\"Potion of Healing\", \"38 gold pieces\"); detail is one plain sentence on what it does in play (\"Action: drink to regain 2d4+2 HP\"), or what it is worth. Mention the find in narration. Never take anything away.",
+  "milestone is usually an empty string. When the party completes something that matters to the story (a quest done, a villain beaten, a secret uncovered), it is one short sentence naming it, so the host can decide on a level-up.",
   "TABLE STATE may begin with a DIFFICULTY line set by the host: follow it for DCs, how big fights are, how cleverly enemies fight, and how costly failure is.",
   "If HOST SAYS appears, follow that direction for this turn.",
   "Use the character sheets for what each character can do and their skills. Use standard 5th edition rules; the host can overrule you.",
@@ -799,5 +811,11 @@ export async function readAiDm(response, party = [], onUsage) {
     enemies: answer.combat?.start === true ? cleanEnemies(answer.combat?.enemies) : []
   };
   if (combat.start && !combat.enemies.length) combat.start = false;
-  return { narration, to: to.length < names.length ? to : [], rolls, combat, hostNote: String(answer.host_note ?? "").trim().slice(0, 800) };
+  const flat = (value, max) => String(value ?? "").replace(/[\n|]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+  const loot = (Array.isArray(answer.loot) ? answer.loot : []).map(entry => ({
+    character: named(entry.character),
+    item: flat(entry.item, 60).replace(/ — /g, " - "),
+    detail: flat(entry.detail, 200)
+  })).filter(entry => entry.character && entry.item).slice(0, 8);
+  return { narration, to: to.length < names.length ? to : [], rolls, combat, loot, milestone: flat(answer.milestone, 200), hostNote: String(answer.host_note ?? "").trim().slice(0, 800) };
 }
