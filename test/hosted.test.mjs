@@ -342,3 +342,11 @@ test("the journal (migration 0025): read by anyone at a live table, saved only b
   assert.match(sql, /grant execute on function public\.dnd_journal_get\(text\), public\.dnd_journal_save\(text, jsonb\) to authenticated;/);
   assert.doesNotMatch(sql, /grant[^;]*to[^;]*\banon\b/i);
 });
+
+test("the cost card (migration 0026): host only, this table's sums only, through a definer function", async () => {
+  const sql = await read("supabase/migrations/0026_dnd_costs.sql");
+  assert.match(sql, /function public\.dnd_costs\(p_code text\)[\s\S]*?r public\.dnd_rooms := public\.dnd_host_room\(p_code\)/);
+  assert.equal((sql.match(/where code = r\.code/g) ?? []).length, 2, "both sums are for this table only");
+  assert.match(sql, /grant execute on function public\.dnd_costs\(text\) to authenticated;/);
+  assert.doesNotMatch(sql, /grant[^;]*to[^;]*\banon\b/i);
+});

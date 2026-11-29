@@ -204,6 +204,12 @@ function hostedBackend({ url, anonKey }) {
       catch (error) { if (/could not find the function/i.test(error.message)) return null; throw error; }
     },
     saveJournal: (code, data) => rpc("dnd_journal_save", { p_code: code, p_data: data }),
+    // What this table's Claude calls and voice clips have used (host only).
+    // Null until supabase/migrations/0026 runs.
+    async costs(code) {
+      try { return await rpc("dnd_costs", { p_code: code }); }
+      catch (error) { if (/could not find the function/i.test(error.message)) return null; throw error; }
+    },
     here: (code, character) => rpc("dnd_here", { p_code: code, p_character: character }),
     encounterGet: code => rpc("dnd_encounter_get", { p_code: code }),
     encounterSave: (code, enemies) => rpc("dnd_encounter_save", { p_code: code, p_enemies: enemies }),

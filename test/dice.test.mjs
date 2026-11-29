@@ -1058,3 +1058,20 @@ test("effect timers: durations from the rules, counted down by round, scoped to 
   assert.deepEqual(activeEffects(actions, removed), [], "unknown to this phone");
   assert.deepEqual(activeEffects(actions, removed, ["k3x9", "zz99"]).map(effect => effect.name), ["Bless", "Rage"], "remembered from this fight");
 });
+
+test("cost card: Claude tokens and voice clips priced, grouped by what they were for, biggest first", async () => {
+  const { costEstimate, dollars } = await import("../src/encounter.js");
+  const estimate = costEstimate({
+    claude: [
+      { mode: "run", model: "claude-sonnet-5-5", calls: 100, input: 30000, output: 40000, cacheRead: 2000000, cacheWrite: 400000 },
+      { mode: "recap", model: "claude-haiku-5-5", calls: 8, input: 46000, output: 23000, cacheRead: 0, cacheWrite: 0 },
+      { mode: "advice", model: "claude-sonnet-5-5", calls: 5, input: 7000, output: 4000, cacheRead: 46000, cacheWrite: 32000 }
+    ],
+    voice: { clips: 11, chars: 5490 }
+  });
+  assert.deepEqual(estimate.rows.map(row => [row.label, row.calls, dollars(row.dollars)]), [
+    ["AI DM turns", 100, "$2.26"], ["Ask Claude", 5, "$0.19"], ["Natural voice", 11, "$0.08"], ["Running recap", 8, "$0.02"]]);
+  assert.equal(dollars(estimate.total), "$2.55");
+  assert.deepEqual(costEstimate({}), { rows: [], total: 0 });
+  assert.equal(dollars(0.004), "<$0.01");
+});

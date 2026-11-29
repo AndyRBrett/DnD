@@ -1031,6 +1031,36 @@ export function splitSpeech(text) {
   return parts;
 }
 
+// ── The host's cost card: an estimate in dollars from the token log ──
+// Per million tokens: input, output, cache read, cache write (an hour's
+// lifetime, which the app uses for nearly every cached block). The natural
+// voice is about 1.5 cents a minute, about a thousand characters.
+export const PRICES = {
+  "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 4 },
+  "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.2 }
+};
+export const VOICE_PER_THOUSAND_CHARS = 0.015;
+const COST_LABELS = { run: "AI DM turns", advice: "Ask Claude", question: "Questions to Claude", recap: "Running recap", enemies: "Enemy builder", dm: "DM assistant", adventure: "New adventure", character: "New character", chapter: "Tonight's chapter" };
+// costs: { claude: [{ mode, model, calls, input, output, cacheRead, cacheWrite }], voice: { clips, chars } }.
+// Returns { rows: [{ label, calls, dollars }], total } (biggest first).
+export function costEstimate(costs) {
+  const byLabel = new Map();
+  for (const row of Array.isArray(costs?.claude) ? costs.claude : []) {
+    const price = PRICES[row.model] ?? PRICES["claude-sonnet-5-5"];
+    const dollars = (Number(row.input) * price.input + Number(row.output) * price.output + Number(row.cacheRead) * price.cacheRead + Number(row.cacheWrite) * price.cacheWrite) / 1e6;
+    const label = COST_LABELS[row.mode] ?? row.mode;
+    const entry = byLabel.get(label) ?? { label, calls: 0, dollars: 0 };
+    entry.calls += Number(row.calls) || 0;
+    entry.dollars += Number.isFinite(dollars) ? dollars : 0;
+    byLabel.set(label, entry);
+  }
+  const clips = Number(costs?.voice?.clips) || 0;
+  if (clips) byLabel.set("Natural voice", { label: "Natural voice", calls: clips, dollars: (Number(costs.voice.chars) || 0) / 1000 * VOICE_PER_THOUSAND_CHARS });
+  const rows = [...byLabel.values()].sort((a, b) => b.dollars - a.dollars);
+  return { rows, total: rows.reduce((sum, row) => sum + row.dollars, 0) };
+}
+export const dollars = value => value < 0.01 && value > 0 ? "<$0.01" : "$" + value.toFixed(2);
+
 // ── Effect timers: a spell or feature lasting a set number of rounds ──
 // When a concentration spell or Rage starts in a fight, the caster's phone
 // posts "⏳ Bless (concentration): 10 rounds from round 3 · fight k3x9"; every
