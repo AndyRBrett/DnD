@@ -7,7 +7,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -705,6 +705,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   if (!previousCached && playsHere()) checkOpportunities(fresh);
   if (!boardMode) popStatusChanges(fresh, cached);
   if (!boardMode && !cached && (!previous || scenesChanged)) loadJournal();
+  if (!cached) { rememberEffects(fresh); catchUpEffects(); }
   if (!cached && asHost) applyInventoryRequests(fresh).then(() => drawInventory());
   drawInventory();
   if (!cached) concentrationEndsAtZero();
@@ -726,6 +727,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   if ($("party-actions").hidden === (isHost && Boolean(backend.postAction) && Array.isArray(state.actions))) drawPartyActions();
   if (rosterChanged || scenesChanged) showOptions();
   if (scenesChanged && !rosterChanged) drawHitInbox();
+  if (scenesChanged && state.combat) drawEffects(); // a timer started or ended in the story
   if (scenesChanged && attackFlow.step === "waiting") drawAttack(); // the DM's call on a to-hit roll
   if (!cached) handleTurnEnds(); // also retries one whose publish failed
   if (isPractice()) {
@@ -3058,6 +3060,68 @@ $("journal-npc-form").onsubmit = event => {
   saveJournal(mergeJournal(journal, { npcs: [entry] }).journal);
 };
 
+// ── Effect timers: a concentration spell or Rage started in a fight posts
+// "⏳ Bless (concentration): 10 rounds from round 3 · fight …"; every phone
+// and the TV count it down, and the caster's phone warns a round before it
+// ends. The duration comes from the rules (1 minute is 10 rounds). ──
+function startEffect(index, name, concentration) {
+  const combat = state?.combat;
+  if (!combat || !fightTag(combat) || !name) return;
+  const rounds = name === "Rage" ? 10 : effectRounds(lookupRule(name)?.meta ?? "", 10);
+  tellTable(index, effectLine(name, rounds, combat.round, fightTag(combat), concentration));
+}
+// Each phone keeps, per table, the timer lines it has seen and the enemy ids
+// of the current fight: the room read returns only the latest 40 story
+// lines, and the host may remove an enemy or reroll initiative mid-fight.
+// After a reload mid-fight it reads the whole session once to catch up.
+const EFFECTS_KEY = () => "dnd-effects:" + room;
+let effectStore = null;
+function effectMemory() {
+  effectStore ??= readJson(EFFECTS_KEY(), { lines: [], ids: [], round: 0 });
+  return effectStore;
+}
+function rememberEffects(fresh) {
+  const memory = effectMemory();
+  const combat = fresh.combat;
+  // A fight that ended, or a new one (its round went back): start over.
+  if (!combat || Number(combat.round) < memory.round) Object.assign(memory, { lines: [], ids: [], round: 0 });
+  if (!combat) { storage.set(EFFECTS_KEY(), JSON.stringify(memory)); return; }
+  memory.round = Number(combat.round) || 0;
+  memory.ids = [...new Set([...memory.ids, ...(combat.enemies ?? []).map(enemy => String(enemy.id ?? "").slice(0, 12)).filter(Boolean)])].slice(-60);
+  const known = new Set(memory.lines.map(line => line.id));
+  for (const action of fresh.actions ?? []) {
+    if (!known.has(action.id) && effectStoryLine(action.text)) memory.lines.push({ id: action.id, name: action.name, text: action.text });
+  }
+  memory.lines = memory.lines.sort((a, b) => Number(a.id) - Number(b.id)).slice(-200);
+  storage.set(EFFECTS_KEY(), JSON.stringify(memory));
+}
+let effectsCaughtUp = false;
+async function catchUpEffects() {
+  if (effectsCaughtUp || !state?.combat || !backend.sessionLog) return;
+  effectsCaughtUp = true;
+  const log = await backend.sessionLog(room).catch(() => null);
+  if (!log?.actions || !state?.combat) return;
+  rememberEffects({ combat: state.combat, actions: log.actions });
+  drawEffects();
+}
+const effectsNow = () => activeEffects(effectMemory().lines, state?.combat, effectMemory().ids);
+const effectText = effect => effect.name + " · " + effect.who.replace(/^The /, "") + " · " + (effect.left === 1 ? "last round" : effect.left + " rounds");
+const warnedEffects = new Set();
+function drawEffects() {
+  const effects = state?.combat ? effectsNow() : [];
+  $("effect-timers").hidden = !effects.length;
+  $("effect-timers").replaceChildren(...effects.map(effect => element("li", effect.left === 1 ? "is-ending" : "", "⏳ " + effectText(effect))));
+  // A round's warning, once, on the caster's phone.
+  const mine = myIndex() !== null ? partyName(myIndex()) : null;
+  for (const effect of effects) {
+    const key = fightTag(state.combat) + ":" + effect.who + ":" + effect.name + ":" + state.combat.round;
+    if (effect.left === 1 && effect.who === mine && !warnedEffects.has(key)) {
+      warnedEffects.add(key);
+      statusPop("⏳ " + effect.name + " ends after this round", "status", true);
+    }
+  }
+}
+
 // While you were away: a phone that missed two or more DM updates (the
 // screen was off, the app closed, or this is a late joiner's first look)
 // lists them, oldest first, until Got it. Only updates this character heard.
@@ -3161,6 +3225,7 @@ function drawTurnConditions(isMyTurn) {
 }
 function drawCombat() {
   drawHp();
+  drawEffects();
   drawHitReport();
   drawHitInbox();
   const combat = state?.combat;
@@ -4147,6 +4212,7 @@ function resourcesWidget(index) {
             writeRes(index, next);
             markTurnUse(index, "Rage", "bonus");
             tellTable(index, "😤 starts raging (" + resourceLeft(sheet, next, resource.name) + " of " + resource.max + " rages left)");
+            startEffect(index, "Rage", false);
           };
           rage.append(start);
         }
@@ -4817,6 +4883,7 @@ function drawTurnFeatures(me, sheet, res) {
         writeRes(me, next);
         markTurnUse(me, "Rage", "bonus");
         tellTable(me, "😤 starts raging (" + resourceLeft(sheet, next, resource.name) + " of " + resource.max + " rages left)");
+        startEffect(me, "Rage", false);
         drawAttack();
       }, !left));
     } else if (resource.surge) {
@@ -5022,7 +5089,7 @@ function drawAttack() {
         const level = castLevels[0];
         const next = spendResource(sheet, readRes(me), slotKey(level));
         attackFlow.notes = [...(attackFlow.notes ?? []), "Cast " + option.name + " with a " + ORDINAL[level] + "-level slot (" + resourceLeft(sheet, next, slotKey(level)) + " left)" + (option.concentration ? "; you're concentrating on it" : "")];
-        if (option.concentration) setCondition("Concentrating", 1);
+        if (option.concentration) { setCondition("Concentrating", 1); startEffect(me, option.name, true); }
         if (/bonus action/i.test(option.note ?? "")) markTurnUse(me, option.name, "bonus", true);
         saveRes(me, next);
         drawHp();
@@ -5117,7 +5184,7 @@ function drawAttack() {
         next = spendResource(sheet, next, slotKey(attackFlow.level));
         notes.push("Used a " + ORDINAL[attackFlow.level] + "-level slot (" + resourceLeft(sheet, next, slotKey(attackFlow.level)) + " left)");
         if (baseAttack.lasting) { lastingUp.set(lastingKey, attackFlow.level); lastingCast.set(lastingKey, turnTag()); }
-        if (baseAttack.concentration) setCondition("Concentrating", 1);
+        if (baseAttack.concentration) { setCondition("Concentrating", 1); startEffect(me, baseAttack.name, true); }
       }
       if (baseAttack.spends) {
         next = spendResource(sheet, next, baseAttack.spends);
@@ -7017,6 +7084,22 @@ function drawBoard() {
   const combat = state.combat;
   document.body.classList.toggle("board-combat", Boolean(combat));
   $("board-track").hidden = $("board-round").hidden = $("board-turn").hidden = !combat;
+  // Where the enemies stand (Melee, Near, Far), and the spells and effects running.
+  const standingEnemies = (combat?.enemies ?? []).filter(enemy => enemy.status !== "down");
+  $("board-zones").hidden = !combat || !standingEnemies.length;
+  if (combat) {
+    renderInto($("board-zones"), ZONES.map(zone => {
+      const column = element("div", "board-zone is-" + zone.toLowerCase());
+      const here = standingEnemies.filter(enemy => zoneOf(enemy) === zone);
+      column.append(element("b", "", { Melee: "⚔️ Melee", Near: "🏹 Near", Far: "🔭 Far" }[zone]));
+      for (const enemy of here) column.append(element("span", "board-zone-enemy is-" + enemy.status, shortName(enemy.name, true)));
+      if (!here.length) column.append(element("span", "board-zone-empty", "—"));
+      return column;
+    }));
+    const effects = effectsNow();
+    $("board-effects").hidden = !effects.length;
+    renderInto($("board-effects"), effects.map(effect => element("li", effect.left === 1 ? "is-ending" : "", "⏳ " + effectText(effect))));
+  } else $("board-effects").hidden = true;
   if (combat && !board.combat && !first) boardFlash("ROLL INITIATIVE", "red");
   if (!combat && board.combat && [...board.enemies.values()].length && [...board.enemies.values()].every(status => status === "down")) boardFlash("VICTORY", "gold");
   board.combat = Boolean(combat);

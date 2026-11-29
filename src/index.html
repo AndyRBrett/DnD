@@ -111,6 +111,8 @@
       </header>
       <div class="board-stage">
         <p id="board-turn" class="board-turn" hidden></p>
+        <div id="board-zones" class="board-zones" hidden aria-label="Where the enemies are"></div>
+        <ul id="board-effects" class="board-effects" hidden aria-label="Spells and effects running"></ul>
         <p id="board-previously" class="board-previously" hidden></p>
         <img id="board-picture" class="board-picture" alt="" hidden referrerpolicy="no-referrer">
         <blockquote id="board-scene" class="board-scene" aria-live="polite">Waiting for the DM.</blockquote>
@@ -207,6 +209,7 @@
           <p class="eyebrow red">COMBAT · ROUND <span id="combat-round">1</span></p>
           <h2 id="combat-turn" class="display sm">Roll initiative</h2>
           <p id="combat-next" class="fineprint"></p>
+          <ul id="effect-timers" class="effect-timers" hidden aria-label="Spells and effects running"></ul>
           <ul id="turn-conditions" class="turn-conditions" hidden aria-live="polite"></ul>
           <button id="reaction-chip" class="chip" type="button" hidden aria-pressed="false">⚡ Reaction: ready</button>
           <div id="oa-prompt" class="oa-prompt" hidden aria-live="assertive"><p id="oa-text"></p><div class="action-row"><button id="oa-go" class="cta" type="button">Opportunity attack</button><button id="oa-skip" class="ghost" type="button">Skip</button></div></div>
