@@ -5,7 +5,7 @@
 // the room is live, and the limits allow it (or returns a cached answer). The
 // Claude call uses this project's ANTHROPIC_API_KEY secret; the answer is cached
 // with the service role. advice.js is a copy of src/advice.js (npm test checks).
-import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm } from "./advice.js";
+import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm } from "./advice.js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -56,7 +56,7 @@ Deno.serve(async req => {
   if (DM_TOOL_MODES.includes(input.mode as string) || input.mode === "run") {
     if (!code) return reply({ error: "Invalid request." }, 400);
     const prompt = typeof input.prompt === "string" ? input.prompt.trim().slice(0, 600) : "";
-    if (!prompt && input.mode !== "run" && input.mode !== "adventure") {
+    if (!prompt && !["run", "adventure", "chapter"].includes(input.mode as string)) {
       return reply({ error: input.mode === "enemies" ? "Describe the enemies you want." : input.mode === "character" ? "Describe the character you want." : "Ask the assistant something." }, 400);
     }
     const notes = typeof input.notes === "string" ? input.notes.slice(0, 3000) : "";
@@ -291,7 +291,7 @@ async function answerDm(req: Request, reply: (body: unknown, status?: number) =>
       ...dmRequest(ANTHROPIC_API_KEY, mode, { scenes, history: story.history, actions, party, prompt, table, recap }),
       signal: AbortSignal.timeout(60000)
     });
-    const read = { enemies: readEnemies, adventure: readAdventure, character: readCharacter }[mode] ?? readDmHelp;
+    const read = { enemies: readEnemies, adventure: readAdventure, character: readCharacter, chapter: readChapter }[mode] ?? readDmHelp;
     const answer = await read(response, tokens.onUsage);
     await tokens.flush();
     return reply(answer);

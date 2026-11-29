@@ -1134,6 +1134,63 @@ $("history-save").onclick = async () => {
   }
 };
 
+// ── Tonight's chapter: Claude writes up the session; the host edits it and
+// adds it to the campaign history (not from a practice table). ──
+function drawChapter() {
+  $("chapter").hidden = !isHost || !state?.ai || ended || !backend.dmAsk || !backend.saveHistory;
+}
+const chapterText = (chapter, date = new Date()) => ["## " + date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) + (chapter.title ? " — " + chapter.title : ""),
+  chapter.summary,
+  ...(chapter.threads.length ? ["Open threads:\n" + chapter.threads.map(item => "- " + item).join("\n")] : []),
+  ...(chapter.people.length ? ["People and places:\n" + chapter.people.map(item => "- " + item).join("\n")] : [])].join("\n\n");
+$("chapter-go").onclick = async () => {
+  $("chapter-go").disabled = true;
+  $("chapter-status").textContent = "Claude is writing tonight's chapter (up to a minute)…";
+  try {
+    const chapter = await backend.dmAsk(room, "chapter", $("chapter-note").value.trim(), "");
+    $("chapter-text").value = chapterText(chapter);
+    $("chapter-text").hidden = $("chapter-copy").hidden = false;
+    $("chapter-add").hidden = isPractice();
+    $("chapter-status").textContent = isPractice()
+      ? "This is a practice table, so it can't go into the campaign history. Copy it if you want to keep it."
+      : "Read it over and fix anything Claude got wrong, then add it.";
+  } catch (error) {
+    $("chapter-status").textContent = error.message;
+  } finally {
+    $("chapter-go").disabled = false;
+  }
+};
+$("chapter-copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("chapter-text").value);
+    $("chapter-status").textContent = "Copied.";
+  } catch {
+    $("chapter-text").select();
+    $("chapter-status").textContent = "Select the text and copy it.";
+  }
+};
+$("chapter-add").onclick = async () => {
+  const text = $("chapter-text").value.trim();
+  if (!text || isPractice()) return;
+  $("chapter-add").disabled = true;
+  try {
+    // The saved history, not just what this phone has loaded, so nothing is lost.
+    const current = historyLoaded ? $("history-text").value : await backend.history(room) ?? "";
+    const next = [current.trim(), text].filter(Boolean).join("\n\n");
+    const chars = await backend.saveHistory(room, next);
+    $("history-text").value = next;
+    historyLoaded = true;
+    countHistory();
+    $("history-size").textContent = "· " + describeSize(chars);
+    $("chapter-status").textContent = "Added to the campaign history. Claude reads it from the next question.";
+    $("chapter-add").hidden = true;
+  } catch (error) {
+    $("chapter-status").textContent = error.message;
+  } finally {
+    $("chapter-add").disabled = false;
+  }
+};
+
 // ── The story: DM updates plus what players say their characters do ──
 // ── The story: current scene, "since then", and earlier updates. The DM can
 // edit or delete any of it in place; players can edit their own actions. ──
@@ -2504,6 +2561,9 @@ function drawCombat() {
     : current.key === myKey ? "Your turn!" : current.name + (current.kind === "enemy" ? " acts" : "'s turn");
   $("combat-next").textContent = !current ? (isHost ? "Tap Next turn to start round 1. Players can still add their initiative." : "The DM starts the first turn once everyone has rolled.")
     : next ? (next.key === myKey ? "You're up next — get ready." : "Up next: " + next.name) : "";
+  const unrolled = order.filter(entry => entry.kind === "pc" && entry.initiative === null);
+  $("init-all").hidden = !isHost || Boolean(current) || !unrolled.length;
+  $("init-all").textContent = "🎲 Roll initiative for " + (unrolled.length === 1 ? unrolled[0].name.replace(/^The /, "") : "the " + unrolled.length + " who haven't");
   const meOut = playsHere() && me !== null && isSittingOut(combat, me);
   if (meOut && !current) $("combat-turn").textContent = "You're sitting out";
   const foes = order.filter(entry => entry.kind === "enemy");
@@ -4797,6 +4857,31 @@ function drawHitInbox() {
   if ((pending.length || asks.length) && currentTab !== "combat") $("tab-combat").classList.add("has-news");
 }
 
+// The host rolls initiative for every character who hasn't (the whole party
+// from one phone, or a player who stepped away): each with their sheet's
+// initiative roll (advantage too), a plain d20 without one.
+$("init-all").onclick = async () => {
+  const button = $("init-all");
+  button.disabled = true;
+  const rolled = [];
+  try {
+    for (const entry of liveOrder().filter(item => item.kind === "pc" && item.initiative === null)) {
+      const line = (sheets[entry.name]?.rolls ?? []).find(([label]) => /initiative/i.test(label))?.[1] ?? "";
+      const result = roll(rollableFrom(line) || "d20", { mode: rollModeFrom(line) });
+      if (!result) continue;
+      await backend.combatInitiative(room, entry.character, result.total);
+      state.combat = { ...state.combat, party: { ...state.combat.party, [entry.character]: result.total } };
+      rolled.push(entry.name.replace(/^The /, "") + " " + result.total);
+    }
+    $("combat-status").textContent = rolled.length ? "Initiative: " + rolled.join(", ") + "." : "Everyone has rolled.";
+    drawCombat();
+    sync();
+  } catch (error) {
+    $("combat-status").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
 async function setInitiative(character, value, status) {
   const number = Math.round(Number(value));
   if (String(value).trim() === "" || !Number.isFinite(number)) {
@@ -5657,6 +5742,7 @@ function setHost(value) {
   $("table").classList.toggle("player-room", !isHost);
   for (const id of ["host", "party-editor", "close-wrap"]) $(id).hidden = !isHost;
   drawCharacterMaker();
+  drawChapter();
   if (state) renderStory();
   $("history-editor").hidden = !isHost || !backend.saveHistory;
   $("tab-dm").hidden = !isHost;

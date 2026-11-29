@@ -178,6 +178,7 @@
           <p class="eyebrow red">COMBAT · ROUND <span id="combat-round">1</span></p>
           <h2 id="combat-turn" class="display sm">Roll initiative</h2>
           <p id="combat-next" class="fineprint"></p>
+          <button id="init-all" class="ghost" type="button" hidden>🎲 Roll initiative for everyone who hasn't</button>
           <ol id="turn-guide" class="turn-guide" hidden aria-label="Your turn, step by step"></ol>
           <p id="guide-hint" class="guide-hint" hidden></p>
           <button id="guide-go" class="cta" type="button" hidden></button>
@@ -579,6 +580,15 @@
           <textarea id="history-text" rows="14" maxlength="400000" aria-label="Campaign history" placeholder="Loading…"></textarea>
           <p id="history-count" class="fineprint"></p>
           <div class="controls"><button id="history-save" class="cta" type="button">Save history</button><button id="export-chatgpt" class="ghost" type="button">Export for ChatGPT</button></div>
+          <div id="chapter" class="char-new" hidden>
+            <h3>✨ Write tonight's chapter</h3>
+            <p class="fineprint">Claude writes up this session (what happened, open threads, who mattered) from the story so far. Edit it, then add it to the history above.</p>
+            <input id="chapter-note" type="text" maxlength="300" aria-label="Anything to add (optional)" placeholder="Optional: anything to add or stress (we stopped mid-fight)">
+            <button id="chapter-go" class="ghost" type="button">Write the chapter</button>
+            <p id="chapter-status" class="fineprint" role="status"></p>
+            <textarea id="chapter-text" rows="12" maxlength="8000" aria-label="Tonight's chapter" hidden></textarea>
+            <div class="controls"><button id="chapter-add" class="cta" type="button" hidden>Add to campaign history</button><button id="chapter-copy" class="ghost" type="button" hidden>Copy</button></div>
+          </div>
           <p id="export-status" class="fineprint">Export downloads one text file with the campaign history, the current character sheets, and this table’s updates. Attach it in your ChatGPT thread to continue there.</p>
         </details>
         <div id="close-wrap" class="card danger-zone" hidden><button id="close" class="danger" type="button">End table and delete session</button></div>

@@ -346,6 +346,28 @@ export const characterSystem = [
   "Write every description in your own words."
 ].join("\n");
 
+// The session written up as a chapter for the campaign history: the host reads
+// it over, edits it, and adds it (only from a campaign table).
+export const chapterSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["title", "summary", "threads", "people"],
+  properties: {
+    title: { type: "string" },
+    summary: { type: "string" },
+    threads: { type: "array", items: { type: "string" } },
+    people: { type: "array", items: { type: "string" } }
+  }
+};
+
+export const chapterSystem = [
+  "You write up tonight's Dungeons & Dragons session as a chapter of the group's campaign history, so the next session (and the assistant that reads this history) can pick up where it ended.",
+  "Use only THIS SESSION (and its recap, if there is one); the campaign history is there for names and context. Never invent events, outcomes, or motives; if a line is unclear, leave it out. Fix obvious speech-to-text errors in names using the party and the history.",
+  "title is three to seven words. summary is the session in order as plain prose, 200 to 450 words, past tense, third person: where the party went, what they learned, who they met or fought, rolls and choices that decided something, who was hurt or knocked out, what they gained or spent, and where they ended. Mark anything only some characters saw (updates starting \"🔒 To:\") with who saw it.",
+  "threads is up to six open threads, one short sentence each: unanswered questions, promises, enemies still out there, the party's next goal. people is up to eight NPCs or places that mattered tonight, each as \"Name: who or what, one short phrase\".",
+  "Write in your own words, plainly; no headings inside the strings."
+].join("\n");
+
 // The story every DM ask carries: history and the session, cached.
 function storyBlocks(scenes, history, actions, recap = null) {
   const after = sinceRecap(scenes, actions, recap);
@@ -368,7 +390,8 @@ const DM_MODES = {
   enemies: { schema: enemySchema, system: enemySystem, ask: "THE ENEMIES THE DM WANTS:\n" },
   dm: { schema: dmSchema, system: dmSystem, ask: "THE DM ASKS:\n" },
   adventure: { schema: adventureSchema, system: adventureSystem, ask: "THE ADVENTURE THE DM WANTS:\n" },
-  character: { schema: characterSchema, system: characterSystem, ask: "THE CHARACTER THE DM WANTS:\n" }
+  character: { schema: characterSchema, system: characterSystem, ask: "THE CHARACTER THE DM WANTS:\n" },
+  chapter: { schema: chapterSchema, system: chapterSystem, ask: "WRITE UP THIS SESSION. THE DM ADDS:\n" }
 };
 export const DM_TOOL_MODES = Object.keys(DM_MODES);
 
@@ -491,6 +514,20 @@ export async function readAdventure(response, onUsage) {
   };
   if (!adventure.notes || !adventure.opening) throw new AdviceError("Claude didn't finish the adventure. Try again.");
   return adventure;
+}
+
+// Returns { title, summary, threads: [..], people: [..] }.
+export async function readChapter(response, onUsage) {
+  const answer = await readJsonAnswer(response, onUsage);
+  const list = (value, count) => (Array.isArray(value) ? value : []).map(item => String(item ?? "").replace(/\s+/g, " ").trim().slice(0, 240)).filter(Boolean).slice(0, count);
+  const chapter = {
+    title: String(answer.title ?? "").replace(/\s+/g, " ").trim().slice(0, 80),
+    summary: String(answer.summary ?? "").trim().slice(0, 4000),
+    threads: list(answer.threads, 6),
+    people: list(answer.people, 8)
+  };
+  if (!chapter.summary) throw new AdviceError("Claude didn't finish the chapter. Try again.");
+  return chapter;
 }
 
 // Returns { name, role, hp, ac, moves (the sheet's lines, "kind | name — detail"), backstory }.
