@@ -315,3 +315,16 @@ test("natural voice: only a live table's own DM updates, never private ones, cap
   assert.match(await read("src/index.html"), /media-src 'self' blob: data:;/);
   assert.doesNotMatch(await read("src/app.js") + await read("src/backend.js"), /DND_OPENAI_API_KEY|sk-[A-Za-z0-9]{10,}/);
 });
+
+test("a table's DM turn goes through once: a second screen asking at the same moment is refused before Claude, and costs nothing", async () => {
+  const edge = await read("supabase/functions/dnd-advise/index.ts");
+  const dm = edge.slice(edge.indexOf("async function answerDm"));
+  // Recorded first (returning its id), then compared with earlier records in the window.
+  assert.ok(dm.indexOf('Prefer: "return=representation"') < dm.indexOf('"&id=lt." + mine'));
+  assert.ok(dm.indexOf('"&id=lt." + mine') < dm.indexOf("fetch(CLAUDE_URL"));
+  // The refused request takes its record back and says so with 409, which the app skips quietly.
+  const refusal = dm.slice(dm.indexOf('"&id=lt." + mine'), dm.indexOf("fetch(CLAUDE_URL"));
+  assert.match(refusal, /dnd_ai_usage\?id=eq\." \+ mine, \{ method: "DELETE"/);
+  assert.match(refusal, /409/);
+  assert.match(await read("src/app.js"), /if \(error\.status === 409\) \{[\s\S]{0,120}aiDmNextStep = Date\.now\(\) \+ 20000;/);
+});

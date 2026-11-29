@@ -260,14 +260,26 @@ async function answerDm(req: Request, reply: (body: unknown, status?: number) =>
     if (await countUsage("user_id=eq." + uid + "&created_at=gte." + since(86400000) + notAiDm) >= PLAYER_DAY_LIMIT) return reply({ error: "You have used today's Claude suggestions." }, 429);
     if (await countUsage("code=eq." + code + notAiDm) >= TABLE_LIMIT) return reply({ error: "This session has used its Claude suggestions." }, 429);
   }
-  if (await countUsage("code=eq." + code + "&character_index=eq." + slot + "&created_at=gte." + since(8000)) > 0) {
-    return reply({ error: "One moment — Claude was just asked." }, 429);
-  }
-  await fetch(SUPABASE_URL + "/rest/v1/dnd_ai_usage", {
+  // One at a time per table: the host's phone, laptop and other tabs can each
+  // run the autopilot and ask for the same DM turn in the same second (the
+  // token log showed turns paid for two and three times). Each request
+  // records itself, then defers to any earlier one in the window: the first
+  // goes ahead, the rest are refused before Claude is called and take their
+  // record back, so they cost nothing and post nothing.
+  const window = mode === "run" ? 20000 : 8000;
+  const mark = await fetch(SUPABASE_URL + "/rest/v1/dnd_ai_usage", {
     method: "POST",
-    headers: { ...service, "Content-Type": "application/json", Prefer: "return=minimal" },
+    headers: { ...service, "Content-Type": "application/json", Prefer: "return=representation" },
     body: JSON.stringify({ code, character_index: slot, user_id: uid })
-  });
+  }).then(response => response.ok ? response.json() : []).catch(() => []);
+  const mine = Number(Array.isArray(mark) ? mark[0]?.id : NaN);
+  if (!Number.isFinite(mine)) return reply({ error: "Could not reach the room." }, 503);
+  if (await countUsage("code=eq." + code + "&character_index=eq." + slot + "&created_at=gte." + since(window) + "&id=lt." + mine) > 0) {
+    await fetch(SUPABASE_URL + "/rest/v1/dnd_ai_usage?id=eq." + mine, { method: "DELETE", headers: service }).catch(() => null);
+    return reply(mode === "run"
+      ? { error: "Another of your screens is already taking this DM turn.", busy: true }
+      : { error: "One moment — Claude was just asked." }, mode === "run" ? 409 : 429);
+  }
 
   const tokens = tokenLog(code, mode);
   try {

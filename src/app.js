@@ -7651,6 +7651,13 @@ async function aiDmTurn(steer = "", why = "") {
     return true;
   } catch (error) {
     $("ai-dm-status").textContent = error.message;
+    // Another of the host's screens took this same turn (the server lets one
+    // through): nothing failed; this one just reads that turn on its next sync.
+    if (error.status === 409) {
+      aiDmNextStep = Date.now() + 20000;
+      if (aiDmAuto()) aiDmLog("Another of your screens took this DM turn.");
+      return false;
+    }
     aiDmNextStep = Date.now() + 60000; // the autopilot waits a minute after a failure
     if (aiDmAuto()) aiDmLog("Couldn't take a turn: " + error.message + " Trying again in a minute.");
     return false;
