@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-title" content="Table Live">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://gkccophrdqtqcowmblre.supabase.co; form-action 'self'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; script-src 'self'; style-src 'self'; connect-src 'self' https://gkccophrdqtqcowmblre.supabase.co; form-action 'self'; base-uri 'none'">
   <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
@@ -111,6 +111,7 @@
       <div class="board-stage">
         <p id="board-turn" class="board-turn" hidden></p>
         <p id="board-previously" class="board-previously" hidden></p>
+        <img id="board-picture" class="board-picture" alt="" hidden referrerpolicy="no-referrer">
         <blockquote id="board-scene" class="board-scene" aria-live="polite">Waiting for the DM.</blockquote>
         <div id="board-pages" class="board-pages" aria-hidden="true"></div>
       </div>
@@ -147,7 +148,7 @@
             <h2 id="scene-title" class="display sm">Current scene</h2>
             <button id="edit" class="edit-btn" type="button" hidden aria-label="Edit the current scene">✎ Edit</button>
           </div>
-          <div id="scene-current"><p id="scene">Waiting for an update.</p></div>
+          <div id="scene-current"><p id="scene">Waiting for an update.</p><img id="scene-picture" class="scene-picture" alt="" hidden referrerpolicy="no-referrer"></div>
           <div id="since-wrap" hidden><p class="eyebrow">SINCE THEN · NEWEST FIRST</p><ul id="since-actions" class="feed"></ul></div>
           <div id="recent-wrap" hidden><p class="eyebrow">JUST BEFORE</p><ul id="recent-earlier" class="feed"></ul></div>
           <details class="fold"><summary>Earlier updates</summary><ol id="history" class="feed"></ol></details>
@@ -182,6 +183,8 @@
           <h2 id="combat-turn" class="display sm">Roll initiative</h2>
           <p id="combat-next" class="fineprint"></p>
           <ul id="turn-conditions" class="turn-conditions" hidden aria-live="polite"></ul>
+          <button id="reaction-chip" class="chip" type="button" hidden aria-pressed="false">⚡ Reaction: ready</button>
+          <div id="oa-prompt" class="oa-prompt" hidden aria-live="assertive"><p id="oa-text"></p><div class="action-row"><button id="oa-go" class="cta" type="button">Opportunity attack</button><button id="oa-skip" class="ghost" type="button">Skip</button></div></div>
           <button id="init-all" class="ghost" type="button" hidden>🎲 Roll initiative for everyone who hasn't</button>
           <ol id="turn-guide" class="turn-guide" hidden aria-label="Your turn, step by step"></ol>
           <p id="guide-hint" class="guide-hint" hidden></p>
@@ -383,6 +386,15 @@
           <button id="mic" class="cta" type="button">Start listening</button>
           <p id="mic-status" role="status">Set the phone or mic close to the DM. Keep this page open and in front while listening; the screen stays on.</p>
           <div id="scene-to-note" class="scene-to-note" role="status" hidden></div>
+          <details id="handout" class="fold">
+            <summary>🖼️ Show a picture</summary>
+            <form id="handout-form" class="handout-form">
+              <input id="handout-url" type="url" inputmode="url" placeholder="https:// link to an image (a map, a portrait, a letter)" aria-label="Image link" required>
+              <input id="handout-caption" maxlength="200" placeholder="Caption (optional)" aria-label="Caption">
+              <button type="submit" class="ghost">Show it to the table</button>
+              <p id="handout-status" class="fineprint" role="status">It shows on every phone and the TV board. Use an image link that starts with https://.</p>
+            </form>
+          </details>
           <details id="manual-controls" class="fold">
             <summary>Transcript and manual updates</summary>
             <label class="check"><input type="checkbox" id="auto" checked> Publish automatically</label>

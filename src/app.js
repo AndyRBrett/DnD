@@ -7,7 +7,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, splitSpeech, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, splitSpeech, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -673,6 +673,7 @@ function applyRoom(fresh, { cached = false } = {}) {
   if (previous && !previousCached && playsHere()) checkRemoteDamage(previous, fresh);
   if (!previousCached && playsHere()) conditionsFromStory(fresh);
   checkHpUndo();
+  if (!previousCached && playsHere()) checkOpportunities(fresh);
   if (!cached && asHost) applyInventoryRequests(fresh).then(() => drawInventory());
   drawInventory();
   if (!cached) concentrationEndsAtZero();
@@ -1305,6 +1306,26 @@ async function applyInventoryRequests(fresh) {
   }
 }
 
+// ── Picture handouts (DM): an image link posted as an update
+// ("🖼️ caption" and the link), shown on every phone and the TV board. ──
+$("handout-form").onsubmit = async event => {
+  event.preventDefault();
+  const url = $("handout-url").value.trim();
+  if (!/^https:\/\/\S+$/.test(url)) { $("handout-status").textContent = "Use an image link that starts with https://."; return; }
+  const button = event.submitter;
+  button.disabled = true;
+  try {
+    await backend.postScene(room, "🖼️ " + $("handout-caption").value.trim().replace(/\s+/g, " ") + "\n" + url);
+    $("handout-url").value = $("handout-caption").value = "";
+    $("handout-status").textContent = "Showing on every phone and the TV board.";
+    sync();
+  } catch (error) {
+    $("handout-status").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+
 // ── Tonight's stats (host): who hit hardest, who rolled hot, from the whole
 // session's story lines (the room read keeps only the latest). ──
 let lastStats = null;
@@ -1427,6 +1448,11 @@ function renderStory(force = false) {
   $("scene-current").classList.remove("is-editing");
   $("scene").hidden = false;
   $("scene").textContent = sceneText(myScene()) || "Waiting for an update.";
+  // A picture handout: its caption as the text, the picture under it.
+  const picture = handout(sceneText(myScene()));
+  if (picture) $("scene").textContent = "🖼️ " + (picture.caption || "A handout from the DM");
+  $("scene-picture").hidden = !picture;
+  if (picture && $("scene-picture").src !== picture.url) { $("scene-picture").src = picture.url; $("scene-picture").alt = picture.caption || "Handout"; }
   $("edit").hidden = !isHost || ended || !state.scenes.length;
   drawStory();
 }
@@ -2667,6 +2693,7 @@ function combatChanged(previous) {
     // not yet rolled for damage) carries over: it belongs to this turn.
     if (attackFinished()) { resetAttack(); drawAttack(); }
     alertMe("turn");
+    setReaction(myIndex(), false); // a reaction comes back at the start of your turn
     if (followsTurn() && currentTab !== "combat") showTab("combat");
     else if (currentTab !== "combat") $("tab-combat").classList.add("has-news");
   }
@@ -2861,6 +2888,66 @@ function drawDmTurn(current, order) {
   }
 }
 
+// ── Reactions: one per round, back at the start of your turn. An enemy
+// pulling back out of melee offers an opportunity attack to anyone whose
+// reaction is ready. ──
+const REACTION = index => "dnd-reaction:" + room + ":" + index;
+const reactionUsed = index => storage.get(REACTION(index)) === "1";
+function setReaction(index, used) {
+  storage.set(REACTION(index), used ? "1" : "0");
+  drawReaction();
+}
+function drawReaction() {
+  const me = myIndex();
+  const shown = Boolean(state?.combat) && me !== null && !isSittingOut(state.combat, me);
+  $("reaction-chip").hidden = !shown;
+  if (!shown) { $("oa-prompt").hidden = true; return; }
+  const used = reactionUsed(me);
+  $("reaction-chip").setAttribute("aria-pressed", String(used));
+  $("reaction-chip").textContent = used ? "⚡ Reaction: used (back on your turn)" : "⚡ Reaction: ready";
+}
+$("reaction-chip").onclick = () => { const me = myIndex(); if (me !== null) setReaction(me, !reactionUsed(me)); };
+let opportunitySeen = null;
+let opportunityTarget = null;
+function checkOpportunities(fresh) {
+  if (!Array.isArray(fresh.scenes)) return;
+  const newest = Math.max(0, ...fresh.scenes.map(scene => Number(scene.id) || 0));
+  if (opportunitySeen === null) { opportunitySeen = newest; return; }
+  const offer = fresh.scenes.filter(scene => Number(scene.id) > opportunitySeen).map(scene => opportunityFrom(scene.text)).filter(Boolean).at(-1);
+  opportunitySeen = Math.max(opportunitySeen, newest);
+  const me = myIndex();
+  if (!offer || !fresh.combat || me === null || reactionUsed(me) || isSittingOut(fresh.combat, me) || (hpRecord(me)?.hp ?? 1) <= 0) return;
+  opportunityTarget = offer;
+  $("oa-text").textContent = "⚡ " + offer + " pulls back out of melee: opportunity attack? (uses your reaction)";
+  $("oa-prompt").hidden = false;
+  alertMe("roll");
+  if (currentTab !== "combat") $("tab-combat").classList.add("has-news");
+}
+$("oa-go").onclick = () => {
+  const me = myIndex();
+  if (me === null || !opportunityTarget) { $("oa-prompt").hidden = true; return; }
+  // The opportunity attack is a fresh attack: a finished one on the card is
+  // cleared, and an unfinished one is finished first (the reaction waits).
+  if (attackFlow.character === me && attackFlow.step !== "ready") {
+    if (!attackFinished()) {
+      showTab("combat");
+      $("combat-status").textContent = "Finish the attack on the card first, then take the opportunity attack.";
+      scrollToCard($("attack-card"));
+      return;
+    }
+    resetAttack();
+  }
+  $("oa-prompt").hidden = true;
+  setReaction(me, true);
+  showTab("combat");
+  drawAttack();
+  const select = $("attack-target");
+  if ([...select.options].some(option => option.value === opportunityTarget)) select.value = opportunityTarget;
+  $("combat-status").textContent = "Opportunity attack on " + opportunityTarget + ": one melee attack, then back to the fight.";
+  scrollToCard($("attack-card"));
+};
+$("oa-skip").onclick = () => { $("oa-prompt").hidden = true; };
+
 // Your turn with a condition on: what it does, and a tap to clear it.
 function drawTurnConditions(isMyTurn) {
   const active = Object.entries(activeConditions()).filter(([name]) => name !== "Concentrating");
@@ -2908,6 +2995,7 @@ function drawCombat() {
   $("combat-round").textContent = String(combat.round);
   $("combat-head").classList.toggle("is-my-turn", Boolean(current && current.key === myKey));
   drawTurnConditions(Boolean(current && current.key === myKey));
+  drawReaction();
   $("combat-turn").textContent = !current ? (isHost ? "Ready when you are" : "Roll initiative")
     : current.key === myKey ? "Your turn!" : current.name + (current.kind === "enemy" ? " acts" : "'s turn");
   $("combat-next").textContent = !current ? (isHost ? "Tap Next turn to start round 1. Players can still add their initiative." : "The DM starts the first turn once everyone has rolled.")
@@ -6106,8 +6194,24 @@ function enemyCard(enemy) {
     drawEncounter();
   };
   attacks.append(addCondition);
+  // Where it stands: Melee, Near or Far. Pulling back out of melee in a fight
+  // tells the table, and players with a reaction get an opportunity attack.
+  const position = document.createElement("select");
+  position.className = "enemy-condition-select";
+  position.setAttribute("aria-label", "Where " + enemy.name + " is");
+  position.append(...ZONES.map(zone => new Option("📍 " + zone, zone)));
+  position.value = zoneOf(enemy);
+  position.onchange = () => {
+    const from = zoneOf(enemy);
+    enemies = enemies.map(other => other.id === enemy.id ? { ...other, conditions: withZone(other.conditions, position.value) } : other);
+    saveEncounter();
+    drawEncounter();
+    if (from === "Melee" && position.value !== "Melee" && state?.combat && enemy.hp > 0) backend.postScene(room, OPPORTUNITY(enemy.name)).then(() => sync()).catch(() => {});
+  };
+  attacks.append(position);
   card.append(head, bar, hpText, adjust, attacks, result);
   for (const condition of enemy.conditions ?? []) {
+    if (/^📍 /u.test(condition)) continue;
     const note = document.createElement("p");
     note.className = "fineprint";
     note.textContent = condition + ": " + (conditionByName[condition]?.text ?? "");
@@ -6488,7 +6592,11 @@ function drawBoard() {
     if (!first && latest && !ended) readAloud(latest);
     board.sceneId = sceneKey;
     // A split-party update opens with who it's for ("To White Wizard: …").
-    board.passages = ended ? ["The session has ended."] : scenePassages(sceneText(latest) || "Waiting for the DM.");
+    // A picture handout fills the stage, with its caption under it.
+    const picture = !ended && latest ? handout(sceneText(latest)) : null;
+    $("board-picture").hidden = !picture;
+    if (picture) { $("board-picture").src = picture.url; $("board-picture").alt = picture.caption || "Handout"; }
+    board.passages = ended ? ["The session has ended."] : picture ? [picture.caption || "A handout from the DM"] : scenePassages(sceneText(latest) || "Waiting for the DM.");
     boardPage(0);
   }
   const before = state.scenes.at(-2);
