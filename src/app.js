@@ -7,7 +7,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, splitSpeech, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -6537,10 +6537,32 @@ $("board-sound").onclick = () => {
 };
 const BOARD_VOICE = "dnd-board-voice";
 const boardVoiceOn = () => storage.get(BOARD_VOICE) === "1";
+// Browsers only let a page talk after someone has tapped or pressed a key on
+// it. After a reload the setting is still on but the voice is locked: the
+// button says so, and the first tap anywhere unlocks it and reads the
+// update that came in while it was locked.
+let speechUnlocked = Boolean(navigator.userActivation?.hasBeenActive);
+let speechWaiting = null;
+let speechUnlockedAt = 0;
+function unlockSpeech() {
+  if (speechUnlocked || !("speechSynthesis" in window)) return;
+  speechUnlocked = true;
+  speechUnlockedAt = Date.now();
+  speechSynthesis.cancel();
+  speechSynthesis.speak(new SpeechSynthesisUtterance(" "));
+  if (boardMode) drawBoardVoice();
+  const waiting = speechWaiting;
+  speechWaiting = null;
+  if (waiting) readAloud(waiting);
+}
+for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, unlockSpeech, { capture: true });
 function drawBoardVoice() {
-  $("board-voice").setAttribute("aria-pressed", String(boardVoiceOn()));
-  $("board-voice").setAttribute("aria-label", boardVoiceOn() ? "Reading aloud: tap to stop" : "Read aloud");
-  $("board-voice").replaceChildren(boardVoiceOn() ? "🔊" : "🔈", element("span", "board-voice-label", boardVoiceOn() ? " Reading aloud" : " Read aloud"));
+  const on = boardVoiceOn();
+  const locked = on && !speechUnlocked;
+  $("board-voice").setAttribute("aria-pressed", String(on));
+  $("board-voice").classList.toggle("is-locked", locked);
+  $("board-voice").setAttribute("aria-label", locked ? "Tap to let this screen read aloud" : on ? "Reading aloud: tap to stop" : "Read aloud");
+  $("board-voice").replaceChildren(locked ? "🔇" : on ? "🔊" : "🔈", element("span", "board-voice-label", locked ? " Tap to hear the DM" : on ? " Reading aloud" : " Read aloud"));
   fitBoardHeader();
 }
 // The header's buttons float over the board's top row: the round badge keeps
@@ -6552,8 +6574,10 @@ function fitBoardHeader() {
 }
 window.addEventListener("resize", () => fitBoardHeader());
 $("board-voice").onclick = () => {
+  // A locked voice is turned on, not off: this tap just unlocked it.
+  if (boardVoiceOn() && Date.now() - speechUnlockedAt < 1500) { drawBoardVoice(); return; }
   storage.set(BOARD_VOICE, boardVoiceOn() ? "0" : "1");
-  if (!boardVoiceOn()) speechSynthesis.cancel();
+  if (!boardVoiceOn()) stopSpeech();
   else speechSynthesis.speak(new SpeechSynthesisUtterance("Reading the DM's updates aloud.")); // a tap unlocks speech
   drawBoardVoice();
 };
@@ -6571,16 +6595,39 @@ function speak(text, quoted = false) {
   line.voice = quoted ? voices.npc : voices.narrator;
   line.rate = quoted ? 1 : 0.95;
   line.pitch = quoted ? (voices.npc === voices.narrator ? 0.7 : 0.9) : 1;
+  speechSynthesis.resume(); // Chrome can leave the queue paused
   speechSynthesis.speak(line);
+}
+// Says a whole update, in short pieces (Chrome cuts off long ones). Starting
+// right after cancel() can drop the first piece in Chrome, so it waits a beat.
+// stopSpeech clears that wait too, so stopped or replaced speech never starts late.
+let speechTimer = null;
+function stopSpeech() {
+  clearTimeout(speechTimer);
+  speechTimer = null;
+  speechSynthesis.cancel();
+}
+function sayAll(text) {
+  stopSpeech();
+  const chunks = speechChunks(text);
+  speechTimer = setTimeout(() => { speechTimer = null; for (const part of chunks) speak(part.text, part.quoted); }, 80);
 }
 const plainSpeech = text => String(text).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").trim();
 function readAloud(scene) {
   if (!boardVoiceOn() || !("speechSynthesis" in window) || sceneAudience(scene.text)) return;
-  const text = plainSpeech(scene.text);
+  const text = plainSpeech(handout(sceneText(scene))?.caption ?? sceneText(scene));
   if (!text) return;
-  speechSynthesis.cancel();
-  for (const part of splitSpeech(text)) speak(part.text, part.quoted);
+  if (!speechUnlocked) { speechWaiting = scene; drawBoardVoice(); return; }
+  sayAll(text);
 }
+// On a phone: tap 🔈 by the current scene to hear it (tap again to stop).
+$("scene-listen").hidden = !("speechSynthesis" in window);
+$("scene-listen").onclick = () => {
+  if (speechSynthesis.speaking || speechTimer) { stopSpeech(); return; }
+  const scene = myScene();
+  const text = scene ? plainSpeech(handout(sceneText(scene))?.caption ?? sceneText(scene)) : "";
+  if (text) sayAll(text);
+};
 function drawBoard() {
   if (!boardMode || !state) return;
   const first = board.seen === null;
