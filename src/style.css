@@ -599,7 +599,8 @@ button.board-exit{background:none;cursor:pointer}
 .board-exit[aria-pressed="true"]{opacity:1;color:var(--text);border-color:var(--gold)}
 .board-exit:hover,.board-exit:focus-visible{color:var(--text);border-color:var(--red);opacity:1}
 .board{position:relative;height:100vh;height:100dvh;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr auto auto;gap:clamp(10px,2vh,24px);padding:clamp(16px,3vh,40px) clamp(20px,4vw,72px);
-  background:radial-gradient(ellipse 80% 60% at 50% 42%,color-mix(in srgb,var(--red) 16%,transparent),transparent 70%),radial-gradient(ellipse 120% 90% at 50% 120%,color-mix(in srgb,var(--gold) 10%,transparent),transparent 60%),var(--bg)}
+  --mood:var(--red);transition:background 2s ease;
+  background:radial-gradient(ellipse 80% 60% at 50% 42%,color-mix(in srgb,var(--mood) 16%,transparent),transparent 70%),radial-gradient(ellipse 120% 90% at 50% 120%,color-mix(in srgb,var(--gold) 10%,transparent),transparent 60%),var(--bg)}
 .board::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 75% 70% at 50% 45%,transparent 55%,color-mix(in srgb,var(--bg) 85%,#000) 100%)}
 .board>*{position:relative;z-index:1}
 .board-atmos{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
@@ -634,6 +635,15 @@ body.board-combat .board-previously{display:none}
 .board-pages i{width:28px;height:4px;border-radius:2px;background:var(--border2)}
 .board-pages i.is-read{background:var(--muted)}
 .board-pages i.is-on{background:var(--gold)}
+body[data-mood="cold"] .board{--mood:#5fa8ff}
+body[data-mood="fire"] .board{--mood:#ff7a2e}
+body[data-mood="warm"] .board{--mood:#e8a93b}
+body[data-mood="wild"] .board{--mood:#4fbf6a}
+body[data-mood="sea"] .board{--mood:#2fb3c9}
+body[data-mood="dark"] .board{--mood:#7a5cff}
+body[data-mood="calm"] .board{--mood:var(--gold)}
+.board-moments .moment:last-child{grid-column:span 2;font-size:clamp(.95rem,1.25vw,1.3rem);border-color:var(--gold-border)}
+.board-moments .moment:last-child .moment-body span{-webkit-line-clamp:4}
 .board-moments{list-style:none;margin:0 auto;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(8px,1vw,16px);width:min(1500px,100%)}
 .board-moments[hidden]{display:none}
 .moment{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:16px;background:color-mix(in srgb,var(--card) 88%,transparent);border:1px solid var(--border2);min-width:0;font-size:clamp(.85rem,1.05vw,1.1rem);line-height:1.3}

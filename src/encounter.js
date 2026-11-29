@@ -1045,3 +1045,19 @@ export function spotlightLine(present = [], posts = [], window = 15) {
   return "SPOTLIGHT: " + quiet.join(" and ") + (quiet.length > 1 ? " have" : " has") + " done little lately. When it fits the story, give "
     + "them a hook, a question, or a moment that suits their sheet, without pushing anyone aside.";
 }
+
+// The TV board's mood: a tint for the scene, from the words of the latest
+// update (a fight is always "combat"). Checked in this order, so the first
+// kind of place mentioned wins.
+const MOODS = [
+  ["cold", /\b(ice|icy|frost\w*|frozen|snow\w*|cold|chill\w*|mirror\w*|glass|crystal\w*|moonlit|pale)\b/i],
+  ["fire", /\b(fire|flame\w*|blaze|burning|ember\w*|forge|lava|inferno|smoke)\b/i],
+  ["warm", /\b(tavern|inn|hearth|feast|candle\w*|lantern\w*|casino|market|festival|torch\w*)\b/i],
+  ["wild", /\b(forest|woods?|grove|jungle|meadow|swamp|marsh|vines?|garden)\b/i],
+  ["sea", /\b(sea|ocean|ship|harbou?r|dock\w*|waves?|river|lake|tide|storm)\b/i],
+  ["dark", /\b(cave\w*|tunnel\w*|crypt\w*|tomb\w*|dungeon\w*|sewer\w*|shadow\w*|darkness|catacomb\w*|undead)\b/i]
+];
+export function sceneMood(text, combat = false) {
+  if (combat) return "combat";
+  return MOODS.find(([, words]) => words.test(String(text ?? "")))?.[0] ?? "calm";
+}

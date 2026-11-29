@@ -825,3 +825,17 @@ test("read aloud: quoted speech gets its own voice; spotlight names who has been
   assert.equal(spotlightLine(party, everyone), "");
   assert.match(spotlightLine(party, [...posts.slice(0, 6), { name: "JPeso", declared: true }]), /Logan and JPeso have/);
 });
+
+test("the TV board's mood follows the scene's words, and a fight is always combat", async () => {
+  const { sceneMood } = await import("../src/encounter.js");
+  assert.equal(sceneMood("You step into the hall of mirrors; frost rimes the glass."), "cold");
+  assert.equal(sceneMood("The tavern hearth crackles."), "warm");
+  assert.equal(sceneMood("A torch gutters at the cave mouth."), "warm", "the first kind of place listed wins");
+  assert.equal(sceneMood("Rain lashes the ship's deck."), "sea");
+  assert.equal(sceneMood("Vines choke the old grove."), "wild");
+  assert.equal(sceneMood("You descend into the crypt."), "dark");
+  assert.equal(sceneMood("The forge roars."), "fire");
+  assert.equal(sceneMood("You wait."), "calm");
+  assert.equal(sceneMood("The tavern hearth crackles.", true), "combat");
+  assert.equal(sceneMood("Mirrored halls", false), "cold", "words with endings count");
+});
