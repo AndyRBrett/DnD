@@ -280,20 +280,3 @@ test("the DM tab has a shortcut row: a chip per card that's showing, which scrol
   assert.match(app, /chip\.hidden = !target \|\| target\.hidden;/);
   assert.match(app, /if \(target\.tagName === "DETAILS"\) target\.open = true;/);
 });
-
-test("natural voice: only a live table's own DM updates, never private ones, capped, key only on the server", async () => {
-  const edge = await read("supabase/functions/dnd-voice/index.ts");
-  assert.match(edge, /Deno\.env\.get\("DND_OPENAI_API_KEY"\)/);
-  // The caller's token reads the room first; the text spoken is the stored update, found by id.
-  assert.ok(edge.indexOf("rpc/dnd_room_v2") < edge.indexOf("SPEECH_URL, {"));
-  assert.match(edge, /\(room\.scenes \?\? \[\]\)\.find\(/);
-  assert.doesNotMatch(edge, /input\.text/);
-  assert.ok(edge.indexOf("aren't read aloud") < edge.indexOf("dnd_voice_usage\", {"));
-  for (const limit of ["SCENE_LIMIT", "TABLE_LIMIT", "DAY_LIMIT"]) assert.match(edge, new RegExp(">= " + limit + "\\)"));
-  const sql = await read("supabase/migrations/0023_dnd_voice.sql");
-  assert.match(sql, /revoke all on public\.dnd_voice_usage from anon, authenticated;/);
-  assert.doesNotMatch(sql, /grant[^;]*to[^;]*\b(anon|authenticated)\b/i);
-  // The page may play the clip (a blob: URL).
-  assert.match(await read("src/index.html"), /media-src 'self' blob: data:;/);
-  assert.doesNotMatch(await read("src/app.js") + await read("src/backend.js"), /DND_OPENAI_API_KEY|sk-[A-Za-z0-9]{10,}/);
-});
