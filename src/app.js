@@ -6896,6 +6896,39 @@ async function aiDmFight(fight) {
   aiDmLog("Fight: " + names.join(", ") + ". Players, roll initiative.");
 }
 
+// Loot from a DM turn goes on each character's sheet as a 🎒 line (the
+// host's normal sheet save), so Ask Claude and the AI DM know it's there, and
+// a "🎒 found" line goes to the story. A sheet that's full keeps what it has
+// and the host is told.
+const LOOT_SHEET_CHARS = 5000;
+async function aiDmLoot(loot) {
+  const party = state.party.map(({ name, role, moves }) => ({ name, role, moves }));
+  const added = [];
+  const full = [];
+  for (const entry of loot) {
+    const member = party.find(character => character.name === entry.character);
+    if (!member) continue;
+    const line = "any | 🎒 " + entry.item + (entry.detail ? " — " + entry.detail : "");
+    const next = [String(member.moves ?? "").trim(), line].filter(Boolean).join("\n");
+    if (next.length > LOOT_SHEET_CHARS) { full.push(entry); continue; }
+    member.moves = next;
+    added.push(entry);
+  }
+  if (added.length) {
+    try {
+      await backend.saveParty(room, party);
+      for (const entry of added) {
+        const index = state.party.findIndex(character => character.name === entry.character);
+        if (index >= 0 && backend.postAction) await backend.postAction(room, index, "🎒 found " + entry.item + (entry.detail ? ": " + entry.detail : "")).catch(() => {});
+      }
+      aiDmLog("🎒 Loot added to sheets: " + added.map(entry => entry.item + " → " + entry.character.replace(/^The /, "")).join(" · ") + ". (A new table starts from the saved roster: tonight's chapter keeps what was found.)");
+    } catch (error) {
+      aiDmLog("Couldn't add the loot to the sheets: " + error.message);
+    }
+  }
+  if (full.length) aiDmLog("No room on the sheet for: " + full.map(entry => entry.item + " (" + entry.character.replace(/^The /, "") + ")").join(", ") + ". Add it by hand if you like.");
+}
+
 // One DM turn. why: what started it (shown in the log); steer: the host's direction.
 async function aiDmTurn(steer = "", why = "") {
   if (aiDmBusy) return false;
@@ -6926,8 +6959,12 @@ async function aiDmTurn(steer = "", why = "") {
       element("p", "", "Posted" + (turn.to.length ? " to " + turn.to.map(name => name.replace(/^The /, "")).join(", ") : " to everyone") + ": “" + turn.narration + "”"),
       ...(asked.length ? [element("p", "", "Asked for rolls: " + turn.rolls.filter(roll => asked.includes(roll.character)).map(roll => roll.character.replace(/^The /, "") + " · " + roll.roll + (roll.dc ? " " + roll.dc : "")).join(", "))] : []),
       ...(callOut.length ? [element("p", "", "Call out these rolls: " + callOut.join(" · "))] : []),
+      ...(turn.loot?.length ? [element("p", "", "🎒 Loot: " + turn.loot.map(entry => entry.item + " → " + entry.character.replace(/^The /, "")).join(" · "))] : []),
+      ...(turn.milestone ? [element("p", "", "🏆 Milestone: " + turn.milestone)] : []),
       ...(turn.hostNote ? [element("blockquote", "", "Only you see this: " + turn.hostNote)] : []));
     $("ai-dm-out").hidden = false;
+    if (turn.loot?.length) await aiDmLoot(turn.loot);
+    if (turn.milestone) aiDmLog("🏆 Milestone: " + turn.milestone + " A level-up is your call (Edit character sheets).");
     if (turn.combat.start) await aiDmFight(turn.combat);
     if (turn.combat.end && state.combat) {
       await toggleCombat();
@@ -7217,7 +7254,7 @@ function aiDmFightStep(now) {
   }
   if (enemies.length && enemies.every(enemy => enemy.hp <= 0)) {
     aiDmNextStep = now + 60000; // the turn below sets the real pace
-    toggleCombat().then(() => aiDmTurn("The fight just ended: every enemy is down. Narrate the aftermath in two to four sentences and move the story on.", "Every enemy is down: fight over."));
+    toggleCombat().then(() => aiDmTurn("The fight just ended: every enemy is down. Narrate the aftermath in two to four sentences, give any loot the fallen enemies carried, and move the story on.", "Every enemy is down: fight over."));
     return true;
   }
   const order = liveOrder();
