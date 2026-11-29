@@ -662,7 +662,7 @@ function applyRoom(fresh, { cached = false } = {}) {
   const previousCached = stateCached;
   state = fresh;
   stateCached = cached;
-  if (!previous) drawAlerts();
+  if (!previous) { drawAlerts(); drawTonight(); }
   // Hurt by someone else while concentrating (the DM applied an enemy's hit).
   // Not against a cached snapshot: that damage may be hours old.
   if (previous && !previousCached && playsHere()) checkRemoteDamage(previous, fresh);
@@ -1135,6 +1135,50 @@ $("history-save").onclick = async () => {
   }
 };
 
+// ── Tonight's checklist (host): the few things that make a night start and
+// end well, each one tap to the tool that does it. Ticks are kept per table. ──
+const TONIGHT = () => "dnd-tonight:" + room;
+function jumpTo(id) {
+  const chip = document.querySelector('#dm-jump [data-jump="' + id + '"]');
+  if (chip) chip.click();
+  else $(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+const TONIGHT_STEPS = [
+  { id: "share", text: "Send the players the table link", go: "Share link", run: () => $("copy").click() },
+  { id: "tv", text: "Put the TV board up on the big screen", go: "Open board", run: () => $("tv").click() },
+  { id: "hp", text: "Check everyone's HP and spell slots from last time", go: "Party HP", run: () => jumpTo("party-hp") },
+  { id: "previously", text: "Open with a \"previously on…\"", go: "Do it", run: () => aiDmEnabled() ? document.querySelector('#ai-dm-moves [data-move="previously"]')?.click() : jumpTo("host") },
+  { id: "chapter", text: "At the end: write tonight's chapter into the history", go: "Chapter", run: () => { $("history-editor").open = true; jumpTo("history-editor"); }, only: () => !isPractice() && backend.saveHistory }
+];
+function drawTonight() {
+  const shown = isHost && !boardMode && !ended && Boolean(state);
+  $("tonight").hidden = !shown;
+  if (!shown) return;
+  const done = new Set(readJson(TONIGHT(), []));
+  const steps = TONIGHT_STEPS.filter(step => !step.only || step.only());
+  $("tonight-count").textContent = "· " + steps.filter(step => done.has(step.id)).length + " of " + steps.length;
+  $("tonight-steps").replaceChildren(...steps.map(step => {
+    const item = document.createElement("li");
+    item.classList.toggle("is-done", done.has(step.id));
+    const tick = document.createElement("input");
+    tick.type = "checkbox";
+    tick.checked = done.has(step.id);
+    tick.setAttribute("aria-label", step.text);
+    tick.onchange = () => markTonight(step.id, tick.checked);
+    const go = element("button", "ghost", step.go);
+    go.type = "button";
+    go.onclick = () => { step.run(); markTonight(step.id, true); };
+    item.append(tick, element("span", "", step.text), go);
+    return item;
+  }));
+}
+function markTonight(id, on) {
+  const done = new Set(readJson(TONIGHT(), []));
+  if (on) done.add(id); else done.delete(id);
+  storage.set(TONIGHT(), JSON.stringify([...done]));
+  drawTonight();
+}
+
 // ── Tonight's chapter: Claude writes up the session; the host edits it and
 // adds it to the campaign history (not from a practice table). ──
 function drawChapter() {
@@ -1460,6 +1504,12 @@ function drawAiDmRolls() {
     return button;
   }));
 }
+$("ask-know").onclick = () => {
+  const name = partyName(Number($("character").value))?.replace(/^The /, "") ?? "my character";
+  // Within the 300-character question limit. Updates marked "🔒 To:" someone else are ones they missed.
+  $("question-text").value = ("What does " + name + " know? Sum up what they saw, heard and learned, counting only updates they heard (not ones marked 🔒 To: others), then what they missed.").slice(0, 300);
+  $("question-form").requestSubmit();
+};
 let askAlertsSeen = null;
 function drawRollAsks() {
   drawAiDmRolls();
@@ -4323,9 +4373,15 @@ function drawAttack() {
   $("attack-title").textContent = "Attack · " + partyName(me).replace(/^The /, "");
   drawTurnFeatures(me, sheet, res);
 
+  // Spell slots left, and spells with none left greyed out before they're
+  // picked (the DM can still allow one, so they stay tappable).
+  const slotLevels = Object.keys((sheet.resources ?? []).find(resource => resource.slots)?.slots ?? {}).map(Number).sort((a, b) => a - b);
+  $("attack-slots").hidden = !slotLevels.length;
+  $("attack-slots").textContent = slotLevels.length ? "Slots left: " + slotLevels.map(level => ORDINAL[level] + " " + resourceLeft(sheet, res, slotKey(level))).join(" · ") : "";
   $("attack-list").replaceChildren(...attacks.map((entry, index) => {
-    const label = entry.save ? entry.name + " · DC " + entry.dc + " " + entry.save : entry.name + " +" + entry.hit + " · " + entry.damage;
-    const chip = stepButton(label, "chip" + (index === attackFlow.index ? " is-active" : ""), () => {
+    const outOfSlots = Boolean(entry.slot) && !(entry.lasting && lastingUp.has(me + ":" + entry.name)) && !castableLevels(entry, sheet, res).length;
+    const label = (entry.save ? entry.name + " · DC " + entry.dc + " " + entry.save : entry.name + " +" + entry.hit + " · " + entry.damage) + (outOfSlots ? " · no slots left" : "");
+    const chip = stepButton(label, "chip" + (index === attackFlow.index ? " is-active" : "") + (outOfSlots ? " is-spent" : ""), () => {
       attackFlow.index = index;
       attackFlow.level = null;
       resetAttack();
@@ -5848,6 +5904,7 @@ function setHost(value) {
   drawCharacterMaker();
   drawAlerts();
   drawChapter();
+  drawTonight();
   if (state) renderStory();
   $("history-editor").hidden = !isHost || !backend.saveHistory;
   $("tab-dm").hidden = !isHost;
