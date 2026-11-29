@@ -409,7 +409,7 @@ test("an AI DM turn carries the sheets and secret notes (cached), the newest rol
   const body = JSON.parse(aiDmRequest("k", { scenes, history: "Earlier: the casino.", actions, party: sheetsFor, notes: "The mage is behind the mirror.", prompt: "Make it tense.", table: "Round 1" }).body);
   const blocks = body.messages[0].content;
   assert.equal(body.system, aiDmSystem);
-  assert.equal(body.output_config.format.schema.required.join(), "narration,to,rolls,combat,loot,milestone,host_note");
+  assert.equal(body.output_config.format.schema.required.join(), "narration,to,rolls,combat,loot,milestone,journal_quests,journal_npcs,host_note");
   assert.deepEqual(body.output_config.format.schema.properties.combat.required, ["start", "end", "enemies"]);
   assert.match(blocks[0].text, /^CAMPAIGN HISTORY/);
   assert.match(blocks[1].text, /^ADVENTURE NOTES \(secret; from the host\):\nThe mage is behind the mirror\./);
@@ -615,4 +615,19 @@ test("AI DM turns re-cache only the newest lines: the last turn's cached block i
   assert.equal(sessionBlocks.length, Math.ceil(16 / SESSION_CHUNK));
   assert.deepEqual(sessionBlocks.at(-2).cache_control, { type: "ephemeral", ttl: "1h" });
   assert.equal(sessionBlocks.at(-1).cache_control, undefined);
+});
+
+test("an AI DM turn's journal changes are read safely, and the prompt keeps secrets out of the journal", async () => {
+  const { readAiDm, aiDmSystem } = await import("../src/advice.js");
+  const reply = body => Response.json({ stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ narration: "Madame Vey smiles.", to: [], rolls: [], host_note: "", combat: { start: false, end: false, enemies: [] }, ...body }) }] });
+  const turn = await readAiDm(reply({
+    journal_quests: [{ title: "Rescue the girl\nnow", note: "Vey holds her", done: false }, { title: "", note: "", done: true }],
+    journal_npcs: [{ name: "Madame Vey", note: "Owns the Gilded Die", where: "Casino floor" }, { name: "", note: "x", where: "" }]
+  }), [{ name: "Roan" }]);
+  assert.deepEqual(turn.journal, {
+    quests: [{ title: "Rescue the girl now", note: "Vey holds her", done: false }],
+    npcs: [{ name: "Madame Vey", note: "Owns the Gilded Die", where: "Casino floor" }]
+  });
+  assert.deepEqual((await readAiDm(reply({}), [{ name: "Roan" }])).journal, { quests: [], npcs: [] }, "an older answer without the fields still reads");
+  assert.match(aiDmSystem, /Never put secrets the party hasn't learned in the journal/);
 });

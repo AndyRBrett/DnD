@@ -97,6 +97,8 @@ async function dmAsk(request, db, room, code, env, body) {
 // HP and resources carry over between campaign tables; a practice table keeps
 // its own, under a "room:<code>:" prefix.
 const recordKey = (room, name) => room.practice ? "room:" + room.code + ":" + name : name;
+// The journal follows the same rule: the campaign's, or a practice table's own.
+const journalScope = room => room.practice ? "room:" + room.code : "campaign";
 
 const endpoints = {
   async create(request, db) {
@@ -276,6 +278,16 @@ const endpoints = {
     return json({ ok: true });
   },
   // Resources used (spell slots, rages…): anyone at the table can save them.
+  // The host saves the journal (the app shapes and caps it); 20,000 characters at most.
+  async journal(request, db, room) {
+    const body = await request.json();
+    const data = body?.data;
+    if (!data || typeof data !== "object" || Array.isArray(data) || !Array.isArray(data.quests ?? []) || !Array.isArray(data.npcs ?? [])) return json({ error: "Invalid journal." }, 400);
+    const text = JSON.stringify({ quests: data.quests ?? [], npcs: data.npcs ?? [] });
+    if (text.length > 20000) return json({ error: "The journal is full: remove some quests or NPCs." }, 400);
+    await db.prepare("INSERT OR REPLACE INTO journal (scope, data) VALUES (?, ?)").bind(journalScope(room), text).run();
+    return json({ ok: true });
+  },
   async resources(request, db, room) {
     const body = await request.json();
     const name = JSON.parse(room.party)[Number(body.character)]?.name;
@@ -369,7 +381,7 @@ export default {
     try {
       if (!env.DB) return json({ error: "Room storage is unavailable." }, 503);
       if (url.pathname === "/api/rooms" && request.method === "POST") return await endpoints.create(request, env.DB);
-      const match = url.pathname.match(/^\/api\/rooms\/([a-f0-9]{24})(?:\/(scene|party|close|advise|combat|initiative|hp|hp-adjust|resources|pass-turn|here|session))?$/);
+      const match = url.pathname.match(/^\/api\/rooms\/([a-f0-9]{24})(?:\/(scene|party|close|advise|combat|initiative|hp|hp-adjust|resources|pass-turn|here|session|journal))?$/);
       if (!match) return json({ error: "Invalid room link." }, 404);
       const [, code, operation] = match;
       // Open until 3 days after the last activity (any change that succeeds).
@@ -382,6 +394,11 @@ export default {
       if (operation === "session" && request.method === "GET") {
         const { results } = await env.DB.prepare("SELECT id, text, created FROM scenes WHERE code = ? ORDER BY id DESC LIMIT 2000").bind(code).all();
         return json({ scenes: results.reverse(), actions: [] });
+      }
+      // The journal (quests and NPCs): anyone at the table reads it; reading isn't activity.
+      if (operation === "journal" && request.method === "GET") {
+        const row = await env.DB.prepare("SELECT data FROM journal WHERE scope = ?").bind(journalScope(room)).first();
+        return json(row ? JSON.parse(row.data) : {});
       }
       // A phone saying who it's playing isn't table activity: it doesn't keep the table open.
       if (operation === "here" && request.method === "POST") return await endpoints.here(request, room, code);
@@ -406,6 +423,7 @@ async function roomChange(request, env, room, code, operation) {
   if (request.method !== "POST") return json({ error: "Method unavailable." }, 405);
   if (request.headers.get("x-table-host") !== room.host) return json({ error: "Only the host can make changes." }, 403);
   if (operation === "close") return await endpoints.close(env.DB, code);
+  if (operation === "journal") return await endpoints.journal(request, env.DB, room);
   if (operation === "combat") return await endpoints.combat(request, env.DB, room, code);
   if (operation === "scene" || operation === "party") return await endpoints[operation](request, env.DB, code);
   return json({ error: "Invalid request." }, 400);

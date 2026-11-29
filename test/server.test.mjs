@@ -242,3 +242,19 @@ test("the whole session reads past the room's latest 30 updates, and reading it 
   assert.equal((await before.first()).last_active, active);
   assert.equal((await call("/api/rooms/" + "0".repeat(24) + "/session")).status, 404);
 });
+
+test("the journal: everyone reads it, only the host saves it, campaign tables share it and a practice table keeps its own", async () => {
+  const create = practice => call("/api/rooms", { method: "POST", headers: { "x-table-action": "create", ...(practice ? { "x-table-practice": "1" } : {}) } });
+  const first = (await create(false)).body;
+  const second = (await create(false)).body;
+  const practice = (await create(true)).body;
+  const journal = { quests: [{ id: "a1", title: "Find the vault key", note: "", done: false }], npcs: [{ id: "b2", name: "Madame Vey", note: "Owns the casino", where: "The Gilded Die" }] };
+  assert.deepEqual((await call("/api/rooms/" + first.code + "/journal")).body, {});
+  assert.equal((await post("/api/rooms/" + first.code + "/journal", { data: journal })).status, 403, "players can't save it");
+  assert.equal((await post("/api/rooms/" + first.code + "/journal", { data: { quests: "no" } }, { "x-table-host": first.host })).status, 400);
+  assert.equal((await post("/api/rooms/" + first.code + "/journal", { data: { quests: [{ title: "x".repeat(21000) }] } }, { "x-table-host": first.host })).status, 400);
+  assert.equal((await post("/api/rooms/" + first.code + "/journal", { data: journal }, { "x-table-host": first.host })).status, 200);
+  assert.deepEqual((await call("/api/rooms/" + first.code + "/journal")).body, journal);
+  assert.deepEqual((await call("/api/rooms/" + second.code + "/journal")).body, journal, "the next campaign table carries it");
+  assert.deepEqual((await call("/api/rooms/" + practice.code + "/journal")).body, {}, "a practice table has its own");
+});

@@ -179,6 +179,25 @@
           <button id="action-submit" type="submit" class="cta">Add to story</button>
           <p id="action-status" class="fineprint"></p>
         </form>
+        <section id="journal" class="card journal" hidden aria-labelledby="journal-title">
+          <p class="eyebrow">THE PARTY'S JOURNAL · KEPT BETWEEN SESSIONS</p>
+          <h2 id="journal-title" class="display sm">Quests &amp; people</h2>
+          <h3 class="journal-head">📜 Quests</h3>
+          <ul id="journal-quests" class="journal-list"></ul>
+          <form id="journal-quest-form" class="journal-form" hidden>
+            <input id="journal-quest" maxlength="120" placeholder="New quest, e.g. Find the vault key" autocomplete="off" aria-label="New quest">
+            <button type="submit" class="secondary">Add</button>
+          </form>
+          <h3 class="journal-head">🧑‍🤝‍🧑 People met</h3>
+          <ul id="journal-npcs" class="journal-list"></ul>
+          <form id="journal-npc-form" class="journal-form" hidden>
+            <input id="journal-npc" maxlength="60" placeholder="Name" autocomplete="off" aria-label="NPC name">
+            <input id="journal-npc-note" maxlength="200" placeholder="Who they are, what they want" autocomplete="off" aria-label="About them">
+            <input id="journal-npc-where" maxlength="80" placeholder="Where (optional)" autocomplete="off" aria-label="Where they were">
+            <button type="submit" class="secondary">Add</button>
+          </form>
+          <p id="journal-status" class="fineprint" aria-live="polite"></p>
+        </section>
       </section>
 
       <!-- Combat (shown to everyone while the DM runs a fight) -->

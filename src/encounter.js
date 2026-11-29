@@ -1031,6 +1031,73 @@ export function splitSpeech(text) {
   return parts;
 }
 
+// ── The table journal: open quests and the NPCs the party has met ──
+// Shared by every phone (the host saves it), kept from session to session
+// like party HP. Shape: { quests: [{ id, title, note, done }], npcs: [{ id,
+// name, note, where }] }, capped so it always fits the store.
+export const JOURNAL_QUESTS = 30;
+export const JOURNAL_NPCS = 40;
+const journalText = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+const journalId = value => /^[a-z0-9]{1,16}$/.test(String(value ?? "")) ? String(value) : Math.random().toString(36).slice(2, 10);
+export function cleanJournal(data) {
+  const quests = (Array.isArray(data?.quests) ? data.quests : [])
+    .map(quest => ({ id: journalId(quest?.id), title: journalText(quest?.title, 120), note: journalText(quest?.note, 240), done: quest?.done === true }))
+    .filter(quest => quest.title).slice(-JOURNAL_QUESTS);
+  const npcs = (Array.isArray(data?.npcs) ? data.npcs : [])
+    .map(npc => ({ id: journalId(npc?.id), name: journalText(npc?.name, 60), note: journalText(npc?.note, 200), where: journalText(npc?.where, 80) }))
+    .filter(npc => npc.name).slice(-JOURNAL_NPCS);
+  return { quests, npcs };
+}
+const sameName = (a, b) => journalText(a, 200).toLowerCase().replace(/^the\s+/, "") === journalText(b, 200).toLowerCase().replace(/^the\s+/, "");
+// The AI DM's changes: a quest it names is added, or marked done (matched by
+// title); an NPC it names is added, or its note and place updated (matched by
+// name). Returns { journal, changes: ["New quest: …", …] }; nothing is removed.
+export function mergeJournal(journal, { quests = [], npcs = [] } = {}) {
+  const next = cleanJournal(journal);
+  const changes = [];
+  for (const entry of Array.isArray(quests) ? quests : []) {
+    const title = journalText(entry?.title, 120);
+    if (!title) continue;
+    const found = next.quests.find(quest => sameName(quest.title, title));
+    if (!found) {
+      next.quests.push({ id: journalId(), title, note: journalText(entry?.note, 240), done: entry?.done === true });
+      changes.push((entry?.done === true ? "Quest done: " : "New quest: ") + title);
+    } else if (entry?.done === true && !found.done) {
+      found.done = true;
+      changes.push("Quest done: " + found.title);
+    } else if (journalText(entry?.note, 240) && journalText(entry?.note, 240) !== found.note) found.note = journalText(entry.note, 240);
+  }
+  for (const entry of Array.isArray(npcs) ? npcs : []) {
+    const name = journalText(entry?.name, 60);
+    if (!name) continue;
+    const found = next.npcs.find(npc => sameName(npc.name, name));
+    if (!found) {
+      next.npcs.push({ id: journalId(), name, note: journalText(entry?.note, 200), where: journalText(entry?.where, 80) });
+      changes.push("New NPC: " + name);
+    } else {
+      if (journalText(entry?.note, 200)) found.note = journalText(entry.note, 200);
+      if (journalText(entry?.where, 80)) found.where = journalText(entry.where, 80);
+    }
+  }
+  return { journal: cleanJournal(next), changes };
+}
+// The journal as Claude reads it (in the AI DM's table state), within max characters.
+export function journalLines(journal, max = 1400) {
+  const { quests, npcs } = cleanJournal(journal);
+  const open = quests.filter(quest => !quest.done);
+  const lines = [
+    ...(open.length ? ["QUESTS OPEN:", ...open.map(quest => "- " + quest.title + (quest.note ? ": " + quest.note : ""))] : []),
+    ...(quests.some(quest => quest.done) ? ["QUESTS DONE: " + quests.filter(quest => quest.done).map(quest => quest.title).join("; ")] : []),
+    ...(npcs.length ? ["NPCS MET:", ...npcs.map(npc => "- " + npc.name + (npc.note ? ": " + npc.note : "") + (npc.where ? " (" + npc.where + ")" : ""))] : [])
+  ];
+  let text = "";
+  for (const line of lines) {
+    if ((text + line + "\n").length > max) break;
+    text += line + "\n";
+  }
+  return text.trim();
+}
+
 // Read-aloud voices, best first. Browsers ship robotic voices alongside good
 // ones: Edge's "Online (Natural)" and other neural voices, Apple's Premium,
 // Enhanced and Siri voices, then Google's. English only; the local language

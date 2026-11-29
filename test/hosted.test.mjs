@@ -331,3 +331,14 @@ test("a table's DM turn goes through once: a second screen asking at the same mo
   assert.match(app, /if \(error\.status === 409\) \{\s*aiDmMark\(\[\], seen\);\s*aiDmAwait = \{ scene: lastScene, until: Date\.now\(\) \+ 100000 \};/);
   assert.match(app, /if \(newest <= aiDmAwait\.scene && now < aiDmAwait\.until\) return;/);
 });
+
+test("the journal (migration 0025): read by anyone at a live table, saved only by its host, through definer functions only", async () => {
+  const sql = await read("supabase/migrations/0025_dnd_journal.sql");
+  assert.match(sql, /revoke all on public\.dnd_journal from anon, authenticated;/);
+  assert.match(sql, /function public\.dnd_journal_get\(p_code text\)[\s\S]*?uid uuid := public\.dnd_account\(\); r public\.dnd_rooms := public\.dnd_live_room\(p_code\)/);
+  assert.match(sql, /function public\.dnd_journal_save\(p_code text, p_data jsonb\)[\s\S]*?r public\.dnd_rooms := public\.dnd_host_room\(p_code\)/);
+  assert.match(sql, /length\(p_data::text\) > 20000/);
+  assert.match(sql, /scope = public\.dnd_hp_scope\(r\.code\)/);
+  assert.match(sql, /grant execute on function public\.dnd_journal_get\(text\), public\.dnd_journal_save\(text, jsonb\) to authenticated;/);
+  assert.doesNotMatch(sql, /grant[^;]*to[^;]*\banon\b/i);
+});
