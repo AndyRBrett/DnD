@@ -672,6 +672,7 @@ function applyRoom(fresh, { cached = false } = {}) {
   // Not against a cached snapshot: that damage may be hours old.
   if (previous && !previousCached && playsHere()) checkRemoteDamage(previous, fresh);
   if (!previousCached && playsHere()) conditionsFromStory(fresh);
+  checkHpUndo();
   if (!cached) concentrationEndsAtZero();
   if (boardMode) queueMicrotask(drawBoard);
   if (JSON.stringify(previous?.combat) !== JSON.stringify(fresh.combat)) combatChanged(previous);
@@ -3089,8 +3090,10 @@ function conditionsFromStory(fresh) {
     const off = text.match(/^is no longer (\w+)/u);
     const on = text.match(/^is (\w+)\b/u);
     const tired = text.match(/^has Exhaustion level (\d)/u);
-    const name = tired ? "Exhaustion" : off ? off[1].replace(/^Exhausted$/, "Exhaustion") : on?.[1];
-    if (index < 0 || !conditionByName[name] || (on && name === "Concentrating" && !off)) continue;
+    // Any case: clearing exhaustion posts "is no longer exhausted".
+    const said = String(tired ? "Exhaustion" : off ? off[1] : on?.[1] ?? "").toLowerCase().replace(/^exhausted$/, "exhaustion");
+    const name = Object.keys(conditionByName).find(condition => condition.toLowerCase() === said);
+    if (index < 0 || !name || (on && name === "Concentrating" && !off)) continue;
     const key = "dnd-conditions:" + room + ":" + index;
     const saved = readJson(key, {});
     if (off) delete saved[name]; else saved[name] = tired ? Number(tired[1]) : 1;
@@ -3122,18 +3125,31 @@ function checkRemoteDamage(previous, fresh) {
 // Undo the last HP change made on this phone (a mis-tap, the wrong
 // character): it puts back the exact HP and death saves from before.
 let hpUndo = null;
+// Undo only while the character's HP is still what this change left (another
+// phone's hit or heal since then withdraws it, rather than wipe that out).
+const sameHp = (a, b) => Boolean(a && b) && a.hp === b.hp && (a.max ?? null) === (b.max ?? null) && (a.temp ?? 0) === (b.temp ?? 0);
+function dropHpUndo() {
+  clearTimeout(hpUndo?.timer);
+  hpUndo = null;
+  $("undo-toast").hidden = true;
+}
+function checkHpUndo() {
+  if (hpUndo && !sameHp(hpRecord(hpUndo.index), hpUndo.after)) dropHpUndo();
+}
 function offerHpUndo(snapshot, change) {
   clearTimeout(hpUndo?.timer);
-  hpUndo = { ...snapshot, timer: setTimeout(() => { hpUndo = null; $("undo-toast").hidden = true; }, 15000) };
+  hpUndo = { ...snapshot, after: { ...hpRecord(snapshot.index) }, timer: setTimeout(dropHpUndo, 15000) };
   $("undo-text").textContent = (change < 0 ? "−" + -change + " HP" : "+" + change + " HP") + " · " + partyName(snapshot.index).replace(/^The /, "");
   $("undo-toast").hidden = false;
 }
 $("undo-hp").onclick = async () => {
   if (!hpUndo) return;
-  const { index, record, death, timer } = hpUndo;
-  clearTimeout(timer);
-  hpUndo = null;
-  $("undo-toast").hidden = true;
+  const { index, record, death, after } = hpUndo;
+  dropHpUndo();
+  if (!sameHp(hpRecord(index), after)) {
+    $("notice").textContent = partyName(index).replace(/^The /, "") + "'s HP changed again since, so it wasn't undone.";
+    return;
+  }
   state.hp = { ...state.hp, [partyName(index)]: record };
   writeDeath(index, death);
   drawCombat();
