@@ -245,6 +245,20 @@ function hostedBackend({ url, anonKey }) {
       if (!response.ok) throw failure(data?.error ?? data?.message, response.status);
       return data;
     },
+    // A DM update read aloud in a natural voice (the dnd-voice edge function):
+    // an mp3 Blob. Fails with status 503 while the server has no voice key.
+    async voice(code, scene, voice) {
+      const response = await fetch(url + "/functions/v1/dnd-voice", {
+        method: "POST",
+        headers: { apikey: anonKey, Authorization: "Bearer " + await token(), "content-type": "application/json" },
+        body: JSON.stringify({ code, scene, voice })
+      });
+      if (!response.ok) {
+        const data = await readJson(response);
+        throw failure(data?.error ?? data?.message, response.status);
+      }
+      return await response.blob();
+    },
     async advise(code, character, question = "", spent = [], table = "") {
       const response = await fetch(url + "/functions/v1/dnd-advise", {
         method: "POST",
