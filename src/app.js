@@ -636,7 +636,7 @@ async function sync() {
       $("copy").hidden = true;
       $("tv").hidden = true;
       $("edit").hidden = true;
-      $("connection").textContent = "ENDED";
+      $("connection").textContent = "ENDED"; $("connection").classList.remove("is-role");
       drawBoard();
     } else if (error.status === 401) {
       clearInterval(poll);
@@ -644,7 +644,7 @@ async function sync() {
       stopMic();
       showLobby("Sign in to join the table.");
     } else {
-      $("connection").textContent = "RECONNECTING";
+      $("connection").textContent = "RECONNECTING"; $("connection").classList.remove("is-role");
     }
   } finally {
     syncing = false;
@@ -700,6 +700,7 @@ function applyRoom(fresh, { cached = false } = {}) {
   }
   if (typeof state.historyChars === "number") $("history-size").textContent = "· " + describeSize(state.historyChars);
   setText("connection", cached ? "CATCHING UP" : isHost ? "HOST" : "PLAYER");
+  $("connection").classList.toggle("is-role", !cached); // just the role: dropped on narrow phones
   if (!cached) sayHere();
   drawHere();
 }
