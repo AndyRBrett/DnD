@@ -648,6 +648,17 @@ select.voice-pick{background:var(--card);color:var(--text);opacity:1;max-width:2
 @keyframes pulse-lock{50%{box-shadow:0 0 0 6px rgba(212,175,55,.25)}}
 @media (prefers-reduced-motion:reduce){.board-exit.is-locked{animation:none}}
 @media (max-width:600px){.board-voice-label{display:none}#board-voice{padding:10px 12px}}
+/* A phone or narrow window: the buttons get their own bar above the board
+   (they floated over the title), in one row, icons only. */
+@media (max-width:700px){
+  body.board-mode .hdr{position:sticky;left:0;width:100%;height:auto;padding:8px 12px;padding-top:calc(8px + env(safe-area-inset-top,0px));justify-content:flex-end;background:var(--bg);border-bottom:1px solid var(--border)}
+  body.board-mode .hdr-right{gap:8px;min-width:0;flex:1 1 auto;justify-content:flex-end;flex-wrap:nowrap}
+  body.board-mode .hdr .board-exit{padding:8px 12px;font-size:.72rem;flex:none}
+  body.board-mode select.voice-pick{flex:1 1 auto;width:0;min-width:72px;max-width:170px}
+  body.board-mode .board-round{margin-right:0}
+  body.board-mode .exit-word{display:none}
+  body.board-mode #board-voice.is-locked .board-voice-label{display:inline}
+}
 .board-exit[aria-pressed="true"]{opacity:1;color:var(--text);border-color:var(--gold)}
 .board-exit:hover,.board-exit:focus-visible{color:var(--text);border-color:var(--red);opacity:1}
 .board{position:relative;height:100vh;height:100dvh;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr auto auto;gap:clamp(10px,2vh,24px);padding:clamp(16px,3vh,40px) clamp(20px,4vw,72px);
