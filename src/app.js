@@ -7,7 +7,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, splitSpeech, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, splitSpeech, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -662,6 +662,7 @@ function applyRoom(fresh, { cached = false } = {}) {
   const previousCached = stateCached;
   state = fresh;
   stateCached = cached;
+  if (!previous) drawAlerts();
   // Hurt by someone else while concentrating (the DM applied an enemy's hit).
   // Not against a cached snapshot: that damage may be hours old.
   if (previous && !previousCached && playsHere()) checkRemoteDamage(previous, fresh);
@@ -1459,11 +1460,16 @@ function drawAiDmRolls() {
     return button;
   }));
 }
+let askAlertsSeen = null;
 function drawRollAsks() {
   drawAiDmRolls();
   const box = $("roll-asks");
   const me = Number($("character").value);
   const pending = !playsHere() || ended || !state ? [] : pendingRollAsks(me);
+  // A request this phone hasn't seen yet chimes (not the ones already open when it loaded).
+  const ids = pending.map(({ action }) => String(action.id));
+  if (askAlertsSeen && ids.some(id => !askAlertsSeen.has(id))) alertMe("roll");
+  askAlertsSeen = new Set([...(askAlertsSeen ?? []), ...ids]);
   box.hidden = !pending.length;
   if (!pending.length) { box.replaceChildren(); box.renderedHtml = ""; return; }
   const sheet = sheets[partyName(me)];
@@ -2303,6 +2309,91 @@ function initiativeExpression() {
 }
 // Feral Instinct ("+2 adv."): initiative rolls with advantage.
 const initiativeMode = () => rollModeFrom(initiativeEntry()?.[1] ?? "");
+// ── Sound: short chimes and effects made right here (no audio files). A
+// browser only plays sound after a tap, so the first tap anywhere unlocks it. ──
+let audio = null;
+function audioContext() {
+  try {
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === "suspended") audio.resume();
+    return audio;
+  } catch { return null; }
+}
+document.addEventListener("pointerdown", () => audioContext(), { once: true });
+// notes: [[frequency, seconds]], played one after another.
+function tone(notes, { type = "sine", gain = 0.14 } = {}) {
+  const ctx = audioContext();
+  if (!ctx) return;
+  let at = ctx.currentTime + 0.02;
+  for (const [frequency, length] of notes) {
+    const osc = ctx.createOscillator();
+    const level = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(frequency, at);
+    level.gain.setValueAtTime(gain, at);
+    level.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    osc.connect(level).connect(ctx.destination);
+    osc.start(at);
+    osc.stop(at + length + 0.05);
+    at += length * 0.8;
+  }
+}
+// A rattle of dice: short bursts of noise.
+function rattle() {
+  const ctx = audioContext();
+  if (!ctx) return;
+  for (let hit = 0; hit < 5; hit++) {
+    const length = 0.04;
+    const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * length), ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+    const source = ctx.createBufferSource();
+    const level = ctx.createGain();
+    level.gain.value = 0.25;
+    source.buffer = buffer;
+    source.connect(level).connect(ctx.destination);
+    source.start(ctx.currentTime + 0.02 + hit * (0.05 + Math.random() * 0.05));
+  }
+}
+const SOUNDS = {
+  turn: () => tone([[660, 0.14], [880, 0.24]]),
+  roll: () => tone([[740, 0.1], [988, 0.16]], { type: "triangle" }),
+  gold: () => tone([[523, 0.12], [659, 0.12], [784, 0.12], [1047, 0.4]], { type: "triangle", gain: 0.16 }),
+  red: () => tone([[98, 0.25], [98, 0.25], [73, 0.5]], { type: "square", gain: 0.08 }),
+  dark: () => tone([[392, 0.22], [370, 0.22], [349, 0.5]], { type: "sawtooth", gain: 0.06 }),
+  dice: rattle
+};
+
+// Your turn, or the DM asking you for a roll: a chime and a buzz, on every
+// phone that plays (switch off per phone with the 🔔).
+const ALERTS = "dnd-alerts";
+const alertsOn = () => storage.get(ALERTS) !== "0";
+function drawAlerts() {
+  $("alerts").hidden = boardMode || !state || !playsHere();
+  $("alerts").setAttribute("aria-pressed", String(alertsOn()));
+  $("alerts").setAttribute("aria-label", "Turn and roll alerts: " + (alertsOn() ? "on" : "off"));
+  $("alerts").textContent = alertsOn() ? "🔔" : "🔕";
+}
+$("alerts").onclick = () => {
+  storage.set(ALERTS, alertsOn() ? "0" : "1");
+  drawAlerts();
+  if (alertsOn()) SOUNDS.turn();
+};
+function alertMe(kind) {
+  if (!alertsOn() || boardMode) return;
+  navigator.vibrate?.(kind === "turn" ? [120, 60, 120] : [80, 40, 80]);
+  SOUNDS[kind]?.();
+}
+
+// One phone playing the whole party (the AI DM's host): in a fight, it
+// switches to whoever's turn it is, so their attack card and spells are ready.
+const AI_DM_FOLLOW = () => "dnd-aidm-follow:" + room;
+const followsTurn = () => isHost && aiDmEnabled() && storage.get(AI_DM_FOLLOW()) === "1";
+$("ai-dm-follow").onchange = () => {
+  storage.set(AI_DM_FOLLOW(), $("ai-dm-follow").checked ? "1" : "0");
+  aiDmLog($("ai-dm-follow").checked ? "This phone follows the turn in a fight." : "This phone stays on the character you pick.");
+};
+
 function combatChanged(previous) {
   const before = previous?.combat;
   const now = state.combat;
@@ -2325,6 +2416,18 @@ function combatChanged(previous) {
     $("notice").textContent = "Combat ended.";
     setTimeout(() => { if ($("notice").textContent === "Combat ended.") $("notice").textContent = ""; }, 6000);
   }
+  const turnPc = /^pc:(\d+)$/.exec(now?.turn ?? "");
+  if (turnPc && before?.turn !== now.turn && followsTurn() && $("character").value !== turnPc[1] && state.party[Number(turnPc[1])]) {
+    // A story action still being typed belongs to the character it was
+    // written for: switching now would post it as someone else.
+    if ($("action-text").value.trim()) {
+      $("notice").textContent = "It's " + partyName(Number(turnPc[1])).replace(/^The /, "") + "'s turn: post or clear " + partyName(Number($("character").value)).replace(/^The /, "") + "'s action first, then pick them.";
+    } else {
+      $("character").value = turnPc[1];
+      $("character").onchange();
+      drawCombat();
+    }
+  }
   const mine = "pc:" + myIndex();
   if (now && playsHere() && now.turn === mine && before?.turn !== mine) {
     // A new turn starts at Attack: last turn's finished attack (sent, missed)
@@ -2332,8 +2435,9 @@ function combatChanged(previous) {
     // An attack still in flight (rolled, waiting for the DM's call, a hit
     // not yet rolled for damage) carries over: it belongs to this turn.
     if (attackFinished()) { resetAttack(); drawAttack(); }
-    navigator.vibrate?.([120, 60, 120]);
-    if (currentTab !== "combat") $("tab-combat").classList.add("has-news");
+    alertMe("turn");
+    if (followsTurn() && currentTab !== "combat") showTab("combat");
+    else if (currentTab !== "combat") $("tab-combat").classList.add("has-news");
   }
 }
 async function publishCombat(changes = {}) {
@@ -5742,6 +5846,7 @@ function setHost(value) {
   $("table").classList.toggle("player-room", !isHost);
   for (const id of ["host", "party-editor", "close-wrap"]) $(id).hidden = !isHost;
   drawCharacterMaker();
+  drawAlerts();
   drawChapter();
   if (state) renderStory();
   $("history-editor").hidden = !isHost || !backend.saveHistory;
@@ -5921,6 +6026,7 @@ document.addEventListener("keydown", event => {
 });
 function boardFlash(text, kind = "") {
   board.flashes.push({ text, kind });
+  if (boardSoundOn()) SOUNDS[kind]?.();
   // Big moments are called out too ("Natural 20, Roan!"), after what's being read.
   if (boardVoiceOn() && "speechSynthesis" in window) speak(text.replace(" · ", ", ").toLowerCase().replace(/^./, c => c.toUpperCase()) + "!");
   if (board.flashing) return;
@@ -5961,6 +6067,18 @@ function momentCard(entry) {
 // Read aloud (TV board, opt-in per screen): each new DM update is spoken once
 // with the browser's own voice. Updates meant for only some characters
 // ("🔒 To: …") are never read out: the TV is for everyone.
+const BOARD_SOUND = "dnd-board-sound";
+const boardSoundOn = () => storage.get(BOARD_SOUND) === "1";
+function drawBoardSound() {
+  $("board-sound").setAttribute("aria-pressed", String(boardSoundOn()));
+  $("board-sound").textContent = boardSoundOn() ? "🎵 Sound" : "🎵";
+  fitBoardHeader();
+}
+$("board-sound").onclick = () => {
+  storage.set(BOARD_SOUND, boardSoundOn() ? "0" : "1");
+  if (boardSoundOn()) SOUNDS.gold();
+  drawBoardSound();
+};
 const BOARD_VOICE = "dnd-board-voice";
 const boardVoiceOn = () => storage.get(BOARD_VOICE) === "1";
 function drawBoardVoice() {
@@ -6013,6 +6131,7 @@ function drawBoard() {
   board.seen ??= new Set();
   const latest = state.scenes.at(-1);
   const sceneKey = ended ? "ended" : latest ? latest.id + ":" + latest.text : "none";
+  document.body.dataset.mood = sceneMood(latest ? sceneText(latest) : "", Boolean(state.combat) && !ended);
   if (sceneKey !== board.sceneId) {
     if (!first && latest && !ended) readAloud(latest);
     board.sceneId = sceneKey;
@@ -6044,7 +6163,7 @@ function drawBoard() {
     if (entry.moment.kind === "call") return !later.some(next => next.moment.kind === "hit" && next.moment.who === entry.moment.who && next.moment.enemy === entry.moment.enemy);
     if (entry.moment.kind === "ask") return !answeredAsks.has(entry.id);
     return true;
-  }).slice(-4);
+  }).slice(-3); // the newest one is twice as wide, so it's never cut short
   renderInto($("board-moments"), shown.map(momentCard));
   $("board-moments").hidden = !shown.length;
 
@@ -6053,6 +6172,7 @@ function drawBoard() {
     for (const entry of actions) {
       if (board.seen.has(entry.id)) continue;
       const { moment } = entry;
+      if (moment.kind === "roll" && boardSoundOn() && moment.natural !== 20 && moment.natural !== 1) SOUNDS.dice();
       if (moment.kind === "roll" && moment.natural === 20) boardFlash("NATURAL 20 · " + moment.who, "gold");
       else if (moment.kind === "roll" && moment.natural === 1) boardFlash("NATURAL 1 · " + moment.who, "dark");
       else if (moment.kind === "hit" && /critical hit/.test(moment.text)) boardFlash("CRITICAL HIT · " + moment.who, "gold");
@@ -6147,7 +6267,9 @@ function enterRoom() {
     $("board-exit").href = "?room=" + room;
     $("board-exit").hidden = false;
     $("board-voice").hidden = !("speechSynthesis" in window);
+    $("board-sound").hidden = !(window.AudioContext || window.webkitAudioContext);
     drawBoardVoice();
+    drawBoardSound();
   }
   setHost(false);
   showCachedRoom();
@@ -6615,6 +6737,8 @@ function drawAiDm() {
   $("ai-dm-on").checked = aiDmEnabled();
   $("ai-dm-body").hidden = !aiDmEnabled();
   drawAiDmRulings();
+  drawAlerts();
+  $("ai-dm-follow").checked = storage.get(AI_DM_FOLLOW()) === "1";
   $("ai-dm-auto").checked = storage.get(AI_DM_AUTO()) === "1";
   $("ai-dm-pace").value = aiDmPace();
   $("ai-dm-difficulty").value = aiDmDifficulty();

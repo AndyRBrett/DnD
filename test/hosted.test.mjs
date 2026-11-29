@@ -179,6 +179,9 @@ test("the AI DM's autopilot never applies a missed attack, keeps posts sent whil
   // Every ruling the enemy card offers is registered, and settled however it's answered.
   for (const piece of ["addRuling(ruling, option => [full, half][option]?.click())", "addRuling(ruling, option => [full, saved][option]?.click())"]) assert.ok(app.includes(piece), piece);
   assert.equal((app.match(/settleRuling\(ruling\.id\)/g) ?? []).length, 4, "hit, rider, a saved rider with no damage, and Dismiss");
+  // Following the turn never moves a half-typed story action to another character.
+  const follow = app.slice(app.indexOf("if (turnPc && before?.turn !== now.turn && followsTurn()"));
+  assert.ok(follow.indexOf('if ($("action-text").value.trim())') < follow.indexOf('$("character").value = turnPc[1]'));
   // A hit's weapon damage and its rider share one hit id, and whether that hit already dealt damage is saved,
   // so settling them in either order, before or after a reload, counts one death-save failure at most.
   assert.match(app, /const landed = \{ done: false, id: rulingId\(\) \};/);
