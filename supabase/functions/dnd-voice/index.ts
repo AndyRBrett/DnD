@@ -157,7 +157,10 @@ Deno.serve(async req => {
 
   // Already voiced (by this screen or another): play it again, free. Being
   // voiced right now by another request: wait for it rather than pay twice.
-  const unavailable = () => reply({ error: "The natural voice is unavailable right now." }, 503);
+  // 503 means only "no key": the app turns the natural voice off for it. A
+  // passing problem is 502 and a clip another screen is still making is 409,
+  // so the app reads that one update in the browser's voice and keeps trying.
+  const unavailable = () => reply({ error: "The natural voice is unavailable right now." }, 502);
   let clip = await readClip(key);
   if (clip === undefined) return unavailable();
   if (clip?.audio) return audio(clip.audio);
@@ -169,16 +172,18 @@ Deno.serve(async req => {
       if (ready?.audio) return audio(ready.audio);
       if (ready === null) break; // the other attempt failed and let go
     }
-    return reply({ error: "Still preparing this one. Try again in a moment." }, 503);
+    return reply({ error: "Still preparing this one. Try again in a moment.", pending: true }, 409);
   }
 
   // A new clip. Fail closed: no paid speech unless every cap was read and
   // this clip recorded. A failure lets go of the claim so another can try.
   const since = encodeURIComponent(new Date(Date.now() - 86400000).toISOString());
+  // Previews have no per-update cap: each voice's preview is made once, ever,
+  // so there are at most as many as there are voices.
   const [day, table, update] = await Promise.all([
     countVoiced("created_at=gte." + since),
     countVoiced("code=eq." + code),
-    countVoiced("code=eq." + code + "&scene_id=eq." + sceneId)
+    sample ? Promise.resolve(0) : countVoiced("code=eq." + code + "&scene_id=eq." + sceneId)
   ]);
   const refuse = async (response: Response) => { await dropClip(key); return response; };
   if (day === null || table === null || update === null) return refuse(unavailable());

@@ -6773,6 +6773,8 @@ async function sayScene(scene, preview = "") {
     await voiceAudio.play();
   } catch (error) {
     if (run !== speechRun) return;
+    // 503 is "no voice key on the server": off for this page. Anything else
+    // (a clip still being made elsewhere, a passing error) is just this one.
     if (error?.status === 503) { aiVoiceOff = true; drawVoicePick(); }
     sayAll(text); // the browser's voice, so the table still hears it
   } finally {
