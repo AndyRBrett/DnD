@@ -179,6 +179,13 @@ test("the AI DM's autopilot never applies a missed attack, keeps posts sent whil
   // Every ruling the enemy card offers is registered, and settled however it's answered.
   for (const piece of ["addRuling(ruling, option => [full, half][option]?.click())", "addRuling(ruling, option => [full, saved][option]?.click())"]) assert.ok(app.includes(piece), piece);
   assert.equal((app.match(/settleRuling\(ruling\.id\)/g) ?? []).length, 4, "hit, rider, a saved rider with no damage, and Dismiss");
+  // A hit's weapon damage and its rider share one hit id, and whether that hit already dealt damage is saved,
+  // so settling them in either order, before or after a reload, counts one death-save failure at most.
+  assert.match(app, /const landed = \{ done: false, id: rulingId\(\) \};/);
+  assert.match(app, /hit: landed\.id, index, who, source: enemy\.name/);
+  assert.match(app, /hit: landed\.id, index, who, source, text/);
+  assert.equal((app.match(/landed\.done \|\| hitLanded\(landed\.id\)/g) ?? []).length, 2);
+  assert.match(app, /const sameHit = hitLanded\(ruling\.hit\);\n  landHit\(ruling\.hit\);/);
   // Damage flagged "a miss?" is dismissed before any damage button is picked.
   const miss = step.indexOf("/— a miss\\?/.test(what)");
   assert.ok(miss > 0 && miss < step.indexOf('button.danger-soft:not(:disabled)'));

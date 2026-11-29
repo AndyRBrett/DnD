@@ -4996,9 +4996,20 @@ function resolveRuling(id, option) {
   settleRuling(id);
   if (!chosen?.amount) return;
   addNarration(ruling.source + " deals " + ruling.who + " " + chosen.amount + " damage" + (chosen.note ?? "") + ".");
-  adjustHp(ruling.index, -chosen.amount, $("ai-dm-status"), { sameHit: ruling.sameHit });
+  const sameHit = hitLanded(ruling.hit);
+  landHit(ruling.hit);
+  adjustHp(ruling.index, -chosen.amount, $("ai-dm-status"), { sameHit });
 }
 const rulingId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+// A hit's weapon damage and its rider are one hit (one death-save failure at
+// 0 HP), whichever is settled first and whether or not the page reloaded in
+// between: which hits have already dealt damage is kept with the rulings.
+const LANDED_KEY = () => "dnd-landed:" + room;
+const hitLanded = id => Boolean(id) && readJson(LANDED_KEY(), []).includes(id);
+function landHit(id) {
+  if (!id || hitLanded(id)) return;
+  storage.set(LANDED_KEY(), JSON.stringify([...readJson(LANDED_KEY(), []), id].slice(-40)));
+}
 function drawAiDmRulings() {
   const list = openRulings();
   const box = $("ai-dm-ruling");
@@ -5040,15 +5051,16 @@ function riderRow(rider, critical, index, who, source, landed = { done: false })
   text.textContent = "Plus " + extra.total + type + " [" + extra.breakdown + "]" + (saveText ? ": " + who + " makes a " + saveText + (rider.half ? ", half on a success." : ", none on a success.") : ".");
   const status = document.createElement("span");
   status.className = "fineprint";
-  const ruling = { id: rulingId(), index, who, source, sameHit: true, text: source + " → " + who + ": " + text.textContent, options: [] };
+  const ruling = { id: rulingId(), hit: landed.id, index, who, source, text: source + " → " + who + ": " + text.textContent, options: [] };
   const give = (amount, note, chosen) => {
     settleRuling(ruling.id);
     for (const button of box.querySelectorAll("button")) button.disabled = true;
     chosen?.classList.add("is-chosen");
     status.textContent = "Applied " + amount + type + " to " + who + ".";
     addNarration(source + " deals " + who + " " + amount + type + " damage" + note + ".");
-    const sameHit = landed.done; // the weapon damage of this hit went in first
+    const sameHit = landed.done || hitLanded(landed.id); // the weapon damage of this hit went in first
     landed.done = true;
+    landHit(landed.id);
     adjustHp(index, -amount, status, { sameHit });
   };
   const full = document.createElement("button");
@@ -5437,8 +5449,8 @@ function enemyCard(enemy) {
           row.className = "apply-row";
           const status = document.createElement("span");
           status.className = "fineprint";
-          const landed = { done: false }; // weapon damage and its rider are one hit
-          const ruling = { id: rulingId(), index, who, source: enemy.name + "'s " + name, sameHit: false,
+          const landed = { done: false, id: rulingId() }; // weapon damage and its rider are one hit
+          const ruling = { id: rulingId(), hit: landed.id, index, who, source: enemy.name + "'s " + name,
             text: enemy.name + "'s " + name + " → " + verdict.textContent + " · " + shown.total + " damage" + (readRes(index).raging ? " (" + who + " is raging: weapon damage is halved)" : ""),
             options: [{ label: "Apply " + shown.total, amount: shown.total, note: "" }, { label: "Half (" + Math.floor(shown.total / 2) + ")", amount: Math.floor(shown.total / 2), note: " (halved)" }] };
           const apply = (amount, chosen) => {
@@ -5447,8 +5459,9 @@ function enemyCard(enemy) {
             chosen?.classList.add("is-chosen"); // which one was used stays visible
             status.textContent = "Applied " + amount + " to " + who + ".";
             addNarration(enemy.name + "'s " + name + " hits " + who + " for " + amount + " damage" + (outcome === "crit" ? " (a critical hit)" : "") + ".");
-            const sameHit = landed.done; // the rider of this hit went in first
+            const sameHit = landed.done || hitLanded(landed.id); // the rider of this hit went in first
             landed.done = true;
+            landHit(landed.id);
             adjustHp(index, -amount, status, { sameHit });
           };
           const full = document.createElement("button");
