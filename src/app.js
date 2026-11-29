@@ -6574,7 +6574,8 @@ const BOARD_SOUND = "dnd-board-sound";
 const boardSoundOn = () => storage.get(BOARD_SOUND) === "1";
 function drawBoardSound() {
   $("board-sound").setAttribute("aria-pressed", String(boardSoundOn()));
-  $("board-sound").textContent = boardSoundOn() ? "🎵 Sound" : "🎵";
+  $("board-sound").textContent = "🎵";
+  $("board-sound").title = boardSoundOn() ? "Sound effects: on (tap to turn off)" : "Sound effects: off";
   fitBoardHeader();
 }
 $("board-sound").onclick = () => {

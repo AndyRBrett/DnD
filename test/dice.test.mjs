@@ -998,4 +998,7 @@ test("read-aloud voices: natural and premium voices first, novelty and other lan
   assert.deepEqual(rankVoices(voices).map(voice => voice.name.split(" ")[0] + " " + voice.name.split(" ")[1]), [
     "Microsoft Ava", "Samantha (Enhanced)", "Google UK", "Microsoft David"]);
   assert.deepEqual(rankVoices([]), []);
+  // An iPhone's list: the sound-effect and Eloquence voices sink below Samantha even when she isn't the default.
+  const iphone = ["Bahh", "Albert", "Eddy (English (US))", "Grandma (English (US))", "Samantha", "Wobble", "Rocko (English (US))"].map(name => ({ name, lang: "en-US", localService: true }));
+  assert.equal(rankVoices(iphone)[0].name, "Samantha");
 });

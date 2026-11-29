@@ -1044,7 +1044,11 @@ export function voiceScore(voice, lang = "en-US") {
   else if (/enhanced|siri/i.test(name)) score += 80;
   else if (/online/i.test(name)) score += 70;
   else if (/^google/i.test(name)) score += 50;
-  if (/compact|espeak|eloquence|novelty|whisper|zarvox|bells|bubbles|cellos|trinoids|organ|bad news|good news|jester|superstar|boing|albert/i.test(name)) score -= 60;
+  // Novelty and old robotic voices (Apple's sound-effect voices, the Eloquence
+  // set, eSpeak) never lead, whatever else they match.
+  if (/compact|espeak|eloquence|novelty|whisper|zarvox|bells|bubbles|cellos|trinoids|organ|bad news|good news|jester|superstar|boing|albert|bahh|wobble|fred|junior|kathy|ralph|princess|hysterical|deranged|grandma|grandpa|eddy|flo\b|reed|rocko|sandy|shelley/i.test(name)) score -= 60;
+  // Apple's and Windows' ordinary voices that still sound human.
+  else if (score < 50 && /^(?:microsoft )?(samantha|daniel|karen|moira|tessa|serena|ava|allison|susan|tom|nicky|aaron|alex|rishi|zira|aria|jenny|guy|libby|sonia|ryan|hazel|mark)\b/i.test(name)) score += 30;
   if (String(voice.lang).toLowerCase() === String(lang).toLowerCase()) score += 5;
   if (voice.localService === false) score += 2; // cloud voices are the newer, smoother ones
   if (voice.default) score += 1;
