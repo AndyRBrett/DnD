@@ -1031,6 +1031,31 @@ export function splitSpeech(text) {
   return parts;
 }
 
+// Speech in short pieces: Chrome stops reading an utterance after about 15
+// seconds, so a long update is cut into sentences (a very long sentence at a
+// comma or space), each under max characters, keeping who's speaking.
+export function speechChunks(text, max = 180) {
+  const chunks = [];
+  for (const part of splitSpeech(text)) {
+    let piece = "";
+    for (const sentence of part.text.match(/[^.!?…]+[.!?…]+["'”’)]*\s*|[^.!?…]+$/gu) ?? [part.text]) {
+      let rest = sentence.trim();
+      while (rest.length > max) {
+        const cut = Math.max(rest.lastIndexOf(", ", max), rest.lastIndexOf(" ", max));
+        const at = cut > max / 3 ? cut + 1 : max;
+        if (piece) { chunks.push({ text: piece, quoted: part.quoted }); piece = ""; }
+        chunks.push({ text: rest.slice(0, at).trim(), quoted: part.quoted });
+        rest = rest.slice(at).trim();
+      }
+      if (!rest) continue;
+      if (piece && piece.length + 1 + rest.length > max) { chunks.push({ text: piece, quoted: part.quoted }); piece = rest; }
+      else piece = piece ? piece + " " + rest : rest;
+    }
+    if (piece) chunks.push({ text: piece, quoted: part.quoted });
+  }
+  return chunks;
+}
+
 // Spotlight (AI DM): who at the table has done little lately. posts: the
 // newest player posts, oldest first, each { name, declared } (declared: the
 // character tried something, as opposed to the app's own roll and damage
