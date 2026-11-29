@@ -2418,9 +2418,15 @@ function combatChanged(previous) {
   }
   const turnPc = /^pc:(\d+)$/.exec(now?.turn ?? "");
   if (turnPc && before?.turn !== now.turn && followsTurn() && $("character").value !== turnPc[1] && state.party[Number(turnPc[1])]) {
-    $("character").value = turnPc[1];
-    $("character").onchange();
-    drawCombat();
+    // A story action still being typed belongs to the character it was
+    // written for: switching now would post it as someone else.
+    if ($("action-text").value.trim()) {
+      $("notice").textContent = "It's " + partyName(Number(turnPc[1])).replace(/^The /, "") + "'s turn: post or clear " + partyName(Number($("character").value)).replace(/^The /, "") + "'s action first, then pick them.";
+    } else {
+      $("character").value = turnPc[1];
+      $("character").onchange();
+      drawCombat();
+    }
   }
   const mine = "pc:" + myIndex();
   if (now && playsHere() && now.turn === mine && before?.turn !== mine) {
