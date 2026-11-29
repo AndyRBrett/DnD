@@ -1026,3 +1026,29 @@ test("the journal: shaped and capped, the AI DM's quests and NPCs merged by name
   assert.equal(journalLines(journal), "QUESTS OPEN:\n- Rescue the girl\nQUESTS DONE: Find the vault key\nNPCS MET:\n- Madame Vey: Holding the girl as collateral (The Gilded Die)");
   assert.ok(journalLines({ npcs: Array.from({ length: 40 }, (_, index) => ({ name: "NPC " + index, note: "x".repeat(150) })) }).length <= 1400);
 });
+
+test("effect timers: durations from the rules, counted down by round, scoped to this fight, ended early by losing concentration", async () => {
+  const { effectRounds, effectLine, parseEffect, activeEffects } = await import("../src/encounter.js");
+  assert.equal(effectRounds("1st-level · Action · Concentration, up to 1 minute"), 10);
+  assert.equal(effectRounds("Concentration, up to 10 minutes"), 100);
+  assert.equal(effectRounds("Lasts 6 rounds"), 6);
+  assert.equal(effectRounds("Concentration, up to 1 hour"), 999);
+  assert.equal(effectRounds("no duration here"), 10);
+  const line = effectLine("Bless", 10, 3, "k3x9", true);
+  assert.equal(line, "⏳ Bless (concentration): 10 rounds from round 3 · fight k3x9");
+  assert.deepEqual(parseEffect(line), { name: "Bless", concentration: true, rounds: 10, from: 3, fight: "k3x9" });
+  const fight = round => ({ round, enemies: [{ id: "k3x9" }] });
+  const actions = [
+    { name: "The White Wizard", text: effectLine("Bless", 10, 3, "k3x9", true) },
+    { name: "Roan", text: effectLine("Rage", 10, 4, "k3x9") },
+    { name: "Arcturus", text: effectLine("Hunter's Mark", 10, 1, "oldfight", true) }
+  ];
+  assert.deepEqual(activeEffects(actions, fight(5)).map(effect => [effect.who, effect.name, effect.left]), [["The White Wizard", "Bless", 8], ["Roan", "Rage", 9]]);
+  assert.deepEqual(activeEffects(actions, fight(12)).map(effect => [effect.name, effect.left]), [["Bless", 1], ["Rage", 2]], "last round of Bless");
+  assert.deepEqual(activeEffects(actions, fight(13)).map(effect => effect.name), ["Rage"], "Bless is over");
+  const later = [...actions, { name: "The White Wizard", text: "🧠 loses concentration (Con save 8 vs DC 10)" }, { name: "Roan", text: "😤 ends the rage" }];
+  assert.deepEqual(activeEffects(later, fight(6)), []);
+  const swapped = [...actions, { name: "The White Wizard", text: effectLine("Spirit Guardians", 100, 6, "k3x9", true) }];
+  assert.deepEqual(activeEffects(swapped, fight(6)).map(effect => effect.name), ["Rage", "Spirit Guardians"], "a new concentration spell replaces the old one");
+  assert.deepEqual(activeEffects(actions, null), []);
+});

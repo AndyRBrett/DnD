@@ -1031,6 +1031,56 @@ export function splitSpeech(text) {
   return parts;
 }
 
+// ── Effect timers: a spell or feature lasting a set number of rounds ──
+// When a concentration spell or Rage starts in a fight, the caster's phone
+// posts "⏳ Bless (concentration): 10 rounds from round 3 · fight k3x9"; every
+// phone and the TV count it down from the round. The fight tag (the first
+// enemy's id) keeps an earlier fight's timers out of this one. A timer ends
+// early when its caster loses concentration (concentration ones) or ends the
+// rage (Rage), and a new concentration effect replaces the caster's old one.
+export function effectRounds(text, fallback = 10) {
+  const value = String(text ?? "");
+  const hours = value.match(/(\d+)\s*hours?/i);
+  const minutes = value.match(/(\d+)\s*min(?:ute)?s?/i);
+  const rounds = value.match(/(\d+)\s*rounds?/i);
+  if (rounds) return Math.min(999, Number(rounds[1]));
+  if (minutes) return Math.min(999, Number(minutes[1]) * 10);
+  if (hours) return 999;
+  return fallback;
+}
+export const fightTag = combat => String(combat?.enemies?.[0]?.id ?? "").slice(0, 12);
+export const effectLine = (name, rounds, round, fight, concentration = false) =>
+  "⏳ " + String(name).slice(0, 60) + (concentration ? " (concentration)" : "") + ": " + rounds + " rounds from round " + round + " · fight " + fight;
+const EFFECT = /^⏳ (.+?)( \(concentration\))?: (\d+) rounds from round (\d+) · fight (\S+)$/u;
+export function parseEffect(text) {
+  const match = String(text ?? "").match(EFFECT);
+  return match ? { name: match[1], concentration: Boolean(match[2]), rounds: Number(match[3]), from: Number(match[4]), fight: match[5] } : null;
+}
+// actions: the story lines, oldest first ({ name, text }). Returns the timers
+// still running this fight: [{ who, name, concentration, left }] (left: rounds
+// remaining, counting this one).
+export function activeEffects(actions, combat) {
+  const fight = fightTag(combat);
+  const round = Number(combat?.round) || 0;
+  if (!fight || !round) return [];
+  let running = [];
+  for (const action of actions ?? []) {
+    const text = String(action.text ?? "");
+    const effect = parseEffect(text);
+    if (effect && effect.fight === fight) {
+      if (effect.concentration) running = running.filter(entry => !(entry.who === action.name && entry.concentration));
+      running = running.filter(entry => !(entry.who === action.name && entry.name === effect.name));
+      running.push({ who: action.name, ...effect });
+    } else if (/^🧠 loses concentration|^is no longer (concentrating|Concentrating)/u.test(text)) {
+      running = running.filter(entry => !(entry.who === action.name && entry.concentration));
+    } else if (/^😤 ends the rage/u.test(text)) {
+      running = running.filter(entry => !(entry.who === action.name && entry.name === "Rage"));
+    }
+  }
+  return running.map(entry => ({ who: entry.who, name: entry.name, concentration: entry.concentration, left: entry.from + entry.rounds - round }))
+    .filter(entry => entry.left > 0 && entry.left <= 999);
+}
+
 // ── The table journal: open quests and the NPCs the party has met ──
 // Shared by every phone (the host saves it), kept from session to session
 // like party HP. Shape: { quests: [{ id, title, note, done }], npcs: [{ id,
