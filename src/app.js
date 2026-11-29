@@ -7,7 +7,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -705,6 +705,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   if (!previousCached && playsHere()) checkOpportunities(fresh);
   if (!boardMode) popStatusChanges(fresh, cached);
   if (!boardMode && !cached && (!previous || scenesChanged)) loadJournal();
+  if (!cached) { rememberEffects(fresh); catchUpEffects(); }
   if (!cached && asHost) applyInventoryRequests(fresh).then(() => drawInventory());
   drawInventory();
   if (!cached) concentrationEndsAtZero();
@@ -3069,7 +3070,41 @@ function startEffect(index, name, concentration) {
   const rounds = name === "Rage" ? 10 : effectRounds(lookupRule(name)?.meta ?? "", 10);
   tellTable(index, effectLine(name, rounds, combat.round, fightTag(combat), concentration));
 }
-const effectsNow = () => activeEffects(state?.actions ?? [], state?.combat);
+// Each phone keeps, per table, the timer lines it has seen and the enemy ids
+// of the current fight: the room read returns only the latest 40 story
+// lines, and the host may remove an enemy or reroll initiative mid-fight.
+// After a reload mid-fight it reads the whole session once to catch up.
+const EFFECTS_KEY = () => "dnd-effects:" + room;
+let effectStore = null;
+function effectMemory() {
+  effectStore ??= readJson(EFFECTS_KEY(), { lines: [], ids: [], round: 0 });
+  return effectStore;
+}
+function rememberEffects(fresh) {
+  const memory = effectMemory();
+  const combat = fresh.combat;
+  // A fight that ended, or a new one (its round went back): start over.
+  if (!combat || Number(combat.round) < memory.round) Object.assign(memory, { lines: [], ids: [], round: 0 });
+  if (!combat) { storage.set(EFFECTS_KEY(), JSON.stringify(memory)); return; }
+  memory.round = Number(combat.round) || 0;
+  memory.ids = [...new Set([...memory.ids, ...(combat.enemies ?? []).map(enemy => String(enemy.id ?? "").slice(0, 12)).filter(Boolean)])].slice(-60);
+  const known = new Set(memory.lines.map(line => line.id));
+  for (const action of fresh.actions ?? []) {
+    if (!known.has(action.id) && effectStoryLine(action.text)) memory.lines.push({ id: action.id, name: action.name, text: action.text });
+  }
+  memory.lines = memory.lines.sort((a, b) => Number(a.id) - Number(b.id)).slice(-200);
+  storage.set(EFFECTS_KEY(), JSON.stringify(memory));
+}
+let effectsCaughtUp = false;
+async function catchUpEffects() {
+  if (effectsCaughtUp || !state?.combat || !backend.sessionLog) return;
+  effectsCaughtUp = true;
+  const log = await backend.sessionLog(room).catch(() => null);
+  if (!log?.actions || !state?.combat) return;
+  rememberEffects({ combat: state.combat, actions: log.actions });
+  drawEffects();
+}
+const effectsNow = () => activeEffects(effectMemory().lines, state?.combat, effectMemory().ids);
 const effectText = effect => effect.name + " · " + effect.who.replace(/^The /, "") + " · " + (effect.left === 1 ? "last round" : effect.left + " rounds");
 const warnedEffects = new Set();
 function drawEffects() {

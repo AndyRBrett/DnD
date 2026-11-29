@@ -1052,22 +1052,27 @@ export const fightTag = combat => String(combat?.enemies?.[0]?.id ?? "").slice(0
 export const effectLine = (name, rounds, round, fight, concentration = false) =>
   "⏳ " + String(name).slice(0, 60) + (concentration ? " (concentration)" : "") + ": " + rounds + " rounds from round " + round + " · fight " + fight;
 const EFFECT = /^⏳ (.+?)( \(concentration\))?: (\d+) rounds from round (\d+) · fight (\S+)$/u;
+// The story lines a timer depends on (kept on each phone beyond the latest
+// 40 the room read returns).
+export const effectStoryLine = text => /^(⏳ |🧠 loses concentration|is no longer (concentrating|Concentrating)|😤 ends the rage)/u.test(String(text ?? ""));
 export function parseEffect(text) {
   const match = String(text ?? "").match(EFFECT);
   return match ? { name: match[1], concentration: Boolean(match[2]), rounds: Number(match[3]), from: Number(match[4]), fight: match[5] } : null;
 }
-// actions: the story lines, oldest first ({ name, text }). Returns the timers
-// still running this fight: [{ who, name, concentration, left }] (left: rounds
-// remaining, counting this one).
-export function activeEffects(actions, combat) {
-  const fight = fightTag(combat);
+// actions: the story lines, oldest first ({ name, text }). fightIds: every
+// enemy id this phone has seen in the current fight (the tag is the first
+// enemy when the timer started; removing that enemy or rerolling initiative
+// mustn't orphan it). Returns the timers still running this fight:
+// [{ who, name, concentration, left }] (left: rounds remaining, counting this one).
+export function activeEffects(actions, combat, fightIds = []) {
+  const ids = new Set([...(combat?.enemies ?? []).map(enemy => String(enemy.id ?? "").slice(0, 12)), ...fightIds].filter(Boolean));
   const round = Number(combat?.round) || 0;
-  if (!fight || !round) return [];
+  if (!ids.size || !round) return [];
   let running = [];
   for (const action of actions ?? []) {
     const text = String(action.text ?? "");
     const effect = parseEffect(text);
-    if (effect && effect.fight === fight) {
+    if (effect && ids.has(effect.fight)) {
       if (effect.concentration) running = running.filter(entry => !(entry.who === action.name && entry.concentration));
       running = running.filter(entry => !(entry.who === action.name && entry.name === effect.name));
       running.push({ who: action.name, ...effect });

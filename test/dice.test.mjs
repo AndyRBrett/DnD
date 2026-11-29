@@ -1051,4 +1051,10 @@ test("effect timers: durations from the rules, counted down by round, scoped to 
   const swapped = [...actions, { name: "The White Wizard", text: effectLine("Spirit Guardians", 100, 6, "k3x9", true) }];
   assert.deepEqual(activeEffects(swapped, fight(6)).map(effect => effect.name), ["Rage", "Spirit Guardians"], "a new concentration spell replaces the old one");
   assert.deepEqual(activeEffects(actions, null), []);
+  // The first enemy removed or initiative rerolled: the fight goes on and so do its timers.
+  const reordered = { round: 5, enemies: [{ id: "zz99" }, { id: "k3x9" }] };
+  assert.deepEqual(activeEffects(actions, reordered).map(effect => effect.name), ["Bless", "Rage"]);
+  const removed = { round: 5, enemies: [{ id: "zz99" }] };
+  assert.deepEqual(activeEffects(actions, removed), [], "unknown to this phone");
+  assert.deepEqual(activeEffects(actions, removed, ["k3x9", "zz99"]).map(effect => effect.name), ["Bless", "Rage"], "remembered from this fight");
 });
