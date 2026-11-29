@@ -7,7 +7,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -674,6 +674,7 @@ function applyRoom(fresh, { cached = false } = {}) {
   if (!previousCached && playsHere()) conditionsFromStory(fresh);
   checkHpUndo();
   if (!previousCached && playsHere()) checkOpportunities(fresh);
+  if (!boardMode) popStatusChanges(fresh, cached);
   if (!cached && asHost) applyInventoryRequests(fresh).then(() => drawInventory());
   drawInventory();
   if (!cached) concentrationEndsAtZero();
@@ -2948,6 +2949,34 @@ $("oa-go").onclick = () => {
   scrollToCard($("attack-card"));
 };
 $("oa-skip").onclick = () => { $("oa-prompt").hidden = true; };
+
+// Fight pop-ups: a short card at the top of every phone when an enemy or a
+// party member turns Bloodied, goes down, or gets back up. Compared with the
+// last snapshot this phone saw from the table (a copy, so this phone's own
+// quick HP changes still pop when the table confirms them); never against a
+// cached snapshot, which may be hours old.
+let popsSeen = null;
+function popStatusChanges(fresh, cached) {
+  const snapshot = { combat: fresh.combat ? JSON.parse(JSON.stringify(fresh.combat)) : null, hp: JSON.parse(JSON.stringify(fresh.hp ?? {})) };
+  const before = popsSeen;
+  popsSeen = cached ? null : snapshot;
+  if (cached || !before) return;
+  const mine = myIndex() !== null ? partyName(myIndex()) : null;
+  for (const change of statusChanges(before, snapshot, (fresh.party ?? []).map(member => member.name))) {
+    statusPop(change.text, change.tone, change.kind === "pc" && change.who.replace(/^the /, "The ") === mine);
+  }
+}
+function statusPop(text, tone, mine = false) {
+  const box = $("status-pops");
+  while (box.children.length >= 3) box.firstElementChild.remove();
+  const pop = element("button", "status-pop is-" + tone + (mine ? " is-mine" : ""), text);
+  pop.type = "button";
+  pop.setAttribute("aria-label", text + " (tap to dismiss)");
+  pop.onclick = () => pop.remove();
+  box.append(pop);
+  if (mine && tone === "down") navigator.vibrate?.([120, 80, 120]);
+  setTimeout(() => pop.remove(), tone === "down" ? 5000 : 3500);
+}
 
 // Your turn with a condition on: what it does, and a tap to clear it.
 function drawTurnConditions(isMyTurn) {
@@ -6720,6 +6749,7 @@ function drawBoard() {
     for (const entry of order.filter(entry => entry.kind === "enemy")) {
       const was = board.enemies.get(entry.key);
       if (!first && was && was !== "down" && entry.status === "down") boardFlash(entry.name.toUpperCase() + " FALLS", "red");
+      else if (!first && was === "ok" && entry.status === "bloodied") boardFlash(entry.name.toUpperCase() + " IS BLOODIED", "dark");
       board.enemies.set(entry.key, entry.status);
     }
   } else if (!board.combat) board.enemies.clear();
@@ -6730,6 +6760,7 @@ function drawBoard() {
     const health = partyHpStatus(record);
     const was = board.hp.get(member.name);
     if (!first && record && record.hp <= 0 && was > 0) boardFlash(member.name.replace(/^The /, "").toUpperCase() + " IS DOWN", "red");
+    else if (!first && combat && record?.max && was > record.max / 2 && record.hp > 0 && record.hp <= record.max / 2) boardFlash(member.name.replace(/^The /, "").toUpperCase() + " IS BLOODIED", "dark");
     if (record) board.hp.set(member.name, record.hp);
     const item = document.createElement("li");
     const away = isSittingOut(combat, index); // not in this fight (elsewhere in the story)

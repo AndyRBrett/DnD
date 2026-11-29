@@ -1031,6 +1031,43 @@ export function splitSpeech(text) {
   return parts;
 }
 
+// Fight pop-ups: who changed between Healthy, Bloodied and Down since the
+// last snapshot. before/after: { combat, hp } (combat.enemies carry a public
+// status; hp is the party's records by name). Only while a fight is on, and
+// only for someone in both snapshots, so joining or a new fight never fires.
+// Returns [{ key, who, kind: "enemy"|"pc", from, to, text, tone }], where
+// tone is "down", "bloodied" or "up".
+export function statusChanges(before, after, party = []) {
+  if (!before?.combat || !after?.combat) return [];
+  const changes = [];
+  const was = new Map((before.combat.enemies ?? []).map(enemy => [enemy.id, enemy.status]));
+  const enemies = after.combat.enemies ?? [];
+  const left = enemies.filter(enemy => enemy.status !== "down").length;
+  for (const enemy of enemies) {
+    const from = was.get(enemy.id);
+    const to = enemy.status;
+    if (!from || from === to) continue;
+    const text = to === "down" ? "💀 " + enemy.name + (left ? " falls!" : " falls: that's the last of them!")
+      : to === "bloodied" ? "🩸 " + enemy.name + (from === "down" ? " is back up, Bloodied" : " is Bloodied")
+      : "⚠️ " + enemy.name + (from === "down" ? " is back up!" : " looks Healthy again");
+    changes.push({ key: "en:" + enemy.id, who: enemy.name, kind: "enemy", from, to, text, tone: to === "down" ? "down" : to === "bloodied" ? "bloodied" : "up" });
+  }
+  for (const name of party) {
+    const old = before.hp?.[name];
+    const now = after.hp?.[name];
+    if (!old || !now) continue;
+    const from = partyHpStatus(old);
+    const to = partyHpStatus(now);
+    if (from === to) continue;
+    const short = name.replace(/^The /, "the ");
+    const text = to === "down" ? "💀 " + name + " is down! Death saves on their turn"
+      : to === "bloodied" ? (from === "down" ? "💚 " + name + " is back up, Bloodied" : "🩸 " + name + " is Bloodied")
+      : "💚 " + name + (from === "down" ? " is back on their feet" : " is Healthy again");
+    changes.push({ key: "pc:" + name, who: short, kind: "pc", from, to, text, tone: to === "down" ? "down" : to === "bloodied" && from !== "down" ? "bloodied" : "up" });
+  }
+  return changes;
+}
+
 // Speech in short pieces: Chrome stops reading an utterance after about 15
 // seconds, so a long update is cut into sentences (a very long sentence at a
 // comma or space), each under max characters, keeping who's speaking.

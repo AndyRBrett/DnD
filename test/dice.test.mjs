@@ -937,3 +937,26 @@ test("positions, opportunity attacks and picture handouts read from plain lines"
   assert.equal(handout("🖼️ x\nhttp://example.com/a.jpg"), null, "https only");
   assert.equal(handout("🖼️ x\njavascript:alert(1)"), null);
 });
+
+test("fight pop-ups: Healthy, Bloodied and Down changes for enemies and the party", async () => {
+  const { statusChanges } = await import("../src/encounter.js");
+  const combat = statuses => ({ round: 1, enemies: statuses.map(([id, status]) => ({ id, name: "Goblin " + id, status })) });
+  const hp = (roan, wiz) => ({ Roan: { hp: roan, max: 40 }, "The White Wizard": { hp: wiz, max: 30 } });
+  const party = ["Roan", "The White Wizard"];
+  const changes = statusChanges(
+    { combat: combat([[1, "ok"], [2, "bloodied"]]), hp: hp(40, 10) },
+    { combat: combat([[1, "bloodied"], [2, "down"]]), hp: hp(15, 0) }, party);
+  assert.deepEqual(changes.map(change => [change.key, change.to, change.tone]), [
+    ["en:1", "bloodied", "bloodied"], ["en:2", "down", "down"], ["pc:Roan", "bloodied", "bloodied"], ["pc:The White Wizard", "down", "down"]]);
+  assert.equal(changes[1].text, "💀 Goblin 2 falls!");
+  assert.match(changes[3].text, /The White Wizard is down/);
+  const last = statusChanges({ combat: combat([[1, "bloodied"], [2, "down"]]) }, { combat: combat([[1, "down"], [2, "down"]]) }, []);
+  assert.equal(last[0].text, "💀 Goblin 1 falls: that's the last of them!");
+  const healed = statusChanges({ combat: combat([]), hp: hp(0, 10) }, { combat: combat([]), hp: hp(5, 30) }, party);
+  assert.deepEqual(healed.map(change => [change.text, change.tone]), [["💚 Roan is back up, Bloodied", "up"], ["💚 The White Wizard is Healthy again", "up"]]);
+  // No fight, a fight just starting, a newcomer, or nothing changed: nothing pops.
+  assert.deepEqual(statusChanges({ hp: hp(40, 30) }, { hp: hp(0, 30) }, party), []);
+  assert.deepEqual(statusChanges({ hp: hp(40, 30) }, { combat: combat([[1, "ok"]]), hp: hp(10, 30) }, party), []);
+  assert.deepEqual(statusChanges({ combat: combat([]), hp: {} }, { combat: combat([[3, "down"]]), hp: hp(0, 0) }, party), []);
+  assert.deepEqual(statusChanges({ combat: combat([[1, "ok"]]), hp: hp(40, 30) }, { combat: combat([[1, "ok"]]), hp: hp(39, 29) }, party), []);
+});
