@@ -1,14 +1,18 @@
 // D&D Table Live: a DM update read aloud in a natural voice (OpenAI
 // text-to-speech) for the TV board and the phones' Listen button.
 //
-// POST { code, scene, voice } with the player's Supabase access token. The
+// POST { code, scene, voice } (or { code, sample: true, voice } for a voice
+// preview) with the player's Supabase access token. The
 // token reads the room through dnd_room_v2, which checks they are signed in
 // and the table is live; only a DM update from that table is voiced (by its
 // id, never text the caller sends), so this can't be used to voice anything
 // else. Updates for part of the party are never voiced. Each voiced update is
 // counted in dnd_voice_usage (service role) against a per-update, per-table
-// and daily cap. The key is this project's DND_OPENAI_API_KEY secret; without
-// it the function answers 503 and the app keeps the browser's own voices.
+// and daily cap. Every clip is kept in dnd_voice_clips and served again, so an
+// update is voiced once however many screens play it (and a voice preview
+// once ever); only a new clip is counted or calls OpenAI. The key is this
+// project's DND_OPENAI_API_KEY secret; without it the function answers 503
+// and the app keeps the browser's own voices.
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -17,9 +21,9 @@ const OPENAI_KEY = Deno.env.get("DND_OPENAI_API_KEY") ?? "";
 const MODEL = Deno.env.get("DND_TTS_MODEL") ?? "gpt-4o-mini-tts";
 const SPEECH_URL = "https://api.openai.com/v1/audio/speech";
 export const VOICES = ["fable", "onyx", "ash", "ballad", "coral", "nova", "sage", "verse", "alloy", "echo", "shimmer"];
-// Voiced clips: each update a few times (the board and some phones; each
-// device keeps what it fetched), a table's night, and the whole app's day.
-const SCENE_LIMIT = 12;
+// New clips (a kept clip is free): one update in a few voices or after an
+// edit, a table's night, and the whole app's day.
+const SCENE_LIMIT = 6; // new clips of one update: a few voices, or an edit
 const TABLE_LIMIT = 300;
 const DAY_LIMIT = 800;
 const MAX_CHARS = 3000;
@@ -29,6 +33,47 @@ const INSTRUCTIONS = "You are the narrator of a tabletop fantasy adventure, read
 const ORIGINS = (Deno.env.get("DND_ALLOWED_ORIGINS") ?? "https://andyrbrett.github.io,http://localhost:4173")
   .split(",").map(origin => origin.trim()).filter(Boolean);
 const service = { apikey: SERVICE_KEY, Authorization: "Bearer " + SERVICE_KEY };
+// What a voice preview says (bump SAMPLE_VERSION when it changes).
+const SAMPLE = "The torches gutter as the vault door groans open. \"Who dares wake the Onyx Jewel?\" a voice rasps from the dark.";
+const SAMPLE_VERSION = "v1";
+const CLIP_DAYS = 7;
+const CLAIM_SECONDS = 90; // a claim with no audio after this was a failed attempt
+
+async function fingerprint(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].slice(0, 12).map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+function toBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return btoa(binary);
+}
+function fromBase64(text: string): Uint8Array {
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let at = 0; at < binary.length; at++) bytes[at] = binary.charCodeAt(at);
+  return bytes;
+}
+const clipUrl = (key: string) => SUPABASE_URL + "/rest/v1/dnd_voice_clips?key=eq." + encodeURIComponent(key);
+async function readClip(key: string): Promise<{ audio: string | null; created_at: string } | null | undefined> {
+  const response = await fetch(clipUrl(key) + "&select=audio,created_at", { headers: service }).catch(() => null);
+  if (!response?.ok) return undefined; // unreadable: fail closed
+  const rows = await response.json().catch(() => null);
+  return Array.isArray(rows) ? rows[0] ?? null : undefined;
+}
+// The first request for a clip claims it (a row with no audio); true if this
+// request now owns making it.
+async function claimClip(key: string, code: string): Promise<boolean> {
+  const response = await fetch(SUPABASE_URL + "/rest/v1/dnd_voice_clips", {
+    method: "POST",
+    headers: { ...service, "Content-Type": "application/json", Prefer: "resolution=ignore-duplicates,return=representation" },
+    body: JSON.stringify({ key, code })
+  }).catch(() => null);
+  if (!response?.ok) return false;
+  const rows = await response.json().catch(() => []);
+  return Array.isArray(rows) && rows.length > 0;
+}
+const dropClip = (key: string) => fetch(clipUrl(key), { method: "DELETE", headers: service }).catch(() => null);
 
 function cors(req: Request): Record<string, string> {
   const origin = req.headers.get("Origin") ?? "";
@@ -76,16 +121,17 @@ Deno.serve(async req => {
   if (req.method !== "POST") return reply({ error: "Method unavailable." }, 405);
   if (!OPENAI_KEY) return reply({ error: "The natural voice is off on this server." }, 503);
 
-  let input: { code?: unknown; scene?: unknown; voice?: unknown };
+  let input: { code?: unknown; scene?: unknown; voice?: unknown; sample?: unknown };
   try {
     input = await req.json();
   } catch {
     return reply({ error: "Invalid request." }, 400);
   }
   const code = typeof input.code === "string" && /^[a-f0-9]{24}$/.test(input.code) ? input.code : "";
-  const sceneId = Number(input.scene);
+  const sample = input.sample === true;
+  const sceneId = sample ? 0 : Number(input.scene);
   const voice = VOICES.includes(input.voice as string) ? input.voice as string : VOICES[0];
-  if (!code || !Number.isInteger(sceneId) || sceneId <= 0) return reply({ error: "Invalid request." }, 400);
+  if (!code || !Number.isInteger(sceneId) || sceneId < 0 || (!sample && sceneId === 0)) return reply({ error: "Invalid request." }, 400);
 
   // The caller's own token: signed in, and the table is live.
   const roomResponse = await fetch(SUPABASE_URL + "/rest/v1/rpc/dnd_room_v2", {
@@ -95,24 +141,50 @@ Deno.serve(async req => {
   });
   const room = await roomResponse.json().catch(() => ({}));
   if (!roomResponse.ok) return reply({ error: room.message ?? "Could not reach the room." }, roomResponse.status === 401 ? 401 : roomResponse.status);
-  const scene = (room.scenes ?? []).find((entry: { id: number }) => Number(entry.id) === sceneId);
-  if (!scene) return reply({ error: "That update isn't on this table any more." }, 404);
-  if (String(scene.text ?? "").startsWith("🔒 To: ")) return reply({ error: "Updates for part of the party aren't read aloud." }, 403);
-  const text = speechText(scene.text);
-  if (!text) return reply({ error: "Nothing to read." }, 400);
+  let text = SAMPLE;
+  let key = "sample:" + voice + ":" + SAMPLE_VERSION;
+  if (!sample) {
+    const scene = (room.scenes ?? []).find((entry: { id: number }) => Number(entry.id) === sceneId);
+    if (!scene) return reply({ error: "That update isn't on this table any more." }, 404);
+    if (String(scene.text ?? "").startsWith("🔒 To: ")) return reply({ error: "Updates for part of the party aren't read aloud." }, 403);
+    text = speechText(scene.text);
+    if (!text) return reply({ error: "Nothing to read." }, 400);
+    key = code + ":" + sceneId + ":" + voice + ":" + await fingerprint(text);
+  }
+  const audio = (clip: string) => new Response(fromBase64(clip), {
+    status: 200, headers: { ...cors(req), "Content-Type": "audio/mpeg", "Cache-Control": "private, max-age=86400" }
+  });
 
-  // Fail closed: no paid speech unless every cap was read and this clip recorded.
+  // Already voiced (by this screen or another): play it again, free. Being
+  // voiced right now by another request: wait for it rather than pay twice.
   const unavailable = () => reply({ error: "The natural voice is unavailable right now." }, 503);
+  let clip = await readClip(key);
+  if (clip === undefined) return unavailable();
+  if (clip?.audio) return audio(clip.audio);
+  if (clip && Date.now() - Date.parse(clip.created_at) > CLAIM_SECONDS * 1000) { await dropClip(key); clip = null; }
+  if (clip || !await claimClip(key, sample ? "" : code)) {
+    for (let wait = 0; wait < 30; wait++) {
+      await new Promise(done => setTimeout(done, 1000));
+      const ready = await readClip(key);
+      if (ready?.audio) return audio(ready.audio);
+      if (ready === null) break; // the other attempt failed and let go
+    }
+    return reply({ error: "Still preparing this one. Try again in a moment." }, 503);
+  }
+
+  // A new clip. Fail closed: no paid speech unless every cap was read and
+  // this clip recorded. A failure lets go of the claim so another can try.
   const since = encodeURIComponent(new Date(Date.now() - 86400000).toISOString());
   const [day, table, update] = await Promise.all([
     countVoiced("created_at=gte." + since),
     countVoiced("code=eq." + code),
     countVoiced("code=eq." + code + "&scene_id=eq." + sceneId)
   ]);
-  if (day === null || table === null || update === null) return unavailable();
-  if (day >= DAY_LIMIT) return reply({ error: "The natural voice is paused for today." }, 429);
-  if (table >= TABLE_LIMIT) return reply({ error: "This table has used its natural-voice reads." }, 429);
-  if (update >= SCENE_LIMIT) return reply({ error: "This update has been read aloud enough times." }, 429);
+  const refuse = async (response: Response) => { await dropClip(key); return response; };
+  if (day === null || table === null || update === null) return refuse(unavailable());
+  if (day >= DAY_LIMIT) return refuse(reply({ error: "The natural voice is paused for today." }, 429));
+  if (table >= TABLE_LIMIT) return refuse(reply({ error: "This table has used its natural-voice reads." }, 429));
+  if (update >= SCENE_LIMIT) return refuse(reply({ error: "This update has been read aloud enough times." }, 429));
   const uid = tokenSubject(req);
   const recorded = await fetch(SUPABASE_URL + "/rest/v1/dnd_voice_usage", {
     method: "POST",
@@ -121,7 +193,7 @@ Deno.serve(async req => {
   }).catch(() => null);
   if (!recorded?.ok) {
     console.error("usage write failed", recorded?.status);
-    return unavailable();
+    return refuse(unavailable());
   }
 
   try {
@@ -131,13 +203,24 @@ Deno.serve(async req => {
       body: JSON.stringify({ model: MODEL, voice, input: text, instructions: INSTRUCTIONS, response_format: "mp3" }),
       signal: AbortSignal.timeout(60000)
     });
-    if (!speech.ok || !speech.body) {
+    if (!speech.ok) {
       console.error("speech failed", speech.status, (await speech.text().catch(() => "")).slice(0, 300));
-      return reply({ error: "The natural voice couldn't read this one." }, 502);
+      return refuse(reply({ error: "The natural voice couldn't read this one." }, 502));
     }
-    return new Response(speech.body, { status: 200, headers: { ...cors(req), "Content-Type": "audio/mpeg", "Cache-Control": "private, max-age=86400" } });
+    const made = toBase64(new Uint8Array(await speech.arrayBuffer()));
+    const saved = await fetch(clipUrl(key), {
+      method: "PATCH",
+      headers: { ...service, "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({ audio: made })
+    }).catch(() => null);
+    if (!saved?.ok) { console.error("clip save failed", saved?.status); await dropClip(key); }
+    // Old clips go (voice previews stay): a week covers any table's life.
+    fetch(SUPABASE_URL + "/rest/v1/dnd_voice_clips?key=not.like.sample:*&created_at=lt." + encodeURIComponent(new Date(Date.now() - CLIP_DAYS * 86400000).toISOString()), {
+      method: "DELETE", headers: service
+    }).catch(() => null);
+    return audio(made);
   } catch (error) {
     console.error(error);
-    return reply({ error: "The natural voice couldn't read this one." }, 502);
+    return refuse(reply({ error: "The natural voice couldn't read this one." }, 502));
   }
 });
