@@ -6577,7 +6577,7 @@ $("board-voice").onclick = () => {
   // A locked voice is turned on, not off: this tap just unlocked it.
   if (boardVoiceOn() && Date.now() - speechUnlockedAt < 1500) { drawBoardVoice(); return; }
   storage.set(BOARD_VOICE, boardVoiceOn() ? "0" : "1");
-  if (!boardVoiceOn()) speechSynthesis.cancel();
+  if (!boardVoiceOn()) stopSpeech();
   else speechSynthesis.speak(new SpeechSynthesisUtterance("Reading the DM's updates aloud.")); // a tap unlocks speech
   drawBoardVoice();
 };
@@ -6600,10 +6600,17 @@ function speak(text, quoted = false) {
 }
 // Says a whole update, in short pieces (Chrome cuts off long ones). Starting
 // right after cancel() can drop the first piece in Chrome, so it waits a beat.
-function sayAll(text) {
+// stopSpeech clears that wait too, so stopped or replaced speech never starts late.
+let speechTimer = null;
+function stopSpeech() {
+  clearTimeout(speechTimer);
+  speechTimer = null;
   speechSynthesis.cancel();
+}
+function sayAll(text) {
+  stopSpeech();
   const chunks = speechChunks(text);
-  setTimeout(() => { for (const part of chunks) speak(part.text, part.quoted); }, 80);
+  speechTimer = setTimeout(() => { speechTimer = null; for (const part of chunks) speak(part.text, part.quoted); }, 80);
 }
 const plainSpeech = text => String(text).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").trim();
 function readAloud(scene) {
@@ -6616,7 +6623,7 @@ function readAloud(scene) {
 // On a phone: tap 🔈 by the current scene to hear it (tap again to stop).
 $("scene-listen").hidden = !("speechSynthesis" in window);
 $("scene-listen").onclick = () => {
-  if (speechSynthesis.speaking) { speechSynthesis.cancel(); return; }
+  if (speechSynthesis.speaking || speechTimer) { stopSpeech(); return; }
   const scene = myScene();
   const text = scene ? plainSpeech(handout(sceneText(scene))?.caption ?? sceneText(scene)) : "";
   if (text) sayAll(text);
