@@ -1271,22 +1271,33 @@ async function applyInventoryRequests(fresh) {
   const newest = Math.max(0, ...fresh.actions.map(action => Number(action.id) || 0));
   const key = "dnd-inventory-seen:" + room;
   if (inventorySeen === null) inventorySeen = Number(storage.get(key) ?? newest);
-  const pending = fresh.actions.filter(action => Number(action.id) > inventorySeen && inventoryRequest(action.text)).sort((a, b) => Number(a.id) - Number(b.id));
-  if (!pending.length) { inventorySeen = Math.max(inventorySeen, newest); storage.set(key, String(inventorySeen)); return; }
   inventoryBusy = true;
+  // The room read keeps only the latest actions: after time away (its oldest
+  // is newer than what was handled here), read the whole session instead.
+  let actions = fresh.actions;
+  const oldest = Math.min(...actions.map(action => Number(action.id) || Infinity));
+  if (actions.length >= 40 && oldest > inventorySeen + 1 && backend.sessionLog) {
+    actions = (await backend.sessionLog(room).catch(() => null))?.actions ?? actions;
+  }
+  const pending = actions.filter(action => Number(action.id) > inventorySeen && inventoryRequest(action.text)).sort((a, b) => Number(a.id) - Number(b.id));
+  if (!pending.length) { inventorySeen = Math.max(inventorySeen, newest); storage.set(key, String(inventorySeen)); inventoryBusy = false; return; }
   let party = fresh.party.map(({ name, role, moves }) => ({ name, role, moves }));
   const notes = [];
+  let changed = false;
   for (const action of pending) {
-    const result = applyInventory(party, action.name, inventoryRequest(action.text));
-    if (result.party) party = result.party;
-    if (result.note) notes.push((result.party ? "" : "⚠️ ") + result.note);
+    // Each request's id goes on the requester's sheet with the change, so
+    // another of the host's devices (or this one after a reload) skips it.
+    const result = applyInventory(party, action.name, inventoryRequest(action.text), Number(action.id));
+    if (result.skipped) continue;
+    if (result.party) { party = result.party; changed = true; }
+    if (result.note) notes.push((result.refused ? "⚠️ " : "") + result.note);
   }
   try {
-    if (notes.some(note => !note.startsWith("⚠️"))) await backend.saveParty(room, party);
+    if (changed) await backend.saveParty(room, party);
     inventorySeen = Math.max(inventorySeen, ...pending.map(action => Number(action.id)));
     storage.set(key, String(inventorySeen));
     if (!$("ai-dm").hidden) for (const note of notes) aiDmLog("🎒 " + note);
-    else $("notice").textContent = notes.join(" ");
+    else if (notes.length) $("notice").textContent = notes.join(" ");
   } catch (error) {
     $("notice").textContent = "Couldn't update the sheets: " + error.message;
   } finally {

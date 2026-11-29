@@ -884,7 +884,7 @@ test("inventory and gold live on the sheet, and players' requests apply to it", 
   const { readInventory, setGold, addItem, takeItem, coinAmount, inventoryRequest, applyInventory } = await import("../src/encounter.js");
   let moves = "combat | Longbow — +11 to hit\nany | 🎒 Potion of Healing — Action: drink to regain 2d4+2 HP.";
   moves = setGold(moves, 38);
-  assert.deepEqual(readInventory(moves), { gold: 38, items: [{ name: "Potion of Healing", detail: "Action: drink to regain 2d4+2 HP." }] });
+  assert.deepEqual(readInventory(moves), { gold: 38, items: [{ name: "Potion of Healing", detail: "Action: drink to regain 2d4+2 HP." }], upto: 0 });
   assert.equal(setGold(moves, 0).includes("💰"), false, "no coins, no gold line");
   assert.match(addItem(moves, "Rope | 50 — ft"), /any \| 🎒 Rope 50 - ft$/, "a name can't break the sheet line");
   assert.equal(takeItem(moves, "potion of healing").moves.includes("Potion"), false);
@@ -897,9 +897,21 @@ test("inventory and gold live on the sheet, and players' requests apply to it", 
   const given = applyInventory(party, "Roan", inventoryRequest("🎒 gives Potion of Healing to arcturus"));
   assert.deepEqual([readInventory(given.party[0].moves).items.length, readInventory(given.party[1].moves).items[0].detail], [0, "Action: drink to regain 2d4+2 HP."]);
   const bought = applyInventory(party, "Roan", { kind: "buy", item: "Rope", gold: 30 });
-  assert.deepEqual(readInventory(bought.party[0].moves), { gold: 8, items: [{ name: "Potion of Healing", detail: "Action: drink to regain 2d4+2 HP." }, { name: "Rope", detail: "" }] });
+  assert.deepEqual(readInventory(bought.party[0].moves), { gold: 8, items: [{ name: "Potion of Healing", detail: "Action: drink to regain 2d4+2 HP." }, { name: "Rope", detail: "" }], upto: 0 });
   assert.equal(applyInventory(party, "Roan", { kind: "buy", item: "Castle", gold: 900 }).party, null);
   assert.match(applyInventory(party, "Roan", { kind: "use", item: "Wand" }).note, /has no Wand/);
   assert.equal(readInventory(applyInventory(party, "Roan", { kind: "sell", item: "Potion of Healing", gold: 25 }).party[0].moves).gold, 63);
   assert.equal(party[0].moves, moves, "the party passed in is left alone");
+  // Exactly once: the request's id is saved on the requester's gold line, with the change.
+  const once = applyInventory(party, "Roan", { kind: "get", gold: 5 }, 900);
+  assert.deepEqual([readInventory(once.party[0].moves).gold, readInventory(once.party[0].moves).upto], [43, 900]);
+  assert.equal(applyInventory(once.party, "Roan", { kind: "get", gold: 5 }, 900).skipped, true, "a second device or a reload skips it");
+  const refused = applyInventory(once.party, "Roan", { kind: "buy", item: "Castle", gold: 900 }, 901);
+  assert.equal(refused.refused, true);
+  assert.deepEqual([readInventory(refused.party[0].moves).gold, readInventory(refused.party[0].moves).upto], [43, 901], "refused, and recorded so it isn't tried again");
+  // A sheet that would pass the storage limit refuses the change, leaving gold and items as they were.
+  const full = [{ name: "Roan", role: "", moves: setGold("x".repeat(4985), 50) }];
+  const tooBig = applyInventory(full, "Roan", { kind: "buy", item: "Rope", gold: 1 });
+  assert.equal(tooBig.party, null);
+  assert.match(tooBig.note, /sheet is full/);
 });

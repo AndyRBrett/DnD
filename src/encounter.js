@@ -1115,19 +1115,25 @@ export function sessionStats(actions = [], names = []) {
 // ("🎒 uses Potion of Healing", "💰 buys Rope for 1 gp"); the host's phone
 // applies it to the sheets. ──
 const ITEM_LINE = /^any \| 🎒 (.+?)(?: — (.*))?$/u;
-const GOLD_LINE = /^any \| 💰 Gold — (\d+) gp$/u;
+// The gold line also carries the newest request already applied to this
+// character ("· #123"), saved with the change itself, so a request is applied
+// once even from two of the host's devices or after a reload.
+const GOLD_LINE = /^any \| 💰 Gold — (\d+) gp(?: · #(\d+))?$/u;
+export const SHEET_LIMIT = 5000; // what the local party endpoint and dnd_clean_party keep
 const sheetLines = moves => String(moves ?? "").split("\n").map(line => line.trim()).filter(Boolean);
 export function readInventory(moves) {
   const lines = sheetLines(moves);
-  const gold = Number(lines.map(line => line.match(GOLD_LINE)?.[1]).find(Boolean) ?? 0);
+  const goldLine = lines.map(line => line.match(GOLD_LINE)).find(Boolean);
+  const gold = Number(goldLine?.[1] ?? 0);
   const items = lines.map(line => line.match(ITEM_LINE)).filter(Boolean).map(match => ({ name: match[1].trim(), detail: (match[2] ?? "").trim() }));
-  return { gold, items };
+  return { gold, items, upto: Number(goldLine?.[2] ?? 0) };
 }
 const cleanItem = text => String(text ?? "").replace(/[\n|]/g, " ").replace(/ — /g, " - ").replace(/\s+/g, " ").trim().slice(0, 60);
-export function setGold(moves, gold) {
+export function setGold(moves, gold, upto = readInventory(moves).upto) {
   const lines = sheetLines(moves).filter(line => !GOLD_LINE.test(line));
   const amount = Math.max(0, Math.min(999999, Math.round(Number(gold) || 0)));
-  return [...lines, ...(amount ? ["any | 💰 Gold — " + amount + " gp"] : [])].join("\n");
+  const mark = Math.max(0, Math.round(Number(upto) || 0));
+  return [...lines, ...(amount || mark ? ["any | 💰 Gold — " + amount + " gp" + (mark ? " · #" + mark : "")] : [])].join("\n");
 }
 export function addItem(moves, name, detail = "") {
   const item = cleanItem(name);
@@ -1160,10 +1166,27 @@ export function inventoryRequest(text) {
 // sheets: [{ name, role, moves }]. Returns { party, note } with a note for the
 // host's log, or { party: null, note } when it can't be done (no such item,
 // not enough gold).
-export function applyInventory(party, who, request) {
+// With `id` (the request's story line id), a request this character's sheet
+// has already recorded is skipped (`skipped`), and the result records it; a
+// refused one is recorded too (`refused`), so it isn't tried again. A change
+// that would push a sheet past SHEET_LIMIT is refused, leaving gold and items
+// as they were.
+export function applyInventory(party, who, request, id = 0) {
+  const me0 = party.find(member => member.name === who);
+  if (!me0 || !request) return { party: null, note: "" };
+  if (id && readInventory(me0.moves).upto >= id) return { party: null, note: "", skipped: true };
+  const result = changeInventory(party, who, request);
+  const mark = moves => id ? setGold(moves, readInventory(moves).gold, id) : moves;
+  if (result.party && result.party.some(member => String(member.moves ?? "").length > SHEET_LIMIT)) {
+    result.party = null;
+    result.note = String(who).replace(/^The /, "") + ": a sheet is full, so that didn't go through.";
+  }
+  if (result.party) return { party: result.party.map(member => member.name === who ? { ...member, moves: mark(member.moves) } : member), note: result.note };
+  return { party: id ? party.map(member => member.name === who ? { ...member, moves: mark(member.moves) } : { ...member }) : null, note: result.note, refused: true };
+}
+function changeInventory(party, who, request) {
   const next = party.map(member => ({ ...member }));
   const me = next.find(member => member.name === who);
-  if (!me || !request) return { party: null, note: "" };
   const short = name => String(name).replace(/^The /, "");
   const gold = readInventory(me.moves).gold;
   if (request.kind === "use" || request.kind === "drop") {
