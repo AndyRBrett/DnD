@@ -294,6 +294,20 @@ test("natural voice: only a live table's own DM updates, never private ones, cap
   assert.match(edge, /if \(!response\?\.ok\) return null;/);
   assert.ok(edge.indexOf("day === null || table === null || update === null") < edge.indexOf("SPEECH_URL, {"));
   assert.ok(edge.indexOf("if (!recorded?.ok)") < edge.indexOf("SPEECH_URL, {"));
+  // Voiced once: a kept clip is served before any cap is counted or OpenAI is called,
+  // and a request that can't claim the clip waits for the one making it.
+  const flow = edge.slice(edge.indexOf("Deno.serve("));
+  const order = ["let clip = await readClip(key);", "if (clip?.audio) return audio(clip.audio);", "claimClip(key,", "countVoiced(\"created_at=gte.\"", "SPEECH_URL, {", "method: \"PATCH\""];
+  order.reduce((at, step) => { const next = flow.indexOf(step); assert.ok(next > at, step); return next; }, -1);
+  // 503 only for "no key" (the app turns the voice off for it); waiting on another screen's clip is 409.
+  assert.equal((edge.match(/, 503\)/g) ?? []).length, 1);
+  assert.match(edge, /if \(!OPENAI_KEY\) return reply\(\{[^}]*\}, 503\);/);
+  assert.match(edge, /pending: true \}, 409\)/);
+  // Voice previews don't share one update's cap.
+  assert.match(edge, /sample \? Promise\.resolve\(0\) : countVoiced/);
+  const clips = await read("supabase/migrations/0024_dnd_voice_clips.sql");
+  assert.match(clips, /revoke all on public\.dnd_voice_clips from anon, authenticated;/);
+  assert.doesNotMatch(clips, /grant[^;]*to[^;]*\b(anon|authenticated)\b/i);
   const sql = await read("supabase/migrations/0023_dnd_voice.sql");
   assert.match(sql, /revoke all on public\.dnd_voice_usage from anon, authenticated;/);
   assert.doesNotMatch(sql, /grant[^;]*to[^;]*\b(anon|authenticated)\b/i);

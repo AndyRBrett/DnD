@@ -6719,9 +6719,10 @@ function drawVoicePick() {
 if ("speechSynthesis" in window) speechSynthesis.addEventListener?.("voiceschanged", () => drawVoicePick());
 $("voice-pick").onchange = () => {
   storage.set(VOICE_PICK, $("voice-pick").value);
-  const latest = state?.scenes?.at(-1);
   if (!speechUnlocked) return;
-  if (useAiVoice() && latest && !sceneAudience(latest.text)) sayScene(latest); // hear it on the update itself
+  // A preview line, made once per voice on the server and kept: trying
+  // voices costs nothing after the first time.
+  if (useAiVoice()) sayScene({ id: null, text: "" }, "The torches gutter as the vault door groans open.");
   else sayAll("The torches flicker. \"Who goes there?\" growls the guard.");
 };
 function speak(text, quoted = false) {
@@ -6751,14 +6752,14 @@ const speaking = () => Boolean(("speechSynthesis" in window && speechSynthesis.s
 // per page), else the browser's voices.
 const voiceClips = new Map();
 let voiceLoading = false;
-async function sayScene(scene) {
-  const text = plainSpeech(handout(sceneText(scene))?.caption ?? sceneText(scene));
+async function sayScene(scene, preview = "") {
+  const text = preview || plainSpeech(handout(sceneText(scene))?.caption ?? sceneText(scene));
   if (!text) return;
   if (!useAiVoice() || !voiceAudio) { sayAll(text); return; }
   stopSpeech();
   const run = speechRun;
   const voice = pickedVoice().slice(3);
-  const key = scene.id + ":" + voice + ":" + scene.text;
+  const key = (scene.id ?? "preview") + ":" + voice + ":" + scene.text;
   try {
     voiceLoading = true;
     let clip = voiceClips.get(key);
@@ -6772,6 +6773,8 @@ async function sayScene(scene) {
     await voiceAudio.play();
   } catch (error) {
     if (run !== speechRun) return;
+    // 503 is "no voice key on the server": off for this page. Anything else
+    // (a clip still being made elsewhere, a passing error) is just this one.
     if (error?.status === 503) { aiVoiceOff = true; drawVoicePick(); }
     sayAll(text); // the browser's voice, so the table still hears it
   } finally {
