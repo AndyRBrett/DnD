@@ -6742,6 +6742,7 @@ function stopSpeech() {
   clearTimeout(speechTimer);
   speechTimer = null;
   speechRun++;
+  voiceLoading = false; // a clip still loading belongs to the run just stopped
   if ("speechSynthesis" in window) speechSynthesis.cancel();
   voiceAudio?.pause();
 }
@@ -6793,7 +6794,7 @@ function readAloud(scene) {
 // A private update ("To: …") is read by the browser's voice only.
 $("scene-listen").hidden = !("speechSynthesis" in window || !aiVoiceOff);
 $("scene-listen").onclick = () => {
-  if (speaking()) { stopSpeech(); voiceLoading = false; return; }
+  if (speaking()) { stopSpeech(); return; }
   const scene = myScene();
   if (!scene) return;
   if (sceneAudience(scene.text)) sayAll(plainSpeech(sceneText(scene)));

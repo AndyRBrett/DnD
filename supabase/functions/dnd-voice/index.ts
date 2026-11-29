@@ -47,12 +47,15 @@ export function speechText(text: string): string {
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, "").replace(/[ \t]+/g, " ").trim().slice(0, MAX_CHARS);
 }
 
-async function countVoiced(filter: string): Promise<number> {
+// The caps are what keep the cost bounded, so a count that can't be read
+// (the migration isn't applied, the database is down) is a failure, never 0.
+async function countVoiced(filter: string): Promise<number | null> {
   const response = await fetch(SUPABASE_URL + "/rest/v1/dnd_voice_usage?select=id&" + filter, {
     headers: { ...service, Prefer: "count=exact", Range: "0-0" }
-  });
+  }).catch(() => null);
+  if (!response?.ok) return null;
   const total = Number((response.headers.get("content-range") ?? "").split("/")[1]);
-  return Number.isFinite(total) ? total : 0;
+  return Number.isFinite(total) ? total : null;
 }
 
 function tokenSubject(req: Request): string {
@@ -98,16 +101,28 @@ Deno.serve(async req => {
   const text = speechText(scene.text);
   if (!text) return reply({ error: "Nothing to read." }, 400);
 
+  // Fail closed: no paid speech unless every cap was read and this clip recorded.
+  const unavailable = () => reply({ error: "The natural voice is unavailable right now." }, 503);
   const since = encodeURIComponent(new Date(Date.now() - 86400000).toISOString());
-  if (await countVoiced("created_at=gte." + since) >= DAY_LIMIT) return reply({ error: "The natural voice is paused for today." }, 429);
-  if (await countVoiced("code=eq." + code) >= TABLE_LIMIT) return reply({ error: "This table has used its natural-voice reads." }, 429);
-  if (await countVoiced("code=eq." + code + "&scene_id=eq." + sceneId) >= SCENE_LIMIT) return reply({ error: "This update has been read aloud enough times." }, 429);
+  const [day, table, update] = await Promise.all([
+    countVoiced("created_at=gte." + since),
+    countVoiced("code=eq." + code),
+    countVoiced("code=eq." + code + "&scene_id=eq." + sceneId)
+  ]);
+  if (day === null || table === null || update === null) return unavailable();
+  if (day >= DAY_LIMIT) return reply({ error: "The natural voice is paused for today." }, 429);
+  if (table >= TABLE_LIMIT) return reply({ error: "This table has used its natural-voice reads." }, 429);
+  if (update >= SCENE_LIMIT) return reply({ error: "This update has been read aloud enough times." }, 429);
   const uid = tokenSubject(req);
-  await fetch(SUPABASE_URL + "/rest/v1/dnd_voice_usage", {
+  const recorded = await fetch(SUPABASE_URL + "/rest/v1/dnd_voice_usage", {
     method: "POST",
     headers: { ...service, "Content-Type": "application/json", Prefer: "return=minimal" },
     body: JSON.stringify({ code, scene_id: sceneId, voice, chars: text.length, user_id: /^[0-9a-f-]{36}$/.test(uid) ? uid : null })
-  }).catch(error => console.error("usage write failed", error));
+  }).catch(() => null);
+  if (!recorded?.ok) {
+    console.error("usage write failed", recorded?.status);
+    return unavailable();
+  }
 
   try {
     const speech = await fetch(SPEECH_URL, {

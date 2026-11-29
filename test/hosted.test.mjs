@@ -289,7 +289,11 @@ test("natural voice: only a live table's own DM updates, never private ones, cap
   assert.match(edge, /\(room\.scenes \?\? \[\]\)\.find\(/);
   assert.doesNotMatch(edge, /input\.text/);
   assert.ok(edge.indexOf("aren't read aloud") < edge.indexOf("dnd_voice_usage\", {"));
-  for (const limit of ["SCENE_LIMIT", "TABLE_LIMIT", "DAY_LIMIT"]) assert.match(edge, new RegExp(">= " + limit + "\\)"));
+  for (const limit of ["day >= DAY_LIMIT", "table >= TABLE_LIMIT", "update >= SCENE_LIMIT"]) assert.ok(edge.includes(limit), limit);
+  // Fail closed: an unreadable count or an unrecorded clip stops before any paid speech.
+  assert.match(edge, /if \(!response\?\.ok\) return null;/);
+  assert.ok(edge.indexOf("day === null || table === null || update === null") < edge.indexOf("SPEECH_URL, {"));
+  assert.ok(edge.indexOf("if (!recorded?.ok)") < edge.indexOf("SPEECH_URL, {"));
   const sql = await read("supabase/migrations/0023_dnd_voice.sql");
   assert.match(sql, /revoke all on public\.dnd_voice_usage from anon, authenticated;/);
   assert.doesNotMatch(sql, /grant[^;]*to[^;]*\b(anon|authenticated)\b/i);
