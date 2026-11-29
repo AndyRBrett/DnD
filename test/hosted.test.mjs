@@ -326,5 +326,8 @@ test("a table's DM turn goes through once: a second screen asking at the same mo
   const refusal = dm.slice(dm.indexOf('"&id=lt." + mine'), dm.indexOf("fetch(CLAUDE_URL"));
   assert.match(refusal, /dnd_ai_usage\?id=eq\." \+ mine, \{ method: "DELETE"/);
   assert.match(refusal, /409/);
-  assert.match(await read("src/app.js"), /if \(error\.status === 409\) \{[\s\S]{0,120}aiDmNextStep = Date\.now\(\) \+ 20000;/);
+  // The losing screen counts those posts as handled and waits for the winner's update, so it never buys the turn again.
+  const app = await read("src/app.js");
+  assert.match(app, /if \(error\.status === 409\) \{\s*aiDmMark\(\[\], seen\);\s*aiDmAwait = \{ scene: lastScene, until: Date\.now\(\) \+ 100000 \};/);
+  assert.match(app, /if \(newest <= aiDmAwait\.scene && now < aiDmAwait\.until\) return;/);
 });

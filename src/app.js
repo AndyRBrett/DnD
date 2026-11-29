@@ -7430,6 +7430,7 @@ const aiDmPace = () => (storage.get(AI_DM_PACE) in AI_DM_PACES ? storage.get(AI_
 let aiDmNotesLoaded = false;
 let aiDmBusy = false;
 let aiDmNextStep = 0;
+let aiDmAwait = null; // after another screen took a turn: { scene: the newest update then, until }
 let aiDmFightSeen = 0;
 // The enemy turn the autopilot already ran ("en:<id>@<round>"), kept on this
 // phone so a reload doesn't run the same enemy's attacks twice.
@@ -7601,9 +7602,9 @@ async function aiDmTurn(steer = "", why = "") {
   const button = $("ai-dm-form").querySelector("button[type=submit]");
   button.disabled = true;
   $("ai-dm-status").textContent = "The AI DM is reading the table (up to a minute)…";
+  const seen = maxActionId(); // what Claude reads: posts up to here
+  const lastScene = Math.max(0, ...(state?.scenes ?? []).map(scene => Number(scene.id) || 0));
   try {
-    const seen = maxActionId(); // what Claude reads: posts up to here
-    const lastScene = Math.max(0, ...(state?.scenes ?? []).map(scene => Number(scene.id) || 0));
     const prevMark = readJson(AI_DM_MARK(), null);
     const table = [AI_DM_DIFFICULTIES[aiDmDifficulty()], state.combat ? "" : aiDmSpotlight(), dmTableState()].filter(Boolean).join("\n");
     const turn = await backend.dmAsk(room, "run", steer, table.slice(0, 3000), $("ai-dm-notes").value);
@@ -7653,8 +7654,13 @@ async function aiDmTurn(steer = "", why = "") {
     $("ai-dm-status").textContent = error.message;
     // Another of the host's screens took this same turn (the server lets one
     // through): nothing failed; this one just reads that turn on its next sync.
+    // The posts it was answering count as handled here too (the other
+    // screen's turn read them), and this screen holds until that turn's
+    // update arrives (or 100 seconds, longer than any turn takes), so it
+    // neither repeats the turn nor overlaps it.
     if (error.status === 409) {
-      aiDmNextStep = Date.now() + 20000;
+      aiDmMark([], seen);
+      aiDmAwait = { scene: lastScene, until: Date.now() + 100000 };
       if (aiDmAuto()) aiDmLog("Another of your screens took this DM turn.");
       return false;
     }
@@ -7849,6 +7855,11 @@ function aiDmTick() {
   if (!state.combat) aiDmFightSeen = 0;
   else if (!aiDmFightSeen) aiDmFightSeen = now;
   if (now < aiDmNextStep) return;
+  if (aiDmAwait) {
+    const newest = Math.max(0, ...(state.scenes ?? []).map(scene => Number(scene.id) || 0));
+    if (newest <= aiDmAwait.scene && now < aiDmAwait.until) return;
+    aiDmAwait = null;
+  }
   if (state.combat ? aiDmFightStep(now) : aiDmStoryStep(now)) aiDmNextStep = Math.max(aiDmNextStep, Date.now() + 1500);
 }
 
