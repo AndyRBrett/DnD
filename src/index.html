@@ -143,6 +143,10 @@
       <section class="tab-panel" data-panel="scene">
         <section class="card conc-save" hidden aria-live="polite"></section>
         <section id="roll-asks" class="card roll-asks" hidden aria-live="polite"></section>
+        <section id="catch-up" class="card catch-up" hidden aria-labelledby="catch-up-title">
+          <div class="title-row"><h2 id="catch-up-title" class="display sm">While you were away</h2><button id="catch-up-done" class="edit-btn" type="button">Got it</button></div>
+          <ol id="catch-up-list" class="catch-up-list"></ol>
+        </section>
         <section class="card scene-panel" aria-labelledby="scene-title">
           <p class="eyebrow red">SHARED BY THE DM</p>
           <div class="title-row">
@@ -443,6 +447,10 @@
           <h2 id="party-hp-title" class="display sm">Party HP</h2>
           <p id="here-line" class="here-line" hidden></p>
           <div id="party-hp-list" class="party-hp-list"></div>
+          <div class="action-row rest-row">
+            <button id="party-short-rest" class="ghost" type="button">🏕️ Party short rest</button>
+            <button id="party-long-rest" class="ghost" type="button">🛌 Party long rest</button>
+          </div>
           <button id="party-full" class="ghost" type="button">Everyone to full HP</button>
           <p id="party-full-status" class="fineprint"></p>
         </section>

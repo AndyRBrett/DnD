@@ -876,3 +876,8 @@ body.in-combat .card-link{display:block}
 .status-pop.is-mine{border-top-color:var(--gold-border);border-right-color:var(--gold-border);border-bottom-color:var(--gold-border)}
 @keyframes pop-in{from{opacity:0;transform:translateY(-10px) scale(.97)}}
 @media (prefers-reduced-motion:reduce){.status-pop{animation:none}}
+
+/* While you were away: missed DM updates, oldest first. */
+.catch-up{border-color:var(--gold-border)}
+.catch-up-list{margin:8px 0 0;padding-left:1.2em;display:grid;gap:8px}
+.catch-up-list li{line-height:1.45}
