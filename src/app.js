@@ -704,6 +704,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   checkHpUndo();
   if (!previousCached && playsHere()) checkOpportunities(fresh);
   if (!boardMode) popStatusChanges(fresh, cached);
+  if (!boardMode && !cached) catchUp(fresh);
   if (!cached && asHost) applyInventoryRequests(fresh).then(() => drawInventory());
   drawInventory();
   if (!cached) concentrationEndsAtZero();
@@ -2979,6 +2980,31 @@ $("oa-go").onclick = () => {
 };
 $("oa-skip").onclick = () => { $("oa-prompt").hidden = true; };
 
+// While you were away: a phone that missed two or more DM updates (the
+// screen was off, the app closed, or this is a late joiner's first look)
+// lists them, oldest first, until Got it. Only updates this character heard.
+const CATCH_UP = () => "dnd-seen-scene:" + room;
+function catchUp(fresh) {
+  if (document.hidden) return; // a phone in a pocket: catch up when it's looked at
+  const name = myIndex() !== null ? partyName(myIndex()) : null;
+  const heard = (fresh.scenes ?? []).filter(scene => isHost || !name || sceneIsFor(scene, name));
+  const newest = Math.max(0, ...(fresh.scenes ?? []).map(scene => Number(scene.id) || 0));
+  const stored = storage.get(CATCH_UP());
+  storage.set(CATCH_UP(), String(newest));
+  if (!$("catch-up").hidden) return; // already showing what was missed
+  const seen = stored === null ? null : Number(stored);
+  // A first look mid-session: the story so far (up to six); otherwise what came since.
+  const missed = seen === null ? heard.slice(-6) : heard.filter(scene => Number(scene.id) > seen);
+  if (missed.length < 2) return;
+  $("catch-up-title").textContent = seen === null ? "The story so far" : "While you were away · " + missed.length + " updates";
+  $("catch-up-list").replaceChildren(...missed.map(scene => {
+    const text = sceneText(scene);
+    return element("li", "", handout(text) ? "🖼️ " + (handout(text).caption || "A picture") : text.length > 260 ? text.slice(0, 260).replace(/\s+\S*$/, "") + "…" : text);
+  }));
+  $("catch-up").hidden = false;
+}
+$("catch-up-done").onclick = () => { $("catch-up").hidden = true; };
+
 // Fight pop-ups: a short card at the top of every phone when an enemy or a
 // party member turns Bloodied, goes down, or gets back up. Compared with the
 // last snapshot this phone saw from the table (a copy, so this phone's own
@@ -4269,6 +4295,37 @@ $("party-full").onclick = async () => {
   $("party-full").disabled = false;
   if (!status.textContent) status.textContent = "Everyone is at full HP." + (missing.length ? " Still needs a max HP: " + missing.join(", ") + "." : "");
 };
+// The whole party rests at once (host): a long rest refills everyone's slots
+// and uses and sets full HP; a short rest brings back short-rest abilities
+// and tells players to spend Hit Dice on their Sheet. One update tells the
+// table; each character's resources save through the normal path.
+async function partyRest(kind) {
+  const button = $(kind === "long" ? "party-long-rest" : "party-short-rest");
+  if (state?.combat && !confirmTap(button, "In a fight! Tap again to rest anyway")) return;
+  if (!state?.combat && !confirmTap(button, kind === "long" ? "Tap again: everyone gets a long rest" : "Tap again: everyone takes a short rest")) return;
+  button.disabled = true;
+  const status = $("party-full-status");
+  status.textContent = "";
+  const rested = [];
+  for (const [index, character] of (state?.party ?? []).entries()) {
+    const sheet = sheets[character.name];
+    if (sheet) saveRes(index, restResources(sheet, readRes(index), kind));
+    const record = hpRecord(index);
+    const max = record?.max ?? sheetMaxHp(index);
+    if (kind === "long" && max) await saveHp(index, { hp: max, max, temp: 0, ac: record?.ac }, status);
+    rested.push(character.name.replace(/^The /, ""));
+  }
+  showOptions();
+  if (backend.postScene && rested.length) {
+    await backend.postScene(room, kind === "long"
+      ? "🛌 The party takes a long rest. Hit points, spell slots and abilities are restored."
+      : "🏕️ The party takes a short rest (about an hour). Short-rest abilities are back; spend Hit Dice on your Sheet to heal.").then(sync).catch(() => {});
+  }
+  button.disabled = false;
+  if (!status.textContent) status.textContent = (kind === "long" ? "Long rest for " : "Short rest for ") + (rested.join(", ") || "nobody yet") + ".";
+}
+$("party-short-rest").onclick = () => partyRest("short");
+$("party-long-rest").onclick = () => partyRest("long");
 $("hp-badge").onclick = () => {
   showTab("sheet");
   scrollToCard($("hp-sheet"));
