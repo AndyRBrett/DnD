@@ -839,3 +839,34 @@ test("the TV board's mood follows the scene's words, and a fight is always comba
   assert.equal(sceneMood("The tavern hearth crackles.", true), "combat");
   assert.equal(sceneMood("Mirrored halls", false), "cold", "words with endings count");
 });
+
+test("tonight's stats: damage, crits, d20s and awards from the story lines", async () => {
+  const { sessionStats } = await import("../src/encounter.js");
+  const names = ["Roan", "The White Wizard", "Dum Dum"];
+  const { rows, awards } = sessionStats([
+    { name: "Roan", text: "🎯 hit Bandit 1 for 9 damage — with Longbow, 17 to hit · ✓ DM applied" },
+    { name: "Roan", text: "🎯 hit Bandit 2 for 22 damage — critical hit, with Longbow" },
+    { name: "Roan", text: "🎲 Perception (DC 13): 25 (d20: 15 + 10) · ✓ meets DC 13" },
+    { name: "Roan", text: "🎲 Stealth: 30 (d20: 20 + 10)" },
+    { name: "Roan", text: "🎲 Insight: 12 (d20: 2 + 10)" },
+    { name: "The White Wizard", text: "🎯 hit Bandit 1 for 28 damage — with Fireball (3rd-level), Dex save, DC 16" },
+    { name: "The White Wizard", text: "🩸 takes 12 damage" },
+    { name: "Dum Dum", text: "🩸 takes 17 damage" },
+    { name: "Dum Dum", text: "🩸 takes 3 more damage from the same hit" },
+    { name: "Dum Dum", text: "💀 death save 1: 2 ✗" },
+    { name: "Nobody", text: "🎯 hit X for 99 damage" },
+    { name: "Roan", text: "I hide behind the cart" }
+  ], names);
+  const roan = rows.find(row => row.name === "Roan");
+  assert.deepEqual([roan.dealt, roan.hits, roan.crits, roan.rolls, roan.average, roan.nat20, roan.nat1], [31, 2, 1, 3, 12.3, 1, 0]);
+  assert.deepEqual([rows[2].taken, rows[2].nat1], [20, 1]);
+  assert.deepEqual(awards.map(award => award.text), [
+    "⚔️ Heavy Hitter: Roan (31 damage dealt)",
+    "🍀 Lucky Dice: Roan (1 natural 20)",
+    "🎯 Crit Machine: Roan (1 critical hit)",
+    "🛡️ Iron Wall: Dum Dum (20 damage taken)",
+    "🔥 Hot Hand: Roan (averaged 12.3 on the d20)",
+    "💀 Cursed Dice: Dum Dum (1 natural 1)"
+  ]);
+  assert.deepEqual(sessionStats([], names).awards, [], "no awards from an empty night");
+});

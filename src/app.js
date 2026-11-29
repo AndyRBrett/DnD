@@ -7,7 +7,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, splitSpeech, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, splitSpeech, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -667,6 +667,7 @@ function applyRoom(fresh, { cached = false } = {}) {
   state = fresh;
   stateCached = cached;
   if (!previous) { drawAlerts(); drawTonight(); }
+  if (asHost && rosterChanged) keepCampaignParty();
   // Hurt by someone else while concentrating (the DM applied an enemy's hit).
   // Not against a cached snapshot: that damage may be hours old.
   if (previous && !previousCached && playsHere()) checkRemoteDamage(previous, fresh);
@@ -1182,6 +1183,47 @@ function markTonight(id, on) {
   storage.set(TONIGHT(), JSON.stringify([...done]));
   drawTonight();
 }
+
+// ── Tonight's stats (host): who hit hardest, who rolled hot, from the whole
+// session's story lines (the room read keeps only the latest). ──
+let lastStats = null;
+async function drawStats() {
+  $("stats-status").textContent = "Counting…";
+  const log = backend.sessionLog ? await backend.sessionLog(room).catch(() => null) : null;
+  const actions = log?.actions ?? state?.actions ?? [];
+  lastStats = sessionStats(actions, (state?.party ?? []).map(member => member.name));
+  const short = name => String(name).replace(/^The /, "");
+  const awards = document.createElement("ul");
+  awards.className = "stats-awards";
+  awards.append(...lastStats.awards.map(award => element("li", "", award.text)));
+  const table = document.createElement("table");
+  const head = document.createElement("tr");
+  for (const label of ["", "Dealt", "Taken", "Crits", "d20s", "Avg", "20s", "1s"]) head.append(element("th", "", label));
+  table.append(head, ...lastStats.rows.map(row => {
+    const line = document.createElement("tr");
+    line.append(element("td", "", short(row.name)));
+    for (const value of [row.dealt, row.taken, row.crits, row.rolls, row.average ?? "—", row.nat20, row.nat1]) line.append(element("td", "", String(value)));
+    return line;
+  }));
+  $("stats-body").replaceChildren(...(lastStats.awards.length ? [awards] : []), table);
+  $("stats-post").disabled = !lastStats.awards.length;
+  $("stats-status").textContent = log ? "" : "From the latest updates only (the full session couldn't be read).";
+}
+$("stats").ontoggle = () => { if ($("stats").open) drawStats(); };
+$("stats-refresh").onclick = () => drawStats();
+$("stats-post").onclick = async () => {
+  if (!lastStats?.awards.length) return;
+  $("stats-post").disabled = true;
+  try {
+    await backend.postScene(room, "🏆 Tonight's awards\n" + lastStats.awards.map(award => award.text).join("\n"));
+    $("stats-status").textContent = "Posted to the table and the TV board.";
+    sync();
+  } catch (error) {
+    $("stats-status").textContent = error.message;
+  } finally {
+    $("stats-post").disabled = false;
+  }
+};
 
 // ── Tonight's chapter: Claude writes up the session; the host edits it and
 // adds it to the campaign history (not from a practice table). ──
@@ -5910,6 +5952,7 @@ function setHost(value) {
   drawAlerts();
   drawChapter();
   drawTonight();
+  $("stats").hidden = !isHost || boardMode;
   if (state) renderStory();
   $("history-editor").hidden = !isHost || !backend.saveHistory;
   $("tab-dm").hidden = !isHost;
@@ -6566,6 +6609,40 @@ $("create-practice").onclick = async () => {
     if (error.status === 401) showLobby("Sign in again to continue.");
   }
 };
+// A campaign table's sheets (what the party found, any edits) carry to the
+// next campaign table. The newest open campaign table on the server is read
+// first; this phone also keeps a copy once the server has confirmed the table
+// isn't a practice table (its flag can arrive after the first load), for when
+// that table has closed. Hosted only: the local server seeds its own roster.
+const CAMPAIGN_PARTY = "dnd-campaign-party";
+const sheetsOnly = party => Array.isArray(party) && party.length && party.length <= 8 && party.every(member => member && typeof member.name === "string" && member.name.trim())
+  ? party.map(({ name, role, moves }) => ({ name, role: role ?? "", moves: moves ?? "" })) : null;
+let campaignChecked = false;
+function keepCampaignParty() {
+  if (!backend.hosted || !backend.myRooms || !state) return;
+  if (storage.get("campaign:" + room) === "1") {
+    const party = sheetsOnly(state.party);
+    if (party) storage.set(CAMPAIGN_PARTY, JSON.stringify(party));
+    return;
+  }
+  if (campaignChecked) return;
+  campaignChecked = true;
+  backend.myRooms().then(rooms => {
+    const entry = rooms.find(item => item.code === room);
+    if (!entry || entry.practice) return;
+    storage.set("campaign:" + room, "1");
+    keepCampaignParty();
+  }).catch(() => { campaignChecked = false; });
+}
+async function lastCampaignParty() {
+  if (!backend.hosted) return null;
+  try {
+    const open = (await backend.myRooms()).find(entry => !entry.practice);
+    const party = open ? sheetsOnly((await backend.room(open.code)).party) : null;
+    if (party) return party;
+  } catch {}
+  return sheetsOnly(readJson(CAMPAIGN_PARTY, null));
+}
 $("create").onclick = async () => {
   const warning = myRoomCount
     ? "You already have an open table. Start another one? Players on your current table won't see it."
@@ -6573,7 +6650,10 @@ $("create").onclick = async () => {
   if (!window.confirm(warning)) return;
   $("create").disabled = true;
   try {
-    const code = await backend.createRoom(starterParty, starterRecap);
+    // Carry the last campaign table's sheets (what they found, any edits), or start from the built-in roster.
+    const carried = await lastCampaignParty();
+    const party = carried && window.confirm("Start with the character sheets from your last campaign table (loot and edits included)?\n\nCancel starts from the built-in roster.") ? carried : starterParty;
+    const code = await backend.createRoom(party, starterRecap);
     location.href = "?room=" + code;
   } catch (error) {
     $("lobby-status").textContent = error.message;
@@ -6925,7 +7005,7 @@ async function aiDmLoot(loot) {
         const index = state.party.findIndex(character => character.name === entry.character);
         if (index >= 0 && backend.postAction) await backend.postAction(room, index, "🎒 found " + entry.item + (entry.detail ? ": " + entry.detail : "")).catch(() => {});
       }
-      aiDmLog("🎒 Loot added to sheets: " + added.map(entry => entry.item + " → " + entry.character.replace(/^The /, "")).join(" · ") + ". (A new table starts from the saved roster: tonight's chapter keeps what was found.)");
+      aiDmLog("🎒 Loot added to sheets: " + added.map(entry => entry.item + " → " + entry.character.replace(/^The /, "")).join(" · ") + ". (A new campaign table can start from these sheets.)");
     } catch (error) {
       aiDmLog("Couldn't add the loot to the sheets: " + error.message);
     }

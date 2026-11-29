@@ -1061,3 +1061,42 @@ export function sceneMood(text, combat = false) {
   if (combat) return "combat";
   return MOODS.find(([, words]) => words.test(String(text ?? "")))?.[0] ?? "calm";
 }
+
+// Tonight's stats from the story lines: per character, damage dealt (their
+// hits), damage taken, hits, crits, d20s rolled (checks, saves, attack rolls
+// shared from the dice tray, death saves) with natural 20s and 1s. Then a few
+// awards, each to one character, for the table to cheer.
+export function sessionStats(actions = [], names = []) {
+  const stats = new Map(names.map(name => [name, { name, dealt: 0, taken: 0, hits: 0, crits: 0, d20: [], nat20: 0, nat1: 0 }]));
+  for (const { name, text } of actions) {
+    const entry = stats.get(name);
+    if (!entry) continue;
+    const raw = String(text ?? "");
+    const hit = raw.match(/^🎯 hit .+? for (\d+) damage/u);
+    if (hit) { entry.dealt += Number(hit[1]); entry.hits++; if (/critical hit/i.test(raw)) entry.crits++; continue; }
+    const hurt = raw.match(/^🩸 takes (\d+)(?: more)? damage/u);
+    if (hurt) { entry.taken += Number(hurt[1]); continue; }
+    const natural = raw.match(/^🎲 .*?\(d20: (\d+)/u)?.[1] ?? raw.match(/^💀 death save (\d+)/u)?.[1];
+    if (natural) {
+      const value = Number(natural);
+      entry.d20.push(value);
+      if (value === 20) entry.nat20++;
+      if (value === 1) entry.nat1++;
+    }
+  }
+  const rows = [...stats.values()].map(entry => ({ ...entry, rolls: entry.d20.length, average: entry.d20.length ? Math.round(entry.d20.reduce((a, b) => a + b, 0) / entry.d20.length * 10) / 10 : null }));
+  const best = (score, minimum = 1) => {
+    // Highest score; on a tie, the first in party order (the sort is stable).
+    return rows.filter(row => score(row) >= minimum).sort((a, b) => score(b) - score(a))[0] ?? null;
+  };
+  const short = name => String(name).replace(/^The /, "");
+  const awards = [
+    ["⚔️ Heavy Hitter", best(row => row.dealt), row => row.dealt + " damage dealt"],
+    ["🍀 Lucky Dice", best(row => row.nat20), row => row.nat20 + " natural 20" + (row.nat20 > 1 ? "s" : "")],
+    ["🎯 Crit Machine", best(row => row.crits), row => row.crits + " critical hit" + (row.crits > 1 ? "s" : "")],
+    ["🛡️ Iron Wall", best(row => row.taken), row => row.taken + " damage taken"],
+    ["🔥 Hot Hand", best(row => row.rolls >= 3 ? row.average : 0, 1), row => "averaged " + row.average + " on the d20"],
+    ["💀 Cursed Dice", best(row => row.nat1), row => row.nat1 + " natural 1" + (row.nat1 > 1 ? "s" : "")]
+  ].filter(([, winner]) => winner).map(([title, winner, why]) => ({ title, name: winner.name, text: title + ": " + short(winner.name) + " (" + why(winner) + ")" }));
+  return { rows: rows.map(({ d20, ...row }) => row), awards };
+}

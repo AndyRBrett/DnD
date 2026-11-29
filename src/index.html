@@ -345,8 +345,16 @@
           <summary class="card-summary">Tonight's checklist <span id="tonight-count"></span></summary>
           <ol id="tonight-steps" class="tonight-steps"></ol>
         </details>
+        <details id="stats" class="card" hidden>
+          <summary class="card-summary">🏆 Tonight's stats</summary>
+          <p class="fineprint">From tonight's story: damage dealt and taken, crits, and the d20s each character rolled.</p>
+          <div id="stats-body" class="stats-body"></div>
+          <div class="controls"><button id="stats-refresh" class="ghost" type="button">Refresh</button><button id="stats-post" class="cta" type="button">Post the awards to the table</button></div>
+          <p id="stats-status" class="fineprint" role="status"></p>
+        </details>
         <nav id="dm-jump" class="dm-jump" aria-label="Jump to a DM card">
           <button type="button" class="chip" data-jump="ai-dm">AI DM</button>
+          <button type="button" class="chip" data-jump="stats">Stats</button>
           <button type="button" class="chip" data-jump="host">Mic</button>
           <button type="button" class="chip" data-jump="roll-ask-tool">Roll request</button>
           <button type="button" class="chip" data-jump="party-hp">Party HP</button>

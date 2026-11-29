@@ -400,6 +400,11 @@ button.is-armed{background:var(--red-dim);border:1px solid var(--red-border);col
 .dm-jump{position:sticky;top:60px;z-index:40;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 12px;padding:8px 16px;background:var(--bg);border-bottom:1px solid var(--border)}
 .dm-jump::-webkit-scrollbar{display:none}
 .ai-dm-moves{display:flex;flex-wrap:wrap;gap:8px}
+.stats-body{overflow-x:auto}
+.stats-body table{width:100%;border-collapse:collapse;font-size:.8rem}
+.stats-body th,.stats-body td{padding:6px 3px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--border)}
+.stats-body th:first-child,.stats-body td:first-child{text-align:left;white-space:normal;min-width:4.5em}
+.stats-awards{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:4px;font-weight:600}
 .tonight-steps{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
 .tonight-steps li{display:flex;align-items:center;gap:10px}
 .tonight-steps li.is-done>span{text-decoration:line-through;color:var(--muted)}
