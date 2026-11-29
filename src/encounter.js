@@ -1066,6 +1066,8 @@ export function sceneMood(text, combat = false) {
 // hits), damage taken, hits, crits, d20s rolled (checks, saves, attack rolls
 // shared from the dice tray, death saves) with natural 20s and 1s. Then a few
 // awards, each to one character, for the table to cheer.
+const d20Label = label => /\b(save|check|initiative|attack|to hit)\b|\((DC|AC) \d+\)/i.test(label)
+  || SKILLS.some(([skill]) => new RegExp("^" + skill + "\\b", "i").test(String(label).trim()));
 export function sessionStats(actions = [], names = []) {
   const stats = new Map(names.map(name => [name, { name, dealt: 0, taken: 0, hits: 0, crits: 0, d20: [], nat20: 0, nat1: 0 }]));
   for (const { name, text } of actions) {
@@ -1073,10 +1075,16 @@ export function sessionStats(actions = [], names = []) {
     if (!entry) continue;
     const raw = String(text ?? "");
     const hit = raw.match(/^🎯 hit .+? for (\d+) damage/u);
-    if (hit) { entry.dealt += Number(hit[1]); entry.hits++; if (/critical hit/i.test(raw)) entry.crits++; continue; }
+    // The attack card marks a crit ", critical"; typed hit reports say "critical hit".
+    if (hit) { entry.dealt += Number(hit[1]); entry.hits++; if (/\bcritical\b/i.test(raw)) entry.crits++; continue; }
     const hurt = raw.match(/^🩸 takes (\d+)(?: more)? damage/u);
     if (hurt) { entry.taken += Number(hurt[1]); continue; }
-    const natural = raw.match(/^🎲 .*?\(d20: (\d+)/u)?.[1] ?? raw.match(/^💀 death save (\d+)/u)?.[1];
+    // A d20 from the app's dice ("(d20: 15 + 10)"), a death save, or one rolled
+    // on real dice ("(table dice: 15 + 10)"), which says only the die's face: it
+    // counts when the roll is a d20 roll (a skill, save, check, attack or initiative).
+    const table = raw.match(/^🎲 (.+?): -?\d+ \(table dice: (\d+)/u);
+    const natural = raw.match(/^🎲 .*?\(d20: (\d+)/u)?.[1] ?? raw.match(/^💀 death save (\d+)/u)?.[1]
+      ?? (table && d20Label(table[1]) && Number(table[2]) <= 20 ? table[2] : undefined);
     if (natural) {
       const value = Number(natural);
       entry.d20.push(value);

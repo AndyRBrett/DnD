@@ -857,6 +857,15 @@ test("tonight's stats: damage, crits, d20s and awards from the story lines", asy
     { name: "Nobody", text: "🎯 hit X for 99 damage" },
     { name: "Roan", text: "I hide behind the cart" }
   ], names);
+  // The attack card's own crit marker, and rolls made on real dice (only d20 rolls count as d20s).
+  const real = sessionStats([
+    { name: "Dum Dum", text: "🎯 hit Guard for 24 damage — with Longsword, 26 to hit, critical" },
+    { name: "Dum Dum", text: "🎲 Athletics: 25 (table dice: 20 + 5)" },
+    { name: "Dum Dum", text: "🎲 Con save (DC 14): 6 (table dice: 1 + 5)" },
+    { name: "Dum Dum", text: "🎲 Longsword damage: 12 (table dice: 9 + 3)" },
+    { name: "Dum Dum", text: "🎲 Initiative: 30 (table dice: 22 + 8)" }
+  ], names).rows[2];
+  assert.deepEqual([real.crits, real.rolls, real.nat20, real.nat1], [1, 2, 1, 1], "damage dice and impossible faces aren't d20s");
   const roan = rows.find(row => row.name === "Roan");
   assert.deepEqual([roan.dealt, roan.hits, roan.crits, roan.rolls, roan.average, roan.nat20, roan.nat1], [31, 2, 1, 3, 12.3, 1, 0]);
   assert.deepEqual([rows[2].taken, rows[2].nat1], [20, 1]);
