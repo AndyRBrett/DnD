@@ -7,7 +7,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, zoneFromMap, mapSetup, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -707,6 +707,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   if (!boardMode) popStatusChanges(fresh, cached);
   if (!boardMode && !cached && (!previous || scenesChanged)) loadJournal();
   if (!cached) { rememberEffects(fresh); catchUpEffects(); }
+  if (!cached && fresh.combat) loadMap(); else if (!fresh.combat && Object.keys(mapTokens).length) { mapTokens = {}; mapPick = null; }
   if (!cached && asHost) applyInventoryRequests(fresh).then(() => drawInventory());
   if (!cached && asHost) settleReactionAnswers(fresh);
   drawInventory();
@@ -3051,6 +3052,202 @@ $("oa-skip").onclick = () => {
   reactionAsk = null;
 };
 
+// ── The battle map: a 12 × 8 grid of 5-ft squares on every phone and the TV.
+// Tap a token, then a square. Players move their own character; the host
+// moves anyone. An enemy's Melee / Near / Far follows the map (the host's
+// phone keeps it in the enemy's conditions, so the tracker, Claude and the
+// TV agree). Null tokens: the store isn't there (migration 0027). ──
+let mapTokens = {};
+let mapAt = 0;
+let mapMissing = false;
+let mapPick = null;
+async function loadMap(force = false) {
+  if (!backend.map || !state?.combat || mapMissing) return;
+  if (!force && Date.now() - mapAt < 2500) return;
+  mapAt = Date.now();
+  try {
+    const data = await backend.map(room);
+    if (data === null) { mapMissing = true; drawMap(); return; }
+    mapTokens = cleanMap(data);
+  } catch { return; }
+  if (isHost && !boardMode) {
+    // Tokens of enemies removed from the fight, or characters sitting out,
+    // come off the map so they don't hold a square.
+    const here = new Set(mapPieces().map(piece => piece.key));
+    for (const key of Object.keys(mapTokens).filter(key => !here.has(key))) {
+      mapTokens = { ...mapTokens };
+      delete mapTokens[key];
+      backend.moveToken(room, key, null, null).catch(() => {});
+    }
+    // Enemies that joined the fight later (reinforcements) step onto the map.
+    if (Object.keys(mapTokens).length && mapPieces().some(piece => piece.kind === "en" && piece.status !== "down" && !mapTokens[piece.key])) placeEveryone(true);
+    zonesFromMap();
+  }
+  drawMap();
+  if (boardMode) drawBoardMap();
+}
+const tokenLabel = name => {
+  const number = String(name).match(/\s(\d+)$/)?.[1];
+  return number ? initials(String(name).replace(/\s\d+$/, "")).slice(0, 1) + number : initials(String(name));
+};
+// Everyone who can stand on the map: the party (not those sitting out) and
+// the enemies the table can see.
+function mapPieces() {
+  const combat = state?.combat;
+  if (!combat) return [];
+  const party = (state.party ?? []).map((member, index) => {
+    const record = hpRecord(index);
+    const status = record && record.hp <= 0 ? "down" : record?.max && record.hp <= record.max / 2 ? "bloodied" : "ok";
+    return { key: "pc:" + member.name, name: member.name, kind: "pc", index, status };
+  }).filter(piece => !isSittingOut(combat, piece.index));
+  const foes = (combat.enemies ?? []).map(enemy => ({ key: "en:" + enemy.id, name: enemy.name, kind: "en", id: enemy.id, status: enemy.status }));
+  return [...party, ...foes];
+}
+const canMoveToken = piece => Boolean(piece) && !ended && (isHost || (piece.kind === "pc" && piece.index === myIndex()));
+// Only tokens of who's in the fight now: a removed enemy or a character
+// sitting out never hides or blocks a square.
+const visibleTokens = (pieces = mapPieces()) => Object.fromEntries(pieces.filter(piece => mapTokens[piece.key]).map(piece => [piece.key, mapTokens[piece.key]]));
+function mapCells(pieces, interactive) {
+  const byKey = new Map(pieces.map(piece => [piece.key, piece]));
+  const shown = visibleTokens(pieces);
+  const picked = interactive && mapPick && mapTokens[mapPick] ? mapTokens[mapPick] : null;
+  const cells = [];
+  for (let y = 0; y < MAP_ROWS; y++) for (let x = 0; x < MAP_COLS; x++) {
+    const cell = element(interactive ? "button" : "div", "map-cell");
+    if (interactive) { cell.type = "button"; cell.dataset.x = String(x); cell.dataset.y = String(y); }
+    const key = tokenAt(shown, x, y);
+    const piece = key ? byKey.get(key) : null;
+    if (piece) {
+      const mine = interactive && piece.kind === "pc" && piece.index === myIndex();
+      const token = element("span", "map-token is-" + piece.kind + " is-" + piece.status + (mine ? " is-mine" : "") + (key === mapPick ? " is-picked" : ""), tokenLabel(piece.name));
+      cell.title = piece.name + (piece.status === "down" ? " (down)" : piece.status === "bloodied" ? " (bloodied)" : "");
+      cell.append(token);
+      if (picked && key !== mapPick) cell.append(element("span", "map-feet", String(mapFeet(picked, [x, y]))));
+    } else if (picked) cell.classList.add("is-target");
+    cells.push(cell);
+  }
+  return cells;
+}
+function drawMap() {
+  const combat = state?.combat;
+  const card = $("map-card");
+  card.hidden = !combat || boardMode || !backend.map || mapMissing;
+  if (card.hidden) { mapPick = null; return; }
+  const pieces = mapPieces();
+  if (mapPick && !pieces.some(piece => piece.key === mapPick)) mapPick = null;
+  renderInto($("battle-map"), mapCells(pieces, true));
+  const unplaced = pieces.filter(piece => !mapTokens[piece.key] && piece.status !== "down" && (isHost || canMoveToken(piece)));
+  $("map-tray").hidden = !unplaced.length;
+  renderInto($("map-tray"), unplaced.map(piece => {
+    const chip = element("button", "chip" + (piece.key === mapPick ? " is-picked" : ""), "＋ " + piece.name.replace(/^The /, ""));
+    chip.type = "button";
+    chip.dataset.key = piece.key;
+    return chip;
+  }));
+  $("map-host").hidden = !isHost;
+  const picked = pieces.find(piece => piece.key === mapPick);
+  if (picked) setText("map-status", "Moving " + picked.name.replace(/^The /, "") + ": tap a square. Numbers are feet away (each square is 5 ft).");
+  else if (!Object.keys(mapTokens).length) setText("map-status", isHost ? "Nobody's on the map yet: Place everyone, or tap a name below and then a square." : "The DM hasn't set up the map yet.");
+  else setText("map-status", "Tap " + (isHost ? "a token" : "your token") + ", then a square to move it.");
+}
+function drawBoardMap() {
+  const show = Boolean(state?.combat) && Object.keys(mapTokens).length > 0;
+  $("board-map").hidden = !show;
+  if (show) {
+    $("board-zones").hidden = true;
+    renderInto($("board-map"), mapCells(mapPieces(), false));
+  }
+}
+async function moveToken(key, spot) {
+  const before = mapTokens[key];
+  mapTokens = { ...mapTokens };
+  if (spot) mapTokens[key] = spot; else delete mapTokens[key];
+  drawMap();
+  try {
+    await backend.moveToken(room, key, spot?.[0] ?? null, spot?.[1] ?? null);
+    if (isHost) zonesFromMap(key.startsWith("en:") ? key.slice(3) : null);
+  } catch (error) {
+    mapTokens = { ...mapTokens };
+    if (before) mapTokens[key] = before; else delete mapTokens[key];
+    setText("map-status", error.message);
+    drawMap();
+  }
+}
+// On the host's phone: each enemy's Melee / Near / Far from where it stands.
+// moved: the enemy the host just moved; leaving melee then calls for
+// opportunity attacks, as moving it on the card does.
+function zonesFromMap(moved = null) {
+  const party = mapPieces().filter(piece => piece.kind === "pc" && piece.status !== "down" && mapTokens[piece.key]).map(piece => mapTokens[piece.key]);
+  let changed = false;
+  const left = [];
+  enemies = enemies.map(enemy => {
+    const zone = zoneFromMap(mapTokens["en:" + enemy.id], party);
+    if (!zone || zone === zoneOf(enemy)) return enemy;
+    if (enemy.id === moved && zoneOf(enemy) === "Melee" && enemy.hp > 0) left.push(enemy.name);
+    changed = true;
+    return { ...enemy, conditions: withZone(enemy.conditions, zone) };
+  });
+  if (!changed) return;
+  saveEncounter();
+  drawEncounter();
+  if (state?.combat) for (const name of left) backend.postScene(room, OPPORTUNITY(name)).then(() => sync()).catch(() => {});
+}
+let placing = false;
+async function placeEveryone(enemiesOnly = false) {
+  if (placing) return;
+  placing = true;
+  try {
+    await placeAll(enemiesOnly);
+  } finally {
+    placing = false;
+  }
+}
+async function placeAll(enemiesOnly) {
+  const pieces = mapPieces().filter(piece => piece.status !== "down" && (!enemiesOnly || piece.kind === "en"));
+  const zones = new Map(enemies.map(enemy => ["en:" + enemy.id, zoneOf(enemy)]));
+  const moves = mapSetup(visibleTokens(), pieces.filter(piece => piece.kind === "pc").map(piece => piece.key),
+    pieces.filter(piece => piece.kind === "en").map(piece => [piece.key, zones.get(piece.key) ?? "Melee"]));
+  for (const [key, x, y] of moves) mapTokens = { ...mapTokens, [key]: [x, y] };
+  drawMap();
+  for (const [key, x, y] of moves) await backend.moveToken(room, key, x, y).catch(error => setText("map-status", error.message));
+  if (moves.length) zonesFromMap();
+}
+$("battle-map").onclick = event => {
+  const cell = event.target.closest(".map-cell");
+  if (!cell) return;
+  const spot = [Number(cell.dataset.x), Number(cell.dataset.y)];
+  const pieces = mapPieces();
+  const key = tokenAt(visibleTokens(pieces), ...spot);
+  if (key) {
+    const piece = pieces.find(entry => entry.key === key);
+    if (key === mapPick) mapPick = null;
+    else if (canMoveToken(piece)) mapPick = key;
+    else if (piece && mapPick && mapTokens[mapPick]) setText("map-status", piece.name.replace(/^The /, "") + " is " + mapFeet(mapTokens[mapPick], spot) + " ft away.");
+    drawMap();
+    return;
+  }
+  if (!mapPick) return;
+  const moving = mapPick;
+  mapPick = null;
+  moveToken(moving, spot);
+};
+$("map-tray").onclick = event => {
+  const chip = event.target.closest("button[data-key]");
+  if (!chip) return;
+  mapPick = mapPick === chip.dataset.key ? null : chip.dataset.key;
+  drawMap();
+};
+$("map-setup").onclick = () => placeEveryone();
+$("map-clear").onclick = async () => {
+  if (!confirmTap($("map-clear"), "Tap again to clear the map")) return;
+  try {
+    await backend.resetMap(room);
+    mapTokens = {};
+    mapPick = null;
+    drawMap();
+  } catch (error) { setText("map-status", error.message); }
+};
+
 // ── The journal: open quests and the people the party has met ──
 // On every phone (Scene tab); the host adds, ticks off and removes entries,
 // and the AI DM adds them as the story goes. Kept between sessions like party
@@ -3310,6 +3507,7 @@ function drawTurnConditions(isMyTurn) {
 }
 function drawCombat() {
   drawHp();
+  drawMap();
   drawEffects();
   drawHitReport();
   drawHitInbox();
@@ -5931,6 +6129,12 @@ async function toggleCombat() {
       saveEncounter(); // keeps the rolls with the table too
       storage.set("dnd-combat-start:" + room, String(Math.max(0, ...(state.actions ?? []).map(action => Number(action.id) || 0))));
       await publishCombat({ round: 1, turn: null, reset: true });
+      // A new fight starts on a clear map with everyone placed.
+      if (backend.resetMap && !mapMissing) {
+        await backend.resetMap(room).catch(() => {});
+        mapTokens = {};
+        placeEveryone().catch(() => {});
+      }
       drawEncounter();
       showTab("combat");
     }
@@ -7362,10 +7566,11 @@ function drawBoard() {
       if (!here.length) column.append(element("span", "board-zone-empty", "—"));
       return column;
     }));
+    drawBoardMap();
     const effects = effectsNow();
     $("board-effects").hidden = !effects.length;
     renderInto($("board-effects"), effects.map(effect => element("li", effect.left === 1 ? "is-ending" : "", "⏳ " + effectText(effect))));
-  } else $("board-effects").hidden = true;
+  } else { $("board-effects").hidden = true; $("board-map").hidden = true; }
   if (combat && !board.combat && !first) boardFlash("ROLL INITIATIVE", "red");
   if (!combat && board.combat && [...board.enemies.values()].length && [...board.enemies.values()].every(status => status === "down")) boardFlash("VICTORY", "gold");
   board.combat = Boolean(combat);
