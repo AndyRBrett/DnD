@@ -3476,8 +3476,6 @@ function sheetMaxHp(index) {
 const enemyTargets = new Map(); // enemy id → party index the DM picked
 // Legendary actions used, per boss: { round, count }, kept on the host's phone
 // so a reload mid-round doesn't hand them out again.
-const LEGENDARY_KEY = () => "dnd-legendary:" + room;
-const legendaryUsed = new Map(readJson(LEGENDARY_KEY(), []));
 // { low, high, unconfirmed, text } or null: an unconfirmed sheet AC is a
 // range shown as "18–20?" until the DM sets the real number.
 const partyAc = index => acRange(sheets[partyName(index)], hpRecord(index));
@@ -6063,6 +6061,9 @@ $("narrate-clear").onclick = () => { storage.remove(narrateKey()); drawNarration
 const TEMPLATE_KEY = "dnd-enemy-templates";
 const encounterKey = () => "dnd-encounter:" + room;
 const readJson = (key, fallback) => { try { return JSON.parse(storage.get(key) ?? "null") ?? fallback; } catch { return fallback; } };
+// A boss's legendary actions used this round, kept on the host's phone.
+const LEGENDARY_KEY = () => "dnd-legendary:" + room;
+const legendaryUsed = new Map(readJson(LEGENDARY_KEY(), []));
 let enemies = [];
 let encounterLoaded = false;
 const savedTemplates = () => readJson(TEMPLATE_KEY, []);
