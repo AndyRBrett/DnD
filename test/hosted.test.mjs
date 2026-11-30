@@ -366,7 +366,7 @@ test("reaction asks: one per turn or multiattack tap, Shield covers the turn's l
   assert.ok(app.includes("const dodged = hitDodged(landed.id);"));
   assert.ok(app.includes("const amount = !ruling.reaction && hitDodged(ruling.hit) ? Math.floor(chosen.amount / 2) : chosen.amount;"));
   // Shield answered after a reload still clears that hit's rider.
-  assert.ok(app.includes('if (chosen?.reaction === "Shield") for (const other of openRulings().filter(entry => entry.hit === ruling.hit)) settleRuling(other.id);'));
+  assert.match(app, /if \(chosen\?\.reaction === "Shield"\) \{\s*recordShield\(ruling\.index\);\s*for \(const other of openRulings\(\)\.filter\(entry => entry\.hit === ruling\.hit\)\) settleRuling\(other\.id\);/);
 });
 
 test("level up sends the recorded numbers, never lowers max HP, and says when a built-in sheet keeps its attack numbers", async () => {
@@ -375,7 +375,7 @@ test("level up sends the recorded numbers, never lowers max HP, and says when a 
   assert.ok(app.includes("hp: oldMax ? Math.max(oldMax, answer.hp) : answer.hp"));
   const stats = app.slice(app.indexOf("function levelupStats(index) {"), app.indexOf("function drawLevelup() {"));
   for (const piece of ['"Max HP: "', '"Ability scores: "', '"Combat: "']) assert.ok(stats.includes(piece), piece);
-  assert.ok(app.includes("attack card and spell slots come from the app's built-in sheet and keep their current numbers"));
+  assert.ok(app.includes("'s attack card and spell slots follow too: proficiency +"));
   const { levelupSystem } = await import("../src/advice.js");
   assert.match(levelupSystem, /TABLE STATE holds the character's numbers as the table has them recorded/);
 });
@@ -464,4 +464,27 @@ test("painting the room: a poll never replaces a layout with an unsaved newer ed
   assert.ok(app.includes("if (terrainSaved >= terrainEdit) mapTerrain = cleanTerrain(data._terrain);"));
   assert.ok(app.includes("const edit = ++terrainEdit;") && app.includes("finally { terrainSaved = Math.max(terrainSaved, edit); }"));
   assert.ok(app.includes("const layout = mapTerrain;") && app.includes("await backend.saveTerrain(room, layout);"));
+});
+
+test("Shield holds for every attack until the caster's next turn, and isn't asked for twice", async () => {
+  const app = await read("src/app.js");
+  for (const piece of ["const ac = attackAc(index);", "attackOutcome(rolled, aimed === null ? null : attackAc(aimed))", "recordShield(index);"]) assert.ok(app.includes(piece), piece);
+  assert.ok(app.includes(': shielded(index) ? (hitReaction(state.party?.[index]?.moves, hit)?.name === "Uncanny Dodge"'), "a second Shield isn't offered while one is up");
+});
+
+test("a level-up's numbers reach the built-in sheets on every phone", async () => {
+  const app = await read("src/app.js");
+  assert.ok(app.includes("if (rosterChanged || !previous) applySheetNumbers(fresh.party ?? []);"));
+  assert.ok(app.includes("const moves = baseSheets[draft.name] ? withNumbersLine(draft.moves, { proficiency: draft.proficiency, slots: draft.slots }) : draft.moves;"));
+});
+
+test("Ready lapses from the initiative order, and Delay names who it really follows past a tie", async () => {
+  const app = await read("src/app.js");
+  assert.ok(app.includes('return legendaryStamp(combatOrder(combat, state?.party ?? []), combat.turn, combat.round, "pc:" + me) > held.round;'));
+  assert.ok(app.includes("if (held && readyLapsed(held, state?.combat, me)) { storage.remove(READY_KEY(me)); drawCombat(); return; }"), "it can't fire after it lapsed");
+  assert.ok(app.includes("const next = first ? after.filter(entry => entry.initiative === first.initiative).at(-1) : null;"));
+  const { legendaryStamp } = await import("../src/encounter.js");
+  const order = [{ key: "pc:0" }, { key: "en:a" }, { key: "pc:1" }];
+  assert.equal(legendaryStamp(order, "en:a", 3, "pc:0") > 2, true, "readied in round 2, their round-3 turn has begun: lapsed");
+  assert.equal(legendaryStamp(order, "en:a", 2, "pc:0") > 2, false, "still round 2: held");
 });

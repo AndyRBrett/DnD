@@ -949,3 +949,6 @@ body.in-combat .card-link{display:block}
 .map-terrain{margin-top:8px}
 .map-terrain summary{cursor:pointer;font-size:.9rem}
 .map-terrain input{flex:1;min-width:0}
+
+/* Ready an action. */
+.ready-form{display:flex;flex-direction:column;gap:6px;margin-top:8px}

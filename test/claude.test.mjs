@@ -663,7 +663,7 @@ test("level up: host only, Claude reads that character's whole sheet, and the an
   const { post, host } = await room({ DB: openDatabase(), ANTHROPIC_API_KEY: "test-key" });
   const { levelupPrompt } = await import("../src/encounter.js");
   reply = () => ({ stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({
-    role: "Human Champion fighter · Level 11 · AC 18", hp: 104, ac: 18,
+    role: "Human Champion fighter · Level 11 · AC 18", hp: 104, ac: 18, proficiency: 4, slots: [],
     moves: [{ kind: "combat", name: "Extra Attack (2)", detail: "Three attacks with the Attack action." }, { kind: "any", name: "🎒 Potion of Healing", detail: "Action: drink." }],
     changes: ["+9 max HP", "Extra Attack: three attacks", " "], choices: Array.from({ length: 7 }, (_, i) => "Choice " + i) }) }] });
   assert.equal((await post("/advise", { mode: "levelup", prompt: levelupPrompt("Logan Ninefingers", 11) })).status, 403, "players can't ask");
@@ -677,12 +677,12 @@ test("level up: host only, Claude reads that character's whole sheet, and the an
     Date.now = realNow;
   }
   assert.equal(result.status, 200);
-  assert.deepEqual(result.body, { role: "Human Champion fighter · Level 11 · AC 18", hp: 104, ac: 18,
+  assert.deepEqual(result.body, { role: "Human Champion fighter · Level 11 · AC 18", hp: 104, ac: 18, proficiency: 4, slots: [0, 0, 0, 0, 0, 0, 0, 0, 0],
     moves: "combat | Extra Attack (2) — Three attacks with the Attack action.\nany | 🎒 Potion of Healing — Action: drink.",
     changes: ["+9 max HP", "Extra Attack: three attacks"], choices: ["Choice 0", "Choice 1", "Choice 2", "Choice 3", "Choice 4"] });
   const { body } = requests.at(-1);
   assert.ok(body.system.includes("level up a player character"));
-  assert.deepEqual(body.output_config.format.schema.required, ["role", "hp", "ac", "moves", "changes", "choices"]);
+  assert.deepEqual(body.output_config.format.schema.required, ["role", "hp", "ac", "proficiency", "slots", "moves", "changes", "choices"]);
   const ask = body.messages[0].content.at(-1).text;
   assert.match(ask, /LEVEL UP: Logan Ninefingers \(/, "that character's sheet goes along");
   assert.match(ask, /THE DM ASKS:\nLevel up Logan Ninefingers to level 11\. Take the Sentinel feat/);

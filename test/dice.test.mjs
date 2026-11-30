@@ -1257,3 +1257,37 @@ test("map terrain: clean layouts, movement around walls and through difficult te
   assert.ok(cone.some(([x, y]) => x === 2 && y === 4) && !cone.some(([x]) => x === 1) && !cone.some(([x]) => x > 4), "from the caster, 15 ft out");
   assert.equal(areaSquares(byId("l60"), [0, 0], [11, 0]).length, 11, "a line along the row, to the map's edge");
 });
+
+test("Shield lasts until the start of the caster's next turn", async () => {
+  const { shieldUp } = await import("../src/encounter.js");
+  const order = [{ key: "pc:0" }, { key: "en:a" }, { key: "pc:1" }, { key: "en:b" }];
+  // Cast by pc:1 on en:a's turn in round 2: up through en:a, en:b this round... and pc:0, en:a next round, until pc:1's turn.
+  const mark = { round: 2, turn: "en:a" };
+  assert.equal(shieldUp(mark, order, "en:a", 2, "pc:1"), true);
+  assert.equal(shieldUp(mark, order, "pc:1", 2, "pc:1"), false, "their own turn comes later this round: it ends then");
+  const late = { round: 2, turn: "en:b" };
+  assert.equal(shieldUp(late, order, "pc:0", 3, "pc:1"), true, "cast after their turn: up into next round");
+  assert.equal(shieldUp(late, order, "en:a", 3, "pc:1"), true);
+  assert.equal(shieldUp(late, order, "pc:1", 3, "pc:1"), false, "gone at the start of their turn");
+  assert.equal(shieldUp(late, order, "pc:0", 4, "pc:1"), false);
+  assert.equal(shieldUp(null, order, "pc:0", 3, "pc:1"), false);
+});
+
+test("level-up numbers: a ⚙️ line on the saved sheet moves the built-in sheet's bonuses, DCs and slots", async () => {
+  const { readNumbers, withNumbersLine, sheetWithNumbers, numbersLine } = await import("../src/encounter.js");
+  const { sheets } = await import("../src/campaign.js");
+  const moves = withNumbersLine("combat | Mace — +5\nany | ⚙️ Level numbers — Proficiency +4", { proficiency: 5, slots: [4, 3, 3, 3, 2, 1, 0, 0, 0] });
+  assert.equal(moves, "combat | Mace — +5\nany | ⚙️ Level numbers — Proficiency +5; Slots 4/3/3/3/2/1", "one line, replaced");
+  assert.deepEqual(readNumbers(moves), { proficiency: 5, slots: [4, 3, 3, 3, 2, 1] });
+  assert.equal(readNumbers("combat | Mace — +5"), null);
+  assert.equal(numbersLine({ proficiency: 4, slots: [0, 0, 0] }), "any | ⚙️ Level numbers — Proficiency +4", "no slots: none listed");
+  const wizard = sheets["The White Wizard"];
+  const next = sheetWithNumbers(wizard, readNumbers(moves));
+  const bolt = name => next.attacks.find(attack => attack.name === name);
+  assert.equal(bolt("Guiding Bolt").hit, wizard.attacks.find(attack => attack.name === "Guiding Bolt").hit + 1, "proficiency +4 → +5: attacks +1");
+  assert.equal(bolt("Sacred Flame").dc, wizard.attacks.find(attack => attack.name === "Sacred Flame").dc + 1, "and save DCs");
+  assert.equal(Object.fromEntries(next.rolls)["Spell save DC"], "17");
+  assert.equal(Object.fromEntries(next.rolls)["Spell attack"], "+9");
+  assert.deepEqual(next.resources.find(resource => resource.slots).slots, { 1: 4, 2: 3, 3: 3, 4: 3, 5: 2, 6: 1 }, "a 6th-level slot");
+  assert.equal(sheetWithNumbers(wizard, null), wizard, "no numbers: the sheet as shipped");
+});

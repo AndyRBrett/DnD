@@ -7,7 +7,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, zoneFromMap, mapSetup, cleanTerrain, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, zoneFromMap, mapSetup, cleanTerrain, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -683,6 +683,16 @@ function applyRoom(fresh, options) {
   const keep = state && !boardMode ? holdPlace() : null;
   try { applyRoomNow(fresh, options); } finally { keep?.(); }
 }
+// The built-in sheets as shipped, and the level-up numbers each character's
+// saved sheet carries (proficiency, spell slots) put on top of them, so the
+// Combat tab rolls the new bonuses and offers the new slots on every phone.
+const baseSheets = structuredClone(sheets);
+function applySheetNumbers(party) {
+  for (const member of party) {
+    if (!baseSheets[member.name]) continue;
+    sheets[member.name] = sheetWithNumbers(baseSheets[member.name], readNumbers(member.moves));
+  }
+}
 function applyRoomNow(fresh, { cached = false } = {}) {
   // The TV board only shows the table: even signed in as the DM it never
   // acts as host (no encounter publishing, no automatic turn advancing).
@@ -695,6 +705,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   const previousCached = stateCached;
   state = fresh;
   stateCached = cached;
+  if (rosterChanged || !previous) applySheetNumbers(fresh.party ?? []);
   if (!previous) { drawAlerts(); drawTonight(); }
   if (asHost && rosterChanged) keepCampaignParty();
   // Hurt by someone else while concentrating (the DM applied an enemy's hit).
@@ -3683,6 +3694,9 @@ function drawCombat() {
   const myTurn = Boolean(current && current.key === myKey);
   $("combat-ask").hidden = !myTurn || !state?.ai || ended;
   $("combat-end-turn").hidden = !myTurn || !backend.postAction || !Array.isArray(state?.actions);
+  $("turn-more").hidden = $("combat-end-turn").hidden;
+  if ($("turn-more").hidden) $("ready-form").hidden = true;
+  drawReadied(combat, me, myTurn);
   if (!myTurn) { $("combat-end-turn").disabled = false; $("combat-end-turn").textContent = "End my turn ▶"; }
 
   const mine = me === null ? undefined : combat.party?.[me];
@@ -3867,6 +3881,25 @@ const enemyTargets = new Map(); // enemy id → party index the DM picked
 // { low, high, unconfirmed, text } or null: an unconfirmed sheet AC is a
 // range shown as "18–20?" until the DM sets the real number.
 const partyAc = index => acRange(sheets[partyName(index)], hpRecord(index));
+// Shield cast in this fight (on the DM's phone): +5 AC against attacks until
+// the start of the caster's next turn.
+const SHIELD_KEY = () => "dnd-shield:" + room;
+function recordShield(index) {
+  if (!state?.combat) return;
+  storage.set(SHIELD_KEY(), JSON.stringify({ ...readJson(SHIELD_KEY(), {}), [index]: { round: state.combat.round, turn: state.combat.turn, fight: fightTag(state.combat) } }));
+}
+function shielded(index) {
+  const mark = readJson(SHIELD_KEY(), {})[index];
+  const combat = state?.combat;
+  if (!mark || !combat || mark.fight !== fightTag(combat)) return false;
+  return shieldUp(mark, combatOrder(combat, state.party ?? []), combat.turn, combat.round, "pc:" + index);
+}
+// The AC an enemy's attack meets: Shield's +5 while it's up.
+function attackAc(index) {
+  const ac = partyAc(index);
+  if (!ac || !shielded(index)) return ac;
+  return { ...ac, low: ac.low + 5, high: ac.high + 5, text: (ac.low === ac.high ? String(ac.low + 5) : (ac.low + 5) + "–" + (ac.high + 5)) + " with Shield" + (ac.unconfirmed ? "?" : "") };
+}
 // Is an enemy within 5 ft of a character? The battle map when both are on
 // it, otherwise the enemy's zone (Melee).
 function enemyInMelee(enemy, index) {
@@ -6196,6 +6229,78 @@ $("combat-end-turn").onclick = async () => {
     sync();
   }
 };
+// ── Ready (5e): a trigger and an action, taken with your reaction when the
+// trigger happens before your next turn; it lapses when that turn starts.
+// Delay (a common table rule, not in the 2014 rules): act after the next
+// creature in the order instead. ──
+const READY_KEY = index => "dnd-ready:" + room + ":" + index;
+// Has the character's next turn begun since they readied (in a later round)?
+// From the order, so a phone that slept through that turn still knows.
+function readyLapsed(held, combat, me) {
+  if (!held || !combat || held.fight !== fightTag(combat)) return true;
+  return legendaryStamp(combatOrder(combat, state?.party ?? []), combat.turn, combat.round, "pc:" + me) > held.round;
+}
+function drawReadied(combat, me, myTurn) {
+  const held = me === null ? null : readJson(READY_KEY(me), null);
+  // Your next turn has come: the readied action lapses.
+  if (held && readyLapsed(held, combat, me)) storage.remove(READY_KEY(me));
+  const now = me === null ? null : readJson(READY_KEY(me), null);
+  $("ready-held").hidden = !now || myTurn;
+  if (now) $("ready-text").textContent = "🕒 Readied: " + now.text + (reactionUsed(me) ? " (your reaction is used: it can't go off until it's back)" : "");
+  $("ready-go").disabled = Boolean(now) && reactionUsed(me);
+}
+$("ready-open").onclick = () => { $("ready-form").hidden = !$("ready-form").hidden; if (!$("ready-form").hidden) $("ready-when").focus(); };
+$("ready-form").onsubmit = event => {
+  event.preventDefault();
+  const me = myIndex();
+  const when = $("ready-when").value.trim();
+  const act = $("ready-do").value.trim();
+  if (me === null || !when || !act || !state?.combat) return;
+  const text = act + " — when " + when;
+  storage.set(READY_KEY(me), JSON.stringify({ text, round: state.combat.round, fight: fightTag(state.combat) }));
+  tellTable(me, "🕒 readies an action: " + text);
+  $("ready-form").hidden = true;
+  $("ready-when").value = $("ready-do").value = "";
+  $("combat-end-turn").click();
+};
+$("ready-go").onclick = () => {
+  const me = myIndex();
+  const held = me === null ? null : readJson(READY_KEY(me), null);
+  if (held && readyLapsed(held, state?.combat, me)) { storage.remove(READY_KEY(me)); drawCombat(); return; }
+  if (!held || reactionUsed(me)) return;
+  setReaction(me, true);
+  storage.remove(READY_KEY(me));
+  tellTable(me, "⚡ takes the readied action: " + held.text);
+  drawCombat();
+};
+$("ready-drop").onclick = () => {
+  const me = myIndex();
+  if (me !== null) storage.remove(READY_KEY(me));
+  drawCombat();
+};
+$("delay-turn").onclick = async () => {
+  const me = myIndex();
+  const order = liveOrder();
+  const at = order.findIndex(entry => entry.key === "pc:" + me);
+  const after = [...order.slice(at + 1), ...order.slice(0, at)].filter(entry => entry.status !== "down" && Number.isFinite(entry.initiative));
+  // Initiative is whole numbers: past a tie, the delay goes after the whole
+  // tied group, so it names the last of them (that's who you really follow).
+  const first = after[0];
+  const next = first ? after.filter(entry => entry.initiative === first.initiative).at(-1) : null;
+  if (me === null || at < 0 || !next) { $("combat-status").textContent = "There's nobody to wait for."; return; }
+  $("delay-turn").disabled = true;
+  try {
+    tellTable(me, "⏳ delays their turn until after " + next.name);
+    // Pass first (so the turn goes to them), then go just after them.
+    await $("combat-end-turn").onclick();
+    await backend.combatInitiative(room, me, Math.max(-10, next.initiative - 1));
+    sync();
+  } catch (error) {
+    $("combat-status").textContent = error.message;
+  } finally {
+    $("delay-turn").disabled = false;
+  }
+};
 let advancing = false;
 async function handleTurnEnds() {
   if (!isHost || !state?.combat || advancing) return;
@@ -6326,7 +6431,10 @@ function resolveRuling(id, option) {
   settleRuling(id);
   if (chosen?.condition) { applyCondition(ruling.index, chosen.condition, ruling.source); return; }
   // Shield made it a miss: nothing the hit carried lands either.
-  if (chosen?.reaction === "Shield") for (const other of openRulings().filter(entry => entry.hit === ruling.hit)) settleRuling(other.id);
+  if (chosen?.reaction === "Shield") {
+    recordShield(ruling.index);
+    for (const other of openRulings().filter(entry => entry.hit === ruling.hit)) settleRuling(other.id);
+  }
   if (!chosen?.amount) return;
   if (chosen.reaction === "Uncanny Dodge") dodgeHit(ruling.hit);
   // A rider of a hit already halved by Uncanny Dodge is halved too.
@@ -6796,7 +6904,7 @@ function enemyCard(enemy) {
     target.className = "enemy-target";
     target.setAttribute("aria-label", enemy.name + " attacks");
     target.append(new Option("🎯 Target…", ""), ...state.party.map(({ name }, index) => {
-      const ac = partyAc(index);
+      const ac = attackAc(index);
       return new Option(name.replace(/^The /, "") + (ac ? " · AC " + ac.text : ""), String(index));
     }));
     target.value = enemyTargets.get(enemy.id) ?? "";
@@ -6859,7 +6967,7 @@ function enemyCard(enemy) {
         targetDown: (hpRecord(aimed)?.hp ?? 1) <= 0
       });
       const rolled = roll("d20" + (hit >= 0 ? "+" : "") + hit, { mode: edge.mode });
-      const autoCrit = edge.autoCrit && !rolled.critical && attackOutcome(rolled, aimed === null ? null : partyAc(aimed)) === "hit";
+      const autoCrit = edge.autoCrit && !rolled.critical && attackOutcome(rolled, aimed === null ? null : attackAc(aimed)) === "hit";
       const toHit = autoCrit ? { ...rolled, critical: true } : rolled;
       const harm = damage ? roll(damage) : null;
       const critDamage = harm && toHit.critical ? roll(critExpression(damage)) : null;
@@ -6873,7 +6981,7 @@ function enemyCard(enemy) {
       if (choice !== undefined && choice !== "") {
         const index = Number(choice);
         const who = partyName(index).replace(/^The /, "");
-        const ac = partyAc(index);
+        const ac = attackAc(index);
         const outcome = attackOutcome(toHit, ac);
         const verdict = document.createElement("strong");
         verdict.className = "verdict is-" + outcome;
@@ -6898,6 +7006,7 @@ function enemyCard(enemy) {
           const hit = { total: toHit.total, critical: toHit.critical, ac: ac?.low };
           const reaction = !(outcome === "hit" || outcome === "crit") ? null
             : asked ? (asked.name === "Shield" && hitReaction(state.party?.[index]?.moves, hit)?.name === "Shield" ? { name: "Shield", effect: "miss" } : null)
+            : shielded(index) ? (hitReaction(state.party?.[index]?.moves, hit)?.name === "Uncanny Dodge" ? { name: "Uncanny Dodge", effect: "half" } : null)
             : hitReaction(state.party?.[index]?.moves, hit);
           const askId = reaction ? asked?.id ?? rulingId().slice(-6) : null;
           if (reaction && !asked) turn.reacted = { index, name: reaction.name, id: askId };
@@ -6946,7 +7055,9 @@ function enemyCard(enemy) {
             react.onclick = () => {
               // Uncanny Dodge halves the whole hit: its extra damage too.
               if (reaction.effect === "half") { dodgeHit(landed.id); apply(reactionAmount, react); return; }
-              // Shield: the hit becomes a miss, so nothing it carried lands.
+              // Shield: the hit becomes a miss, so nothing it carried lands,
+              // and +5 AC holds until the start of their next turn.
+              recordShield(index);
               settleRuling(ruling.id);
               for (const other of openRulings().filter(entry => entry.hit === landed.id)) settleRuling(other.id);
               for (const button of [...row.querySelectorAll("button"), ...(riderBox?.querySelectorAll("button") ?? [])]) button.disabled = true;
@@ -8750,7 +8861,7 @@ $("lvl-go").onclick = async () => {
     $("lvl-moves").textContent = levelDraft.moves;
     $("lvl-out").hidden = false;
     $("lvl-status").textContent = "Check it with the player (and your table's rules), then apply it. To choose differently, apply and edit the sheet above."
-      + (sheets[member.name] ? " Note: " + member.name + "'s attack card and spell slots come from the app's built-in sheet and keep their current numbers; the new sheet is what Claude and the table read." : "");
+      + (baseSheets[member.name] ? " " + member.name + "'s attack card and spell slots follow too: proficiency +" + levelDraft.proficiency + (levelDraft.slots.some(Boolean) ? ", slots " + levelDraft.slots.filter(Boolean).join("/") : "") + "." : "");
   } catch (error) {
     $("lvl-status").textContent = error.message;
   } finally {
@@ -8773,7 +8884,10 @@ $("lvl-apply").onclick = async () => {
   try {
     const before = hpRecord(index);
     const oldMax = before?.max ?? sheetMaxHp(index);
-    await backend.saveParty(room, state.party.map((member, at) => at === index ? { name: member.name, role: draft.role, moves: draft.moves } : { name: member.name, role: member.role, moves: member.moves }));
+    // A built-in sheet also takes the new proficiency and spell slots, as a
+    // ⚙️ line every phone applies to its attack bonuses, DCs and slots.
+    const moves = baseSheets[draft.name] ? withNumbersLine(draft.moves, { proficiency: draft.proficiency, slots: draft.slots }) : draft.moves;
+    await backend.saveParty(room, state.party.map((member, at) => at === index ? { name: member.name, role: draft.role, moves } : { name: member.name, role: member.role, moves: member.moves }));
     // The new maximum, and current HP up by what the level added.
     if (hpAvailable()) {
       const gain = oldMax ? Math.max(0, draft.hp - oldMax) : 0;
