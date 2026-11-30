@@ -1878,3 +1878,63 @@ export function areaSquares(area, origin, target) {
   }
   return cells;
 }
+
+// ── Shield lasts until the start of the caster's next turn ──
+// mark: { round, turn } when it was cast (the turn key then). Up while the
+// fight hasn't reached the caster's next turn: later this round if their
+// turn comes after the one it was cast in, otherwise next round.
+export function shieldUp(mark, order, turn, round, casterKey) {
+  if (!mark) return false;
+  const at = key => order.findIndex(entry => entry.key === key);
+  const cast = at(mark.turn);
+  const mine = at(casterKey);
+  const now = at(turn);
+  if (mine < 0) return round === mark.round; // not in the order: this round only
+  const endRound = mine > cast ? mark.round : mark.round + 1;
+  if (round < mark.round) return false;
+  return round < endRound || (round === endRound && now < mine);
+}
+
+// ── A level-up's numbers for a built-in sheet ──
+// The app's own sheets (src/campaign.js) carry the attack bonuses, save DCs
+// and spell slots the Combat tab uses. A level-up keeps the new proficiency
+// bonus and slots as one line on the character's saved sheet ("any | ⚙️
+// Level numbers — Proficiency +5; Slots 4/3/3/3/2/1"), and every phone puts
+// them on the built-in sheet: attack bonuses, save DCs and "Spell attack" /
+// "Spell save DC" move with proficiency, and the slots are replaced.
+const NUMBERS_LINE = /^any \| ⚙️ Level numbers — (.*)$/mu;
+export function readNumbers(moves) {
+  const line = String(moves ?? "").match(NUMBERS_LINE)?.[1];
+  if (!line) return null;
+  const proficiency = Number(line.match(/Proficiency \+?(\d+)/)?.[1]);
+  const slots = line.match(/Slots ([\d/]+)/)?.[1]?.split("/").map(Number).filter(Number.isFinite) ?? null;
+  return { ...(proficiency >= 2 && proficiency <= 6 ? { proficiency } : {}), ...(slots?.length ? { slots: slots.slice(0, 9) } : {}) };
+}
+export function numbersLine({ proficiency, slots }) {
+  const kept = (slots ?? []).slice(0, 9);
+  while (kept.length && !kept[kept.length - 1]) kept.pop(); // no trailing empty levels
+  const parts = [proficiency ? "Proficiency +" + proficiency : "", kept.length ? "Slots " + kept.join("/") : ""].filter(Boolean);
+  return parts.length ? "any | ⚙️ Level numbers — " + parts.join("; ") : "";
+}
+export function withNumbersLine(moves, numbers) {
+  const lines = String(moves ?? "").split("\n").filter(line => !NUMBERS_LINE.test(line.trim()));
+  const line = numbersLine(numbers);
+  return [...lines, ...(line ? [line] : [])].join("\n");
+}
+export function sheetWithNumbers(base, numbers) {
+  if (!base || !numbers) return base;
+  const baseProficiency = Number.parseInt(Object.fromEntries(base.combat ?? []).Proficiency ?? "", 10);
+  const delta = numbers.proficiency && Number.isFinite(baseProficiency) ? numbers.proficiency - baseProficiency : 0;
+  const bump = value => (Number.parseInt(value, 10) + delta >= 0 ? "+" : "") + (Number.parseInt(value, 10) + delta);
+  return {
+    ...base,
+    attacks: (base.attacks ?? []).map(attack => ({ ...attack,
+      ...(Number.isFinite(attack.hit) ? { hit: attack.hit + delta } : {}),
+      ...(Number.isFinite(attack.dc) ? { dc: attack.dc + delta } : {}) })),
+    combat: (base.combat ?? []).map(([label, value]) => label === "Proficiency" && delta ? [label, "+" + numbers.proficiency] : [label, value]),
+    rolls: (base.rolls ?? []).map(([label, value]) => delta && label === "Spell attack" ? [label, bump(value)]
+      : delta && label === "Spell save DC" ? [label, String(Number.parseInt(value, 10) + delta)] : [label, value]),
+    resources: (base.resources ?? []).map(resource => resource.slots && numbers.slots
+      ? { ...resource, slots: Object.fromEntries(numbers.slots.map((count, i) => [i + 1, count]).filter(([, count]) => count > 0)) } : resource)
+  };
+}

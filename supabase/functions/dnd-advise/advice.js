@@ -364,11 +364,13 @@ export const characterSystem = [
 export const levelupSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["role", "hp", "ac", "moves", "changes", "choices"],
+  required: ["role", "hp", "ac", "proficiency", "slots", "moves", "changes", "choices"],
   properties: {
     role: { type: "string" },
     hp: { type: "integer" },
     ac: { type: "integer" },
+    proficiency: { type: "integer" },
+    slots: { type: "array", items: { type: "integer" } },
     moves: characterSchema.properties.moves,
     changes: { type: "array", items: { type: "string" } },
     choices: { type: "array", items: { type: "string" } }
@@ -380,7 +382,7 @@ export const levelupSystem = [
   "Use standard 5th edition rules for their class and subclass: hit points (the class's fixed value per level plus the Constitution modifier), new class and subclass features at the levels they come, an Ability Score Improvement or feat at the levels that give one, more spell slots and spells known or prepared, and a higher proficiency bonus at levels 5, 9, 13 and 17 (update every attack bonus, save DC, skill and save bonus that uses it). Where the sheet's numbers already disagree with the rules, keep the table's numbers and change them only by what the new level adds.",
   "Where the rules give the player a choice (a feat or ability scores, new spells, a subclass, an invocation or a fighting style), pick what fits the character and how they've been played in the story, and list the main alternatives in choices: the player decides, and the DM edits the sheet if they choose differently. If the DM's request names a choice (\"take Fireball\"), use it.",
   "TABLE STATE holds the character's numbers as the table has them recorded (max HP, AC, ability scores, proficiency and other combat numbers): start from those, not from the sheet's text or the rules' defaults.",
-  "role is the updated role line with the new level (\"Halfling Thief rogue · Level 11 · AC 15\"). hp is the new maximum hit points: the recorded max HP plus what the new levels add. ac is the armor class (the recorded AC unless a feature changes it).",
+  "role is the updated role line with the new level (\"Halfling Thief rogue · Level 11 · AC 15\"). hp is the new maximum hit points: the recorded max HP plus what the new levels add. ac is the armor class (the recorded AC unless a feature changes it). proficiency is the proficiency bonus at the new level (2 to 6). slots is nine integers, the character's spell slots of 1st to 9th level at the new level (all zeros for a character with no spell slots).",
   "moves is the whole updated sheet, one entry per line of the old sheet in the same order, with new lines added where they belong: kind is combat, danger, explore, social, aid, or any; name and detail as on the old sheet. Copy every line that doesn't change word for word (including items, gold and notes); change only what the new level changes. Lines whose kind was check stay as they were, with kind any and the same text. Keep the whole sheet under 4,500 characters.",
   "changes is up to ten short lines, each one change in plain words (\"+8 max HP (d10 average + Con)\", \"New: Evasion: no damage on a successful Dex save\", \"Proficiency +4 → +5: attacks +11, spell DC 18\"). choices is up to five lines, each the choice made and the alternatives (\"Feat at 12: War Caster; or +2 Wisdom, Resilient (Con), Lucky\"); empty when there are none.",
   "Write every description in your own words."
@@ -647,7 +649,9 @@ export async function readLevelup(response, onUsage) {
   const character = sheetFrom({ ...answer, name: "x" });
   const list = (value, count) => (Array.isArray(value) ? value : []).map(item => String(item ?? "").replace(/\s+/g, " ").trim().slice(0, 200)).filter(Boolean).slice(0, count);
   if (!character.moves) throw new AdviceError("Claude didn't finish the new sheet. Try again.");
-  return { role: character.role, hp: character.hp, ac: character.ac, moves: character.moves, changes: list(answer.changes, 10), choices: list(answer.choices, 5) };
+  const slots = Array.from({ length: 9 }, (_, i) => whole(answer.slots?.[i], 0, 4, 0));
+  return { role: character.role, hp: character.hp, ac: character.ac, proficiency: whole(answer.proficiency, 2, 6, 2), slots,
+    moves: character.moves, changes: list(answer.changes, 10), choices: list(answer.choices, 5) };
 }
 
 // ── Cost: what each call used, and the running recap ──

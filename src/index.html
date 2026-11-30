@@ -221,6 +221,14 @@
           <p id="combat-foes" class="pill-label"></p>
           <button id="combat-ask" class="ghost" type="button" hidden>💡 What should I do this turn?</button>
           <button id="combat-end-turn" class="cta" type="button" hidden>End my turn ▶</button>
+          <div id="turn-more" class="action-row" hidden><button id="ready-open" class="ghost" type="button">🕒 Ready an action</button><button id="delay-turn" class="ghost" type="button">⏳ Delay my turn</button></div>
+          <form id="ready-form" class="ready-form" hidden>
+            <p class="fineprint">Ready (an action): pick a trigger and what you'll do. When it happens before your next turn, you use your reaction to do it. A readied spell must be cast now and held with concentration.</p>
+            <input id="ready-when" maxlength="120" required placeholder="When… (the guard opens the door)" aria-label="The trigger">
+            <input id="ready-do" maxlength="120" required placeholder="I'll… (shoot him)" aria-label="What you'll do">
+            <button class="cta" type="submit">Ready it and end my turn</button>
+          </form>
+          <div id="ready-held" class="oa-prompt" hidden aria-live="polite"><p id="ready-text"></p><div class="action-row"><button id="ready-go" class="cta" type="button">It happened: do it now (reaction)</button><button id="ready-drop" class="ghost" type="button">Let it go</button></div></div>
           <div id="combat-dm" class="action-row" hidden>
             <button id="combat-prev" class="ghost" type="button">◀ Back</button>
             <button id="combat-advance" class="cta" type="button">Next turn ▶</button>
