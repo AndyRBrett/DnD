@@ -1801,3 +1801,80 @@ export function encounterDifficulty(enemies, levels) {
   const rating = adjusted >= thresholds[3] ? "Deadly" : adjusted >= thresholds[2] ? "Hard" : adjusted >= thresholds[1] ? "Medium" : adjusted >= thresholds[0] ? "Easy" : "Trivial";
   return { rating, xp, adjusted, thresholds, unrated: standing.length - rated.length };
 }
+
+// ── The map's terrain, movement and areas ──
+// terrain: { image: an https link under the grid, walls: [[x, y]], difficult: [[x, y]] }.
+export function cleanTerrain(raw) {
+  const value = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const squares = list => (Array.isArray(list) ? list : []).map(spot => Array.isArray(spot) ? spot.map(Number) : [])
+    .filter(([x, y]) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x < MAP_COLS && y >= 0 && y < MAP_ROWS)
+    .filter((spot, index, all) => all.findIndex(other => other[0] === spot[0] && other[1] === spot[1]) === index).slice(0, MAP_COLS * MAP_ROWS);
+  const image = /^https:\/\/\S{1,490}$/.test(String(value.image ?? "")) ? String(value.image) : "";
+  return { image, walls: squares(value.walls), difficult: squares(value.difficult) };
+}
+const spotKey = (x, y) => x + "," + y;
+// Where a creature can get to this turn from start with feet of movement:
+// each square is 5 ft (diagonals too), difficult terrain costs double, walls
+// and blocked squares (enemies' spaces) can't be entered or passed through.
+// Returns a Map "x,y" → feet spent. occupied squares can be passed but not
+// ended in, so they're left out of the result.
+export function reachable(start, feet, { walls = [], difficult = [], blocked = [], occupied = [] } = {}) {
+  const wall = new Set([...walls, ...blocked].map(([x, y]) => spotKey(x, y)));
+  const slow = new Set(difficult.map(([x, y]) => spotKey(x, y)));
+  const taken = new Set(occupied.map(([x, y]) => spotKey(x, y)));
+  const best = new Map([[spotKey(...start), 0]]);
+  const queue = [[...start, 0]];
+  while (queue.length) {
+    queue.sort((a, b) => a[2] - b[2]);
+    const [x, y, spent] = queue.shift();
+    if (spent > (best.get(spotKey(x, y)) ?? Infinity)) continue;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if ((!dx && !dy) || nx < 0 || ny < 0 || nx >= MAP_COLS || ny >= MAP_ROWS || wall.has(spotKey(nx, ny))) continue;
+      const cost = spent + (slow.has(spotKey(nx, ny)) ? 10 : 5);
+      if (cost > feet || cost >= (best.get(spotKey(nx, ny)) ?? Infinity)) continue;
+      best.set(spotKey(nx, ny), cost);
+      queue.push([nx, ny, cost]);
+    }
+  }
+  best.delete(spotKey(...start));
+  for (const key of taken) best.delete(key);
+  return best;
+}
+// Areas of effect on the grid, measured from square centres: a radius
+// around a point (Fireball), a cone from the caster towards a square (as
+// wide as it is long: 53°), or a 5-ft-wide line.
+export const AREAS = [
+  { id: "r10", label: "10-ft radius", shape: "radius", feet: 10 },
+  { id: "r15", label: "15-ft radius (Spirit Guardians)", shape: "radius", feet: 15 },
+  { id: "r20", label: "20-ft radius (Fireball)", shape: "radius", feet: 20 },
+  { id: "c15", label: "15-ft cone (Burning Hands)", shape: "cone", feet: 15 },
+  { id: "c30", label: "30-ft cone (a breath weapon)", shape: "cone", feet: 30 },
+  { id: "c60", label: "60-ft cone (Cone of Cold)", shape: "cone", feet: 60 },
+  { id: "l60", label: "60-ft line", shape: "line", feet: 60 },
+  { id: "l100", label: "100-ft line (Lightning Bolt)", shape: "line", feet: 100 }
+];
+export function areaSquares(area, origin, target) {
+  const cells = [];
+  const reach = area.feet / 5;
+  for (let y = 0; y < MAP_ROWS; y++) for (let x = 0; x < MAP_COLS; x++) {
+    if (area.shape === "radius") {
+      if (Math.hypot(x - target[0], y - target[1]) <= reach) cells.push([x, y]);
+      continue;
+    }
+    const [ox, oy] = origin;
+    const dir = [target[0] - ox, target[1] - oy];
+    const length = Math.hypot(...dir);
+    const rel = [x - ox, y - oy];
+    if (!length || (!rel[0] && !rel[1])) continue;
+    const along = (rel[0] * dir[0] + rel[1] * dir[1]) / length;
+    if (area.shape === "cone") {
+      const distance = Math.hypot(...rel);
+      if (distance <= reach + 0.25 && along > 0 && along / distance >= Math.cos(Math.atan(0.5)) - 1e-9) cells.push([x, y]);
+    } else {
+      const across = Math.abs(rel[0] * dir[1] - rel[1] * dir[0]) / length;
+      if (along > 0 && along <= reach + 0.25 && across <= 0.5) cells.push([x, y]);
+    }
+  }
+  return cells;
+}

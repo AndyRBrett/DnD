@@ -289,7 +289,17 @@
           <div id="battle-map" class="battle-map" aria-label="Battle map: tap a token, then a square"></div>
           <div id="map-tray" class="map-tray" hidden></div>
           <p id="map-status" class="fineprint" role="status"></p>
+          <div class="map-tools">
+            <label class="map-tool">📐 Area <select id="map-area" aria-label="Area of effect"><option value="">None</option></select></label>
+            <button id="map-area-tell" class="ghost" type="button" hidden>Tell the table who's caught</button>
+          </div>
           <div id="map-host" class="action-row" hidden><button id="map-setup" class="ghost" type="button">Place everyone</button><button id="map-clear" class="quiet" type="button">Clear the map</button></div>
+          <details id="map-terrain" class="map-terrain" hidden>
+            <summary>🧱 The room: walls, difficult terrain, a picture</summary>
+            <label class="map-tool">Paint <select id="map-brush" aria-label="Terrain brush"><option value="">Off (move tokens)</option><option value="wall">Wall</option><option value="difficult">Difficult terrain</option><option value="erase">Erase</option></select></label>
+            <p class="fineprint">With a brush on, tap squares to paint them. Walls block movement; difficult terrain costs double. Every phone and the TV see it, and it stays when a new fight starts.</p>
+            <div class="action-row"><input id="map-image" type="url" maxlength="490" placeholder="https:// link to a map picture (optional)" aria-label="Map picture link"><button id="map-image-set" class="ghost" type="button">Use picture</button></div>
+          </details>
         </section>
         <section id="hp-combat" class="card hp-card" hidden></section>
         <details id="res-combat-fold" class="card fold-card" hidden>

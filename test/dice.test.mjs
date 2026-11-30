@@ -1236,3 +1236,24 @@ test("encounter difficulty: 5e XP by CR, the group multiplier, and the party's t
   assert.equal(dragon.cr, "10", "enemies keep their CR");
   assert.equal(encounterDifficulty([dragon], [10, 10, 10, 10]).rating, "Medium");
 });
+
+test("map terrain: clean layouts, movement around walls and through difficult terrain, and areas of effect", async () => {
+  const { cleanTerrain, reachable, areaSquares, AREAS, cleanMap } = await import("../src/encounter.js");
+  assert.deepEqual(cleanTerrain({ image: "http://x.png", walls: [[1, 1], [1, 1], [40, 0], "x"], difficult: [[2, 2]] }), { image: "", walls: [[1, 1]], difficult: [[2, 2]] });
+  assert.equal(cleanTerrain({ image: "https://example.com/a.png" }).image, "https://example.com/a.png");
+  assert.deepEqual(cleanMap({ "pc:A": [1, 1], _terrain: { walls: [] } }), { "pc:A": [1, 1] }, "the terrain isn't a token");
+  const walls = [[2, 0], [2, 1], [2, 2]];
+  const open = reachable([1, 1], 30, { walls });
+  assert.equal(open.get("3,1"), 20, "around the wall");
+  assert.equal(open.has("2,1"), false, "never into a wall");
+  assert.equal(reachable([0, 0], 10, { difficult: [[1, 0]] }).get("1,0"), 10, "difficult terrain costs double");
+  assert.equal(reachable([0, 0], 5, { difficult: [[1, 0]] }).has("1,0"), false);
+  assert.equal(reachable([0, 0], 10, { blocked: [[1, 0], [1, 1], [0, 1]] }).size, 0, "boxed in by enemies");
+  assert.equal(reachable([0, 0], 10, { occupied: [[1, 0]] }).has("2,0"), true, "past a friend, but not stopping on them");
+  const byId = id => AREAS.find(area => area.id === id);
+  const fireball = areaSquares(byId("r20"), null, [5, 4]);
+  assert.ok(fireball.some(([x, y]) => x === 9 && y === 4) && !fireball.some(([x, y]) => x === 9 && y === 8), "20 ft out in a line, not to the corners");
+  const cone = areaSquares(byId("c15"), [1, 4], [5, 4]);
+  assert.ok(cone.some(([x, y]) => x === 2 && y === 4) && !cone.some(([x]) => x === 1) && !cone.some(([x]) => x > 4), "from the caster, 15 ft out");
+  assert.equal(areaSquares(byId("l60"), [0, 0], [11, 0]).length, 11, "a line along the row, to the map's edge");
+});

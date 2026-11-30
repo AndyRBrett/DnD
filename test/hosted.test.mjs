@@ -449,3 +449,19 @@ test("the difficulty meter follows the party: redrawn with the fight (sit-outs, 
   const encounter = app.slice(app.indexOf("function drawEncounter() {"), app.indexOf("function drawEncounter() {") + 120);
   assert.ok(!encounter.includes("drawDifficulty"), "not before the saved enemies are read");
 });
+
+test("the map's terrain: host only through migration 0028, read with the tokens, and kept when a fight clears them", async () => {
+  const sql = await read("supabase/migrations/0028_dnd_map_terrain.sql");
+  assert.match(sql, /function public\.dnd_map_terrain\(p_code text, p_terrain jsonb\)[\s\S]*?public\.dnd_host_room\(p_code\)/, "host only");
+  assert.match(sql, /image !~ '\^https:\/\/\\S\{1,490\}\$'/, "only an https picture");
+  assert.match(sql, /tokens \|\| jsonb_build_object\('_terrain', terrain\)/);
+  assert.match(sql, /function public\.dnd_map_reset[\s\S]*?update public\.dnd_maps set tokens = '\{\}'::jsonb/, "a reset keeps the layout");
+  assert.match(sql, /revoke all on function public\.dnd_map_terrain\(text, jsonb\) from public, anon;/);
+});
+
+test("painting the room: a poll never replaces a layout with an unsaved newer edit", async () => {
+  const app = await read("src/app.js");
+  assert.ok(app.includes("if (terrainSaved >= terrainEdit) mapTerrain = cleanTerrain(data._terrain);"));
+  assert.ok(app.includes("const edit = ++terrainEdit;") && app.includes("finally { terrainSaved = Math.max(terrainSaved, edit); }"));
+  assert.ok(app.includes("const layout = mapTerrain;") && app.includes("await backend.saveTerrain(room, layout);"));
+});

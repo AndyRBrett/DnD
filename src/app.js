@@ -7,7 +7,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, zoneFromMap, mapSetup, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, zoneFromMap, mapSetup, cleanTerrain, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -3058,6 +3058,8 @@ $("oa-skip").onclick = () => {
 // phone keeps it in the enemy's conditions, so the tracker, Claude and the
 // TV agree). Null tokens: the store isn't there (migration 0027). ──
 let mapTokens = {};
+let mapTerrain = cleanTerrain({});
+let mapArea = { id: "", origin: null, target: null }; // the area being shown on this phone
 let mapAt = 0;
 let mapMissing = false;
 let mapPick = null;
@@ -3069,6 +3071,8 @@ async function loadMap(force = false) {
     const data = await backend.map(room);
     if (data === null) { mapMissing = true; drawMap(); return; }
     mapTokens = cleanMap(data);
+    // Not over an edit still on its way to the table (newest wins).
+    if (terrainSaved >= terrainEdit) mapTerrain = cleanTerrain(data._terrain);
   } catch { return; }
   if (isHost && !boardMode) {
     // Tokens of enemies removed from the fight, or characters sitting out,
@@ -3107,14 +3111,40 @@ const canMoveToken = piece => Boolean(piece) && !ended && (isHost || (piece.kind
 // Only tokens of who's in the fight now: a removed enemy or a character
 // sitting out never hides or blocks a square.
 const visibleTokens = (pieces = mapPieces()) => Object.fromEntries(pieces.filter(piece => mapTokens[piece.key]).map(piece => [piece.key, mapTokens[piece.key]]));
+// How far a token can go this turn: its speed (the sheet's, or the enemy's),
+// around walls, through difficult terrain at double cost, never through an
+// opponent's square. Returns { walk, dash } Maps of reachable squares.
+function tokenReach(piece, pieces, shown) {
+  const start = mapTokens[piece.key];
+  if (!start) return null;
+  const speed = piece.kind === "pc"
+    ? Number.parseInt(combatStats(sheets[piece.name])?.find(stat => stat.label === "Speed")?.value ?? "", 10) || 30
+    : Number(enemies.find(enemy => enemy.id === piece.id)?.speed) || 30;
+  const spots = kind => pieces.filter(other => other.key !== piece.key && shown[other.key] && (other.kind === kind) && other.status !== "down").map(other => shown[other.key]);
+  const opponents = spots(piece.kind === "pc" ? "en" : "pc");
+  const friends = spots(piece.kind);
+  const ground = { walls: mapTerrain.walls, difficult: mapTerrain.difficult, blocked: opponents, occupied: friends };
+  return { speed, walk: reachable(start, speed, ground), dash: reachable(start, speed * 2, ground) };
+}
 function mapCells(pieces, interactive) {
   const byKey = new Map(pieces.map(piece => [piece.key, piece]));
   const shown = visibleTokens(pieces);
   const picked = interactive && mapPick && mapTokens[mapPick] ? mapTokens[mapPick] : null;
+  const pickedPiece = picked ? pieces.find(piece => piece.key === mapPick) : null;
+  const reach = interactive && pickedPiece && !mapArea.id ? tokenReach(pickedPiece, pieces, shown) : null;
+  const area = AREAS.find(entry => entry.id === mapArea.id);
+  const hit = area && mapArea.target ? new Set(areaSquares(area, mapArea.origin, mapArea.target).map(([x, y]) => x + "," + y)) : new Set();
+  const walls = new Set(mapTerrain.walls.map(([x, y]) => x + "," + y));
+  const rough = new Set(mapTerrain.difficult.map(([x, y]) => x + "," + y));
   const cells = [];
   for (let y = 0; y < MAP_ROWS; y++) for (let x = 0; x < MAP_COLS; x++) {
     const cell = element(interactive ? "button" : "div", "map-cell");
     if (interactive) { cell.type = "button"; cell.dataset.x = String(x); cell.dataset.y = String(y); }
+    const spotKey = x + "," + y;
+    if (walls.has(spotKey)) cell.classList.add("is-wall");
+    else if (rough.has(spotKey)) cell.classList.add("is-difficult");
+    if (interactive && hit.has(spotKey)) cell.classList.add("is-area");
+    if (interactive && mapArea.origin && mapArea.origin[0] === x && mapArea.origin[1] === y && area?.shape !== "radius") cell.classList.add("is-origin");
     const key = tokenAt(shown, x, y);
     const piece = key ? byKey.get(key) : null;
     if (piece) {
@@ -3123,10 +3153,27 @@ function mapCells(pieces, interactive) {
       cell.title = piece.name + (piece.status === "down" ? " (down)" : piece.status === "bloodied" ? " (bloodied)" : "");
       cell.append(token);
       if (picked && key !== mapPick) cell.append(element("span", "map-feet", String(mapFeet(picked, [x, y]))));
-    } else if (picked) cell.classList.add("is-target");
+    } else if (reach?.walk.has(spotKey)) cell.classList.add("is-reach");
+    else if (reach?.dash.has(spotKey)) cell.classList.add("is-dash");
+    else if (picked && !mapArea.id) cell.classList.add("is-target");
     cells.push(cell);
   }
   return cells;
+}
+// The grid's picture (an https link the host set), on the phone and the TV.
+function mapImage(container) {
+  const url = mapTerrain.image;
+  container.classList.toggle("has-image", Boolean(url));
+  const css = url ? "url(" + JSON.stringify(url) + ")" : "";
+  if (container.style.backgroundImage !== css) container.style.backgroundImage = css;
+}
+// Who an area covers right now, by name.
+function areaCaught() {
+  const area = AREAS.find(entry => entry.id === mapArea.id);
+  if (!area || !mapArea.target) return [];
+  const squares = new Set(areaSquares(area, mapArea.origin, mapArea.target).map(([x, y]) => x + "," + y));
+  const shown = visibleTokens();
+  return mapPieces().filter(piece => shown[piece.key] && squares.has(shown[piece.key].join(",")) && piece.status !== "down").map(piece => piece.name.replace(/^The /, ""));
 }
 function drawMap() {
   const combat = state?.combat;
@@ -3136,6 +3183,8 @@ function drawMap() {
   const pieces = mapPieces();
   if (mapPick && !pieces.some(piece => piece.key === mapPick)) mapPick = null;
   renderInto($("battle-map"), mapCells(pieces, true));
+  mapImage($("battle-map"));
+  $("map-terrain").hidden = !isHost;
   const unplaced = pieces.filter(piece => !mapTokens[piece.key] && piece.status !== "down" && (isHost || canMoveToken(piece)));
   $("map-tray").hidden = !unplaced.length;
   renderInto($("map-tray"), unplaced.map(piece => {
@@ -3146,7 +3195,17 @@ function drawMap() {
   }));
   $("map-host").hidden = !isHost;
   const picked = pieces.find(piece => piece.key === mapPick);
-  if (picked) setText("map-status", "Moving " + picked.name.replace(/^The /, "") + ": tap a square. Numbers are feet away (each square is 5 ft).");
+  const area = AREAS.find(entry => entry.id === mapArea.id);
+  const caught = areaCaught();
+  $("map-area-tell").hidden = !caught.length;
+  if (isHost && $("map-brush").value) setText("map-status", "Painting " + { wall: "walls", difficult: "difficult terrain", erase: "nothing (erasing)" }[$("map-brush").value] + ": tap squares. Turn the brush off to move tokens.");
+  else if (area) setText("map-status", !mapArea.target
+    ? (area.shape === "radius" ? "📐 " + area.label + ": tap where it's centred." : mapArea.origin ? "📐 " + area.label + ": now tap the direction it points." : "📐 " + area.label + ": tap where it starts (the caster), then the direction. Or pick a token first.")
+    : "📐 " + area.label + (caught.length ? " catches " + caught.join(", ") + "." : " catches nobody.") + " Tap again to move it.");
+  else if (picked) {
+    const reach = tokenReach(picked, pieces, visibleTokens(pieces));
+    setText("map-status", "Moving " + picked.name.replace(/^The /, "") + ": tap a square." + (reach ? " Speed " + reach.speed + " ft: bright squares are a move, faint ones a Dash." : "") + " Numbers are feet away.");
+  }
   else if (!Object.keys(mapTokens).length) setText("map-status", isHost ? "Nobody's on the map yet: Place everyone, or tap a name below and then a square." : "The DM hasn't set up the map yet.");
   else setText("map-status", "Tap " + (isHost ? "a token" : "your token") + ", then a square to move it.");
 }
@@ -3156,6 +3215,7 @@ function drawBoardMap() {
   if (show) {
     $("board-zones").hidden = true;
     renderInto($("board-map"), mapCells(mapPieces(), false));
+    mapImage($("board-map"));
   }
 }
 async function moveToken(key, spot) {
@@ -3205,17 +3265,57 @@ async function placeEveryone(enemiesOnly = false) {
 async function placeAll(enemiesOnly) {
   const pieces = mapPieces().filter(piece => piece.status !== "down" && (!enemiesOnly || piece.kind === "en"));
   const zones = new Map(enemies.map(enemy => ["en:" + enemy.id, zoneOf(enemy)]));
-  const moves = mapSetup(visibleTokens(), pieces.filter(piece => piece.kind === "pc").map(piece => piece.key),
+  // Walls count as taken, so nobody is placed inside one.
+  const taken = { ...visibleTokens(), ...Object.fromEntries(mapTerrain.walls.map((spot, i) => ["wall:" + i, spot])) };
+  const moves = mapSetup(taken, pieces.filter(piece => piece.kind === "pc").map(piece => piece.key),
     pieces.filter(piece => piece.kind === "en").map(piece => [piece.key, zones.get(piece.key) ?? "Melee"]));
   for (const [key, x, y] of moves) mapTokens = { ...mapTokens, [key]: [x, y] };
   drawMap();
   for (const [key, x, y] of moves) await backend.moveToken(room, key, x, y).catch(error => setText("map-status", error.message));
   if (moves.length) zonesFromMap();
 }
+// The host paints the room: a wall, difficult terrain, or nothing.
+// Edits are numbered: a poll never replaces the layout while a newer edit is
+// unsaved, and each save sends the layout as it was for its own edit.
+let terrainEdit = 0;
+let terrainSaved = 0;
+let terrainTimer = 0;
+function paintSquare(spot, brush) {
+  const same = ([x, y]) => x === spot[0] && y === spot[1];
+  const walls = mapTerrain.walls.filter(square => !same(square));
+  const difficult = mapTerrain.difficult.filter(square => !same(square));
+  if (brush === "wall") walls.push(spot);
+  if (brush === "difficult") difficult.push(spot);
+  saveTerrain({ ...mapTerrain, walls, difficult });
+}
+function saveTerrain(next) {
+  mapTerrain = cleanTerrain(next);
+  const edit = ++terrainEdit;
+  drawMap();
+  clearTimeout(terrainTimer);
+  terrainTimer = setTimeout(async () => {
+    const layout = mapTerrain; // this edit's layout (and any before it)
+    try { await backend.saveTerrain(room, layout); }
+    catch (error) { setText("map-status", error.message); }
+    finally { terrainSaved = Math.max(terrainSaved, edit); }
+  }, 600);
+}
 $("battle-map").onclick = event => {
   const cell = event.target.closest(".map-cell");
   if (!cell) return;
   const spot = [Number(cell.dataset.x), Number(cell.dataset.y)];
+  if (isHost && $("map-brush").value) { paintSquare(spot, $("map-brush").value); return; }
+  const area = AREAS.find(entry => entry.id === mapArea.id);
+  if (area) {
+    if (area.shape === "radius") mapArea = { ...mapArea, origin: null, target: spot };
+    else if (mapArea.origin && !mapArea.target) mapArea = { ...mapArea, target: spot };
+    else {
+      const from = mapPick && mapTokens[mapPick];
+      mapArea = from ? { ...mapArea, origin: from, target: spot } : { ...mapArea, origin: spot, target: null };
+    }
+    drawMap();
+    return;
+  }
   const pieces = mapPieces();
   const key = tokenAt(visibleTokens(pieces), ...spot);
   if (key) {
@@ -3227,6 +3327,7 @@ $("battle-map").onclick = event => {
     return;
   }
   if (!mapPick) return;
+  if (mapTerrain.walls.some(([x, y]) => x === spot[0] && y === spot[1])) { setText("map-status", "That square is a wall."); return; }
   const moving = mapPick;
   mapPick = null;
   moveToken(moving, spot);
@@ -3238,6 +3339,26 @@ $("map-tray").onclick = event => {
   drawMap();
 };
 $("map-setup").onclick = () => placeEveryone();
+$("map-area").append(...AREAS.map(area => new Option(area.label, area.id)));
+$("map-area").onchange = () => {
+  mapArea = { id: $("map-area").value, origin: null, target: null };
+  drawMap();
+};
+$("map-area-tell").onclick = () => {
+  const area = AREAS.find(entry => entry.id === mapArea.id);
+  const caught = areaCaught();
+  if (!area || !caught.length) return;
+  const line = "📐 " + area.label + " catches " + caught.join(", ");
+  if (isHost) backend.postScene(room, line).then(() => sync()).catch(error => setText("map-status", error.message));
+  else if (myIndex() !== null) tellTable(myIndex(), line);
+  setText("map-status", "Told the table: " + caught.join(", ") + ".");
+};
+$("map-brush").onchange = () => { mapPick = null; drawMap(); };
+$("map-image-set").onclick = () => {
+  const url = $("map-image").value.trim();
+  if (url && !/^https:\/\/\S+$/.test(url)) { setText("map-status", "Use an https:// link to a picture."); return; }
+  saveTerrain({ ...mapTerrain, image: url });
+};
 $("map-clear").onclick = async () => {
   if (!confirmTap($("map-clear"), "Tap again to clear the map")) return;
   try {

@@ -934,3 +934,18 @@ body.in-combat .card-link{display:block}
 .enc-difficulty .is-trivial,.enc-difficulty .is-easy{color:var(--green)}
 .enc-difficulty .is-medium{color:var(--gold)}
 .enc-difficulty .is-hard,.enc-difficulty .is-deadly{color:var(--red)}
+
+/* Battle map terrain, movement range and areas. */
+.battle-map.has-image{background-size:100% 100%;background-position:center;border-radius:6px}
+.battle-map.has-image .map-cell{background:rgba(0,0,0,.18);border-color:rgba(255,255,255,.12)}
+.map-cell.is-wall{background:repeating-linear-gradient(45deg,#5b5b66 0 4px,#33333b 4px 8px)!important;border-color:#6b6b77}
+.map-cell.is-difficult::before{content:"";position:absolute;inset:0;background:radial-gradient(circle,rgba(201,162,39,.45) 1.5px,transparent 2px) 0 0/8px 8px;pointer-events:none}
+.map-cell.is-reach{box-shadow:inset 0 0 0 2px var(--green);background:var(--green-dim)}
+.map-cell.is-dash{box-shadow:inset 0 0 0 1px var(--green)}
+.map-cell.is-area{background:rgba(229,57,53,.35)!important;border-color:var(--red)}
+.map-cell.is-origin{outline:2px dashed var(--gold);outline-offset:-2px}
+.map-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.map-tool{display:flex;gap:6px;align-items:center;font-size:.9rem}
+.map-terrain{margin-top:8px}
+.map-terrain summary{cursor:pointer;font-size:.9rem}
+.map-terrain input{flex:1;min-width:0}
