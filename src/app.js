@@ -3921,18 +3921,25 @@ $("undo-hp").onclick = async () => {
   }
   sync();
 };
-async function adjustHp(index, change, status, { sameHit = false, crit = false } = {}) {
+// One hit's damage so far (its weapon damage and its rider), against the HP
+// it found, so the two parts count together for massive damage.
+const hitTotals = new Map();
+async function adjustHp(index, change, status, { sameHit = false, crit = false, hit = null } = {}) {
   const record = hpRecord(index);
   if (!record) { status.textContent = "Set max HP first."; return; }
   const snapshot = { index, record: { ...record }, death: { ...readDeath(index) } };
   state.hp = { ...state.hp, [partyName(index)]: changePartyHp(record, change) };
+  const whole = hit && change < 0 ? hitTotals.get(hit) ?? { before: { ...record }, total: 0 } : null;
+  if (whole) { whole.total += -change; hitTotals.set(hit, whole); }
   // 5e at 0 HP: damage left over after dropping to 0 that equals or beats max
   // HP kills outright; hurt while already down is a death-save failure (two
   // for a critical hit), whoever entered the damage (the DM's Apply too).
   // Stable and hurt again: death saves start over.
   const atZero = change < 0 ? damageAtZero(record, -change, crit) : { dead: false, failures: 0 };
+  // Massive damage from the whole hit: the rider on top of the weapon damage.
+  if (whole && sameHit && damageAtZero(whole.before, whole.total).dead && readDeath(index).failures < 3) atZero.dead = true;
   const others = !(playsHere() && index === Number($("character").value));
-  if (atZero.dead && !sameHit) {
+  if (atZero.dead && (!sameHit || whole)) {
     writeDeath(index, { successes: 0, failures: 3, last: "Massive damage: " + -change + " damage, at least their max HP (" + record.max + ") past 0. Dead." });
     tellTable(index, "💀 takes " + -change + " damage: massive damage, killed outright (the DM can rule otherwise)");
   } else if (atZero.failures && !sameHit) {
@@ -6203,7 +6210,7 @@ function resolveRuling(id, option) {
   addNarration(ruling.source + " deals " + ruling.who + " " + amount + " damage" + (chosen.note ?? "") + (amount !== chosen.amount ? " (Uncanny Dodge)" : "") + ".");
   const sameHit = hitLanded(ruling.hit);
   landHit(ruling.hit);
-  adjustHp(ruling.index, -amount, $("ai-dm-status"), { sameHit, crit: Boolean(ruling.crit) });
+  adjustHp(ruling.index, -amount, $("ai-dm-status"), { sameHit, crit: Boolean(ruling.crit), hit: ruling.hit });
 }
 // The condition an enemy's rider names, if any ("knocked prone" → Prone).
 const RIDER_CONDITIONS = ["Prone", "Poisoned", "Grappled", "Restrained", "Frightened", "Blinded", "Deafened", "Charmed", "Incapacitated", "Stunned", "Paralyzed", "Petrified", "Unconscious"];
@@ -6308,7 +6315,7 @@ function riderRow(rider, critical, index, who, source, landed = { done: false })
     const sameHit = landed.done || hitLanded(landed.id); // the weapon damage of this hit went in first
     landed.done = true;
     landHit(landed.id);
-    adjustHp(index, -amount, status, { sameHit });
+    adjustHp(index, -amount, status, { sameHit, hit: landed.id });
   };
   const full = document.createElement("button");
   full.type = "button";
@@ -6786,7 +6793,7 @@ function enemyCard(enemy) {
             const sameHit = landed.done || hitLanded(landed.id); // the rider of this hit went in first
             landed.done = true;
             landHit(landed.id);
-            adjustHp(index, -amount, status, { sameHit, crit: outcome === "crit" });
+            adjustHp(index, -amount, status, { sameHit, crit: outcome === "crit", hit: landed.id });
           };
           const full = document.createElement("button");
           full.type = "button";

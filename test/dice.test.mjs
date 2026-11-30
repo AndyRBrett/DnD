@@ -1210,3 +1210,12 @@ test("rules audit: enemy attacks feel conditions, damage at 0 HP, Evasion, and l
   assert.equal(legendaryLeft(boss, { round: 2, count: 2 }, legendaryStamp(order, "pc:0", 3, "en:boss")), 0, "spent after its last turn: none until its turn comes again");
   assert.equal(legendaryLeft(boss, { round: 2, count: 2 }, legendaryStamp(order, "en:boss", 3, "en:boss")), 2, "its turn: back");
 });
+
+test("damage at 0 HP: temporary HP soak it first", async () => {
+  const { damageAtZero } = await import("../src/encounter.js");
+  assert.deepEqual(damageAtZero({ hp: 0, max: 30, temp: 5 }, 30), { dead: false, failures: 1 }, "only 25 gets through");
+  assert.deepEqual(damageAtZero({ hp: 0, max: 30, temp: 5 }, 35), { dead: true, failures: 1 });
+  assert.deepEqual(damageAtZero({ hp: 0, max: 30, temp: 5 }, 4), { dead: false, failures: 0 }, "all soaked: no failure");
+  // A hit's weapon damage and rider together: 20 then 30 against 10 HP of 30.
+  assert.equal(damageAtZero({ hp: 10, max: 30, temp: 0 }, 20 + 30).dead, true);
+});

@@ -1750,10 +1750,12 @@ export function enemyAttackMode({ attacker = [], target = [], melee = true, targ
 // after dropping to 0 that equals or beats max HP kills outright; damage
 // while already at 0 is a death-save failure (two for a critical hit), and
 // instant death if it equals or beats max HP.
+// Temporary HP soak damage first, so only what gets through counts.
 export function damageAtZero(record, amount, crit = false) {
   if (!record || amount <= 0) return { dead: false, failures: 0 };
-  if (record.hp <= 0) return { dead: amount >= record.max, failures: crit ? 2 : 1 };
-  const overflow = amount - (record.temp ?? 0) - record.hp;
+  const through = amount - (record.temp ?? 0);
+  if (record.hp <= 0) return through > 0 ? { dead: through >= record.max, failures: crit ? 2 : 1 } : { dead: false, failures: 0 };
+  const overflow = through - record.hp;
   return { dead: overflow > 0 && overflow >= record.max, failures: 0 };
 }
 // Evasion (rogue, monk): against a Dexterity save for half damage, nothing on

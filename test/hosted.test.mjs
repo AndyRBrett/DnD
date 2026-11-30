@@ -435,3 +435,9 @@ test("the battle map: the hosted move locks the map and refuses a taken square; 
   assert.ok(app.includes("const key = tokenAt(visibleTokens(pieces), ...spot);"), "taps see only who's in the fight");
   assert.ok(app.includes("backend.moveToken(room, key, null, null)"), "the host's phone clears stale tokens");
 });
+
+test("massive damage counts a hit's weapon damage and rider together", async () => {
+  const app = await read("src/app.js");
+  assert.ok(app.includes("if (whole && sameHit && damageAtZero(whole.before, whole.total).dead && readDeath(index).failures < 3) atZero.dead = true;"));
+  for (const call of ['adjustHp(index, -amount, status, { sameHit, crit: outcome === "crit", hit: landed.id });', "adjustHp(index, -amount, status, { sameHit, hit: landed.id });", 'hit: ruling.hit });']) assert.ok(app.includes(call), call);
+});
