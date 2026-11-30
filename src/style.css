@@ -618,6 +618,8 @@ button.is-armed{background:var(--red-dim);border:1px solid var(--red-border);col
 .welcome{gap:14px}
 .welcome .display{margin:0}
 .welcome-text{margin:0;font-size:1.08rem;line-height:1.5}
+.welcome-video{display:block;padding:12px 14px;border:1px solid var(--border2);border-radius:12px;font-weight:600;text-align:center;text-decoration:none;color:inherit}
+.welcome-video[hidden]{display:none}
 .welcome-dots{display:flex;gap:6px;justify-content:center}
 .welcome-dots i{width:8px;height:8px;border-radius:50%;background:var(--border2)}
 .welcome-dots i.is-on{background:var(--red);width:22px;border-radius:99px}
