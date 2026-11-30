@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parse, roll, normalize, poolExpression, rollableFrom, keepD20, tableRoll, tablePrompt } from "../src/dice.js";
-import { templates, createEnemies, applyHp, status, standing, rollInitiative, hitPoints, parseHitReport as readHit, hitHandledText, riderText, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes } from "../src/encounter.js";
+import { templates, createEnemies, applyHp, status, standing, rollInitiative, hitPoints, parseHitReport as readHit, hitHandledText, riderText, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, isSaveSpell } from "../src/encounter.js";
 
 // A fixed random source: returns the given faces (1-based) for the next rolls.
 const faces = (sides, ...values) => { const queue = [...values]; return () => (queue.shift() - 1) / sides + 1e-9; };
@@ -55,7 +55,7 @@ test("encounter: templates create numbered enemies with rolled or fixed HP", () 
   assert.equal(hitPoints("45"), 45);
   for (const template of templates) {
     assert.ok(parse(template.hp), template.name + " hp");
-    for (const [, , damage] of template.attacks) assert.ok(parse(damage), template.name + " " + damage);
+    for (const attack of template.attacks) assert.ok(isSaveSpell(attack) || parse(attack[2]), template.name + " " + attack[2]);
   }
 });
 
@@ -635,7 +635,7 @@ test("TV board: the scene in screen-sized passages, and story lines as moments",
 });
 
 test("stock enemies: every one has a CR, rollable stats, and a tier for the party", async () => {
-  const { templates, createEnemies, enemyTier, crValue, enemyRoutine, swingCount, TIERS } = await import("../src/encounter.js");
+  const { templates, createEnemies, enemyTier, crValue, enemyRoutine, swingCount, TIERS, isSaveSpell } = await import("../src/encounter.js");
   const { parse } = await import("../src/dice.js");
   assert.ok(templates.length >= 40);
   assert.equal(new Set(templates.map(template => template.name)).size, templates.length, "no duplicate names");
@@ -644,7 +644,7 @@ test("stock enemies: every one has a CR, rollable stats, and a tier for the part
     assert.ok(TIERS.includes(enemyTier(template, 10)), template.name + " sorts into a tier");
     assert.ok(parse(template.hp), template.name + " HP rolls");
     assert.equal(template.saves.length, 6, template.name + " has six saves");
-    for (const [name, , damage] of template.attacks) assert.ok(parse(damage), template.name + ": " + name + " damage rolls");
+    for (const attack of template.attacks) assert.ok(isSaveSpell(attack) ? parse(attack[3].damage ?? "1") : parse(attack[2]), template.name + ": " + attack[0] + " damage rolls");
     for (const index of template.routine ?? []) assert.ok(template.attacks[index], template.name + " routine points at an attack");
   }
   assert.equal(crValue("1/4"), 0.25);
@@ -1094,4 +1094,40 @@ test("bosses: legendary actions per round, and spells with a saving throw instea
   assert.equal(legendaryLeft({ ...boss, hp: 0 }, undefined, 3), 0, "down: no more");
   assert.equal(legendaryLeft(mook, undefined, 3), 0);
   assert.equal(createEnemies({ name: "Lich", hp: "10", attacks: [], legendary: 9 }, 1)[0].legendary, 3, "at most three");
+});
+
+test("recharge moves: used when ready, rolled back on a d6, kept on the enemy", async () => {
+  const { templates, createEnemies, planTurn, rechargeOf } = await import("../src/encounter.js");
+  const [dragon] = createEnemies(templates.find(template => template.name === "Young Red Dragon"), 1);
+  const breath = dragon.attacks.findIndex(attack => rechargeOf(attack) === 5);
+  assert.ok(breath >= 0, "the stock red dragon breathes fire, recharge 5–6");
+  let plan = planTurn(dragon, () => 1);
+  assert.deepEqual([plan.picks.map(([attack]) => attack[0]), plan.spent, plan.used], [["Fire Breath"], [breath], breath], "first turn: breathe");
+  plan = planTurn({ ...dragon, spent: plan.spent }, () => 4);
+  assert.deepEqual(plan.picks.map(([attack]) => attack[0]), ["Claw (×2)", "Bite"], "4 doesn't bring it back: claws and bite");
+  assert.deepEqual(plan.rolls, [{ name: "Fire Breath", die: 4, back: false }]);
+  plan = planTurn({ ...dragon, spent: plan.spent }, () => 5);
+  assert.equal(plan.used, breath, "5 brings it back, and it breathes again");
+  assert.equal(rechargeOf(["Bite", 7, "2d6", { recharge: 5 }]), 0, "only a save move recharges");
+  assert.deepEqual(planTurn(createEnemies(templates.find(template => template.name === "Guard"), 1)[0]).picks.map(([attack]) => attack[0]), ["Spear"], "no recharge: the usual routine");
+  const vampire = templates.find(template => template.name === "Vampire");
+  assert.equal(createEnemies(vampire, 1)[0].legendary, 3, "the stock vampire has legendary actions");
+});
+
+test("reactions to a hit: Shield turns a close hit into a miss, Uncanny Dodge halves, asked and answered by story lines", async () => {
+  const { hitReaction, sheetNames, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer } = await import("../src/encounter.js");
+  const wizard = "combat | Fire Bolt — +7, 2d10\ncombat | Shield, Magic Missile — reaction: +5 AC\ncheck | Uncanny Dodge — not sure";
+  assert.ok(sheetNames(wizard).has("shield") && !sheetNames(wizard).has("uncanny dodge"), "unconfirmed abilities don't count");
+  assert.deepEqual(hitReaction(wizard, { total: 17, critical: false, ac: 13 }), { name: "Shield", effect: "miss" });
+  assert.equal(hitReaction(wizard, { total: 18, critical: false, ac: 13 }), null, "beat the AC by 5: Shield can't stop it");
+  assert.equal(hitReaction(wizard, { total: 25, critical: true, ac: 13 }), null, "a natural 20 always hits");
+  assert.equal(hitReaction("combat | Shield of Faith — +2 AC", { total: 14, ac: 13 }), null, "not the Shield spell");
+  assert.deepEqual(hitReaction("any | Uncanny Dodge — reaction: halve", { total: 30, critical: true, ac: 15 }), { name: "Uncanny Dodge", effect: "half" });
+  const ask = reactionAskText("Goblin 2's Scimitar", 17, "13", { name: "Shield", effect: "miss" }, "k3f9q");
+  assert.equal(ask, "⚡ Reaction? Goblin 2's Scimitar hits (17 vs AC 13): Shield (+5 AC) would make it miss. · ask k3f9q");
+  assert.deepEqual(reactionAskFrom(ask), { source: "Goblin 2's Scimitar", total: 17, ac: "13", name: "Shield", id: "k3f9q" });
+  assert.deepEqual(reactionAnswer(reactionUsedText("Shield", "k3f9q")), { used: true, name: "Shield", id: "k3f9q" }, "the answer names its ask");
+  assert.deepEqual(reactionAnswer(reactionDeclinedText("k3f9q", "reaction already used")), { used: false, id: "k3f9q" });
+  assert.equal(reactionAnswer("⚡ takes the hit (no reaction)"), null, "no ask named: nothing to settle");
+  assert.equal(reactionAnswer("⚡ Reaction: ready"), null);
 });
