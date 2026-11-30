@@ -7449,6 +7449,8 @@ function drawWelcome() {
   $("welcome-step").textContent = "HOW IT WORKS · " + (welcomeStep + 1) + " OF " + WELCOME_STEPS.length;
   $("welcome-title").textContent = title;
   $("welcome-text").textContent = text;
+  // The 60-second video sits on the first card only.
+  $("welcome-video").hidden = welcomeStep !== 0;
   $("welcome-dots").replaceChildren(...WELCOME_STEPS.map((_, index) => {
     const dot = document.createElement("i");
     if (index === welcomeStep) dot.className = "is-on";
