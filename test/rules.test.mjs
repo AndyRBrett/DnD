@@ -110,3 +110,20 @@ test("every 5e condition has a plain-language rule", async () => {
   for (const condition of conditions) assert.ok(condition.text.length > 40 && condition.icon, condition.name);
   assert.match(conditions.find(condition => condition.name === "Poisoned").roll, /disadvantage/i);
 });
+
+test("app.js: no top-level line calls a const helper before it is declared (a load-time ReferenceError)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const lines = readFileSync(new URL("../src/app.js", import.meta.url), "utf8").split("\n");
+  const declared = new Map();
+  lines.forEach((line, index) => {
+    const match = /^(?:const|let) (\w+) = (?:\([^)]*\)|\w+) =>/.exec(line);
+    if (match) declared.set(match[1], index);
+  });
+  const early = [];
+  lines.forEach((line, index) => {
+    if (/^\s/.test(line) || line.startsWith("//")) return; // only code that runs as the module loads
+    const body = line.replace(/^(?:const|let) \w+ = (?:\([^)]*\)|\w+) =>.*/, "");
+    for (const [name, at] of declared) if (index < at && new RegExp("\\b" + name + "\\(").test(body)) early.push(`${index + 1}: ${name}`);
+  });
+  assert.deepEqual(early, []);
+});

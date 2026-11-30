@@ -631,3 +631,17 @@ test("an AI DM turn's journal changes are read safely, and the prompt keeps secr
   assert.deepEqual((await readAiDm(reply({}), [{ name: "Roan" }])).journal, { quests: [], npcs: [] }, "an older answer without the fields still reads");
   assert.match(aiDmSystem, /Never put secrets the party hasn't learned in the journal/);
 });
+
+test("enemy stat blocks from Claude carry legendary actions and spells with saves", async () => {
+  const { cleanEnemies, enemySchema, aiDmSystem, enemySystem } = await import("../src/advice.js");
+  assert.ok(enemySchema.properties.enemies.items.required.includes("legendary"));
+  const [boss] = cleanEnemies([{ name: "Madame Vey", count: 1, cr: "9", ac: 16, hp: "18d8+36", init: 3, speed: 30, saves: [0, 3, 2, 4, 5, 6], routine: [0],
+    legendary: 7, abilities: "A sorcerer.",
+    attacks: [{ name: "Rapier", hit: 8, damage: "1d8+4", extra_damage: "", extra_type: "", save: "", dc: 0, effect: "" },
+      { name: "Fireball", hit: 0, damage: "0", extra_damage: "8d6", extra_type: "fire", save: "Dex", dc: 15, effect: "half on a success" }] }]);
+  assert.equal(boss.legendary, 3, "clamped to three");
+  assert.deepEqual(boss.attacks[1], ["Fireball", 0, "0", { damage: "8d6", type: "fire", save: "Dex", dc: 15, effect: "half on a success", half: true }]);
+  assert.equal(cleanEnemies([{ name: "Rat", attacks: [] }])[0].legendary, 0);
+  assert.match(enemySystem, /hit 0, damage "0"/);
+  assert.match(aiDmSystem, /legendary \(0 for most; 1 to 3 for a boss/);
+});

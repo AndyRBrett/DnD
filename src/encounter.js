@@ -127,6 +127,16 @@ export function enemyTier(template, partyLevel = 10) {
 export function swingCount(label) {
   return Number(String(label).match(/\([×x](\d)\)/i)?.[1] ?? 1);
 }
+// A spell with a saving throw instead of an attack roll: the attack's own
+// damage is "0" and its rider carries the save and the damage (Fireball:
+// ["Fireball", 0, "0", { save: "Dex", dc: 15, damage: "8d6", type: "fire", half: true }]).
+export const isSaveSpell = attack => String(attack?.[2] ?? "").trim() === "0" && Boolean(attack?.[3]?.save);
+// Legendary actions left this round: used is { round, count } (or nothing yet).
+export function legendaryLeft(enemy, used, round) {
+  const per = Math.max(0, Math.min(3, Number(enemy?.legendary) || 0));
+  if (!per || (enemy?.hp ?? 1) <= 0) return 0;
+  return used?.round === round ? Math.max(0, per - (Number(used.count) || 0)) : per;
+}
 export function enemyRoutine(enemy) {
   const attacks = enemy?.attacks ?? [];
   const picks = (Array.isArray(enemy?.routine) && enemy.routine.length ? enemy.routine : [0]).filter(index => attacks[index]);
@@ -174,6 +184,9 @@ export function createEnemies(stats, count = 1, random, existing = []) {
         rider ? [String(name), Number(hit) || 0, String(damage || ""), rider] : [String(name), Number(hit) || 0, String(damage || "")]),
       abilities: String(stats.abilities ?? ""),
       saves: normalizeSaves(stats.saves),
+      // A boss's legendary actions: one attack each, at the end of another
+      // creature's turn, this many per round (0 for most enemies).
+      ...(Number(stats.legendary) > 0 ? { legendary: Math.min(3, Math.round(Number(stats.legendary))) } : {}),
       initiative: null
     };
   });

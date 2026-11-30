@@ -7,7 +7,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -3474,6 +3474,8 @@ function sheetMaxHp(index) {
   return line ? maxHpFromSheet(line[1]) : null;
 }
 const enemyTargets = new Map(); // enemy id → party index the DM picked
+// Legendary actions used, per boss: { round, count }, kept on the host's phone
+// so a reload mid-round doesn't hand them out again.
 // { low, high, unconfirmed, text } or null: an unconfirmed sheet AC is a
 // range shown as "18–20?" until the DM sets the real number.
 const partyAc = index => acRange(sheets[partyName(index)], hpRecord(index));
@@ -6059,6 +6061,9 @@ $("narrate-clear").onclick = () => { storage.remove(narrateKey()); drawNarration
 const TEMPLATE_KEY = "dnd-enemy-templates";
 const encounterKey = () => "dnd-encounter:" + room;
 const readJson = (key, fallback) => { try { return JSON.parse(storage.get(key) ?? "null") ?? fallback; } catch { return fallback; } };
+// A boss's legendary actions used this round, kept on the host's phone.
+const LEGENDARY_KEY = () => "dnd-legendary:" + room;
+const legendaryUsed = new Map(readJson(LEGENDARY_KEY(), []));
 let enemies = [];
 let encounterLoaded = false;
 const savedTemplates = () => readJson(TEMPLATE_KEY, []);
@@ -6363,6 +6368,22 @@ function enemyCard(enemy) {
     // and the outcome goes into the turn's summary line.
     const rollOne = (swing, auto = null) => {
       const label = times > 1 ? name + " " + swing + " of " + times : name;
+      // A spell with a saving throw: no attack roll; the target saves against
+      // its rider (the damage, half on a success, or its effect).
+      if (isSaveSpell(attackEntry)) {
+        const spell = element("span", "", "✨ " + label + ": " + rider.save + " save, DC " + rider.dc + (rider.damage ? " · " + rider.damage + (rider.type ? " " + rider.type : "") : ""));
+        const parts = [spell];
+        const choice = enemyTargets.get(enemy.id);
+        if (choice !== undefined && choice !== "") {
+          const index = Number(choice);
+          parts.push(riderRow(rider, false, index, partyName(index).replace(/^The /, ""), enemy.name + "'s " + name, { done: false, id: rulingId() }));
+          if (auto) {
+            auto.open = true; // the save is the target's to roll and the DM's to rule
+            auto.rolls.push(rider.save + " save, DC " + rider.dc);
+          }
+        }
+        return parts;
+      }
       const toHit = roll("d20" + (hit >= 0 ? "+" : "") + hit);
       const harm = damage ? roll(damage) : null;
       const critDamage = harm && toHit.critical ? roll(critExpression(damage)) : null;
@@ -6495,6 +6516,38 @@ function enemyCard(enemy) {
     };
     const picker = attacks.querySelector("select.enemy-target");
     attacks.insertBefore(run, picker ? picker.nextSibling : attacks.firstChild);
+    // A boss's legendary actions: one swing of its first attack at the end of
+    // another creature's turn, so many per round.
+    if (Number(enemy.legendary) > 0 && state?.combat) {
+      const left = legendaryLeft(enemy, legendaryUsed.get(enemy.id), state.combat.round);
+      const legend = element("button", "ghost enemy-legendary", "👑 Legendary action (" + left + " of " + enemy.legendary + " left this round)");
+      legend.type = "button";
+      legend.disabled = !left;
+      legend.onclick = () => {
+        const choice = enemyTargets.get(enemy.id);
+        if (choice === undefined || choice === "") {
+          result.replaceChildren(Object.assign(document.createElement("strong"), { className: "verdict", textContent: "Pick a target first (🎯 Target…)." }));
+          result.hidden = false;
+          return;
+        }
+        const round = state.combat.round;
+        if (!legendaryLeft(enemy, legendaryUsed.get(enemy.id), round)) return;
+        const used = legendaryUsed.get(enemy.id);
+        legendaryUsed.set(enemy.id, { round, count: (used?.round === round ? used.count : 0) + 1 });
+        storage.set(LEGENDARY_KEY(), JSON.stringify([...legendaryUsed]));
+        const index = Number(choice);
+        const [entry] = routine[0];
+        const auto = { rolls: [], damage: 0, open: false };
+        const one = element("div", "enemy-swing");
+        one.append(...rollers.get(entry)(1, auto));
+        result.replaceChildren(one);
+        result.hidden = false;
+        tellTable(index, "👑 " + enemy.name + " takes a legendary action: " + entry[0].replace(/\s*\([×x]\d\)/i, "") + " at " + partyName(index).replace(/^The /, "") + ": " + auto.rolls.join(", ")
+          + (auto.damage ? " · " + auto.damage + " damage" : "") + (auto.open ? " · the DM is deciding the rest" : ""));
+        drawEncounter();
+      };
+      attacks.insertBefore(legend, run.nextSibling);
+    }
   }
 
   const addCondition = document.createElement("select");
@@ -7684,7 +7737,8 @@ const aiDmPace = () => (storage.get(AI_DM_PACE) in AI_DM_PACES ? storage.get(AI_
 let aiDmNotesLoaded = false;
 let aiDmBusy = false;
 let aiDmNextStep = 0;
-let aiDmAwait = null; // after another screen took a turn: { scene: the newest update then, until }
+let aiDmAwait = null;
+let aiDmLastTurn = null; // the fight turn the autopilot last saw, to catch a player's turn ending // after another screen took a turn: { scene: the newest update then, until }
 let aiDmFightSeen = 0;
 // The enemy turn the autopilot already ran ("en:<id>@<round>"), kept on this
 // phone so a reload doesn't run the same enemy's attacks twice.
@@ -8214,6 +8268,28 @@ function aiDmFightStep(now) {
       return true;
     }
     return false;
+  }
+  // A player's turn just ended: a boss with legendary actions left this round
+  // takes one (one swing of its first attack) at the party, targeted the
+  // same way as its own turn.
+  const turnNow = combat.turn + "@" + combat.round;
+  const turnBefore = aiDmLastTurn;
+  aiDmLastTurn = turnNow;
+  if (turnBefore && turnBefore !== turnNow && turnBefore.startsWith("pc:")) {
+    const boss = enemies.find(enemy => enemy.hp > 0 && enemy.attacks?.length && legendaryLeft(enemy, legendaryUsed.get(enemy.id), combat.round) > 0);
+    const targets = order.filter(entry => entry.kind === "pc" && (hpRecord(entry.character)?.hp ?? 1) > 0);
+    const target = boss && targets[enemyTargetIndex(targets.map(entry => ({ hp: hpRecord(entry.character)?.hp ?? 1, max: hpRecord(entry.character)?.max ?? 1 })), aiDmDifficulty())];
+    if (boss && target) {
+      enemyTargets.set(boss.id, String(target.character));
+      drawEncounter();
+      const legend = document.querySelector('article.enemy[data-enemy="' + CSS.escape(String(boss.id)) + '"] button.enemy-legendary:not(:disabled)');
+      if (legend) {
+        legend.click();
+        aiDmLog("👑 " + boss.name + " takes a legendary action at " + target.name.replace(/^The /, "") + ".");
+        aiDmNextStep = now + 3000;
+        return true;
+      }
+    }
   }
   // Mid-round narration: after a few attacks, or at once for a big moment
   // (someone drops, a critical hit, a death save), never sooner than 15
