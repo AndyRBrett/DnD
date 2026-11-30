@@ -368,3 +368,14 @@ test("reaction asks: one per turn or multiattack tap, Shield covers the turn's l
   // Shield answered after a reload still clears that hit's rider.
   assert.ok(app.includes('if (chosen?.reaction === "Shield") for (const other of openRulings().filter(entry => entry.hit === ruling.hit)) settleRuling(other.id);'));
 });
+
+test("level up sends the recorded numbers, never lowers max HP, and says when a built-in sheet keeps its attack numbers", async () => {
+  const app = await read("src/app.js");
+  assert.ok(app.includes('backend.dmAsk(room, "levelup", levelupPrompt(member.name, level, $("lvl-wishes").value), levelupStats(index))'));
+  assert.ok(app.includes("hp: oldMax ? Math.max(oldMax, answer.hp) : answer.hp"));
+  const stats = app.slice(app.indexOf("function levelupStats(index) {"), app.indexOf("function drawLevelup() {"));
+  for (const piece of ['"Max HP: "', '"Ability scores: "', '"Combat: "']) assert.ok(stats.includes(piece), piece);
+  assert.ok(app.includes("attack card and spell slots come from the app's built-in sheet and keep their current numbers"));
+  const { levelupSystem } = await import("../src/advice.js");
+  assert.match(levelupSystem, /TABLE STATE holds the character's numbers as the table has them recorded/);
+});

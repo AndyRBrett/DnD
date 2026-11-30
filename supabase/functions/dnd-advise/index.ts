@@ -5,7 +5,7 @@
 // the room is live, and the limits allow it (or returns a cached answer). The
 // Claude call uses this project's ANTHROPIC_API_KEY secret; the answer is cached
 // with the service role. advice.js is a copy of src/advice.js (npm test checks).
-import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm } from "./advice.js";
+import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm } from "./advice.js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -285,7 +285,8 @@ async function answerDm(req: Request, reply: (body: unknown, status?: number) =>
   try {
     const story = await loadStory(code);
     const recap = await currentRecap(code, story);
-    const party = (room.party ?? []).map((member: { name: string; role?: string }) => ({ name: member.name, role: member.role ?? "" }));
+    // A level-up reads the full sheets (dmRequest sends only the one it names).
+    const party = (room.party ?? []).map((member: { name: string; role?: string; moves?: string }) => ({ name: member.name, role: member.role ?? "", ...(mode === "levelup" ? { moves: member.moves ?? "" } : {}) }));
     const scenes = story.scenes.length ? story.scenes : room.scenes ?? [];
     const actions = story.actions.length ? story.actions : room.actions ?? [];
     if (mode === "run") {
@@ -303,7 +304,7 @@ async function answerDm(req: Request, reply: (body: unknown, status?: number) =>
       ...dmRequest(ANTHROPIC_API_KEY, mode, { scenes, history: story.history, actions, party, prompt, table, recap }),
       signal: AbortSignal.timeout(60000)
     });
-    const read = { enemies: readEnemies, adventure: readAdventure, character: readCharacter, chapter: readChapter }[mode] ?? readDmHelp;
+    const read = { enemies: readEnemies, adventure: readAdventure, character: readCharacter, chapter: readChapter, levelup: readLevelup }[mode] ?? readDmHelp;
     const answer = await read(response, tokens.onUsage);
     await tokens.flush();
     return reply(answer);
