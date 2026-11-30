@@ -275,3 +275,12 @@ test("the battle map: anyone moves a character's token, only the host moves enem
   assert.equal((await post(map, { reset: true }, { "x-table-host": room.host })).status, 200);
   assert.deepEqual((await call(map)).body, {});
 });
+
+test("the battle map: a square holds one token, so two phones can't both take it", async () => {
+  const room = (await call("/api/rooms", { method: "POST", headers: { "x-table-action": "create" } })).body;
+  const map = "/api/rooms/" + room.code + "/map";
+  assert.equal((await post(map, { key: "pc:Arcturus", x: 4, y: 4 })).status, 200);
+  assert.equal((await post(map, { key: "pc:Roan", x: 4, y: 4 })).status, 409, "taken");
+  assert.equal((await post(map, { key: "pc:Arcturus", x: 4, y: 4 })).status, 200, "staying put is fine");
+  assert.deepEqual((await call(map)).body, { "pc:Arcturus": [4, 4] });
+});

@@ -308,8 +308,10 @@ const endpoints = {
     if (!off && (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x > 29 || y < 0 || y > 29)) return json({ error: "That square is off the map." }, 400);
     const row = await db.prepare("SELECT tokens FROM map WHERE code = ?").bind(code).first();
     const tokens = row ? JSON.parse(row.tokens) : {};
+    if (!off && Object.entries(tokens).some(([other, spot]) => other !== key && spot[0] === x && spot[1] === y)) return json({ error: "Someone is already on that square." }, 409);
+    if (!off && !(key in tokens) && Object.keys(tokens).length >= 60) return json({ error: "The map is full." }, 400);
     if (off) delete tokens[key];
-    else if (key in tokens || Object.keys(tokens).length < 60) tokens[key] = [x, y];
+    else tokens[key] = [x, y];
     await db.prepare("INSERT OR REPLACE INTO map (code, tokens) VALUES (?, ?)").bind(code, JSON.stringify(tokens)).run();
     return json({ ok: true });
   },

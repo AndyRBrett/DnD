@@ -3071,6 +3071,14 @@ async function loadMap(force = false) {
     mapTokens = cleanMap(data);
   } catch { return; }
   if (isHost && !boardMode) {
+    // Tokens of enemies removed from the fight, or characters sitting out,
+    // come off the map so they don't hold a square.
+    const here = new Set(mapPieces().map(piece => piece.key));
+    for (const key of Object.keys(mapTokens).filter(key => !here.has(key))) {
+      mapTokens = { ...mapTokens };
+      delete mapTokens[key];
+      backend.moveToken(room, key, null, null).catch(() => {});
+    }
     // Enemies that joined the fight later (reinforcements) step onto the map.
     if (Object.keys(mapTokens).length && mapPieces().some(piece => piece.kind === "en" && piece.status !== "down" && !mapTokens[piece.key])) placeEveryone(true);
     zonesFromMap();
@@ -3096,14 +3104,18 @@ function mapPieces() {
   return [...party, ...foes];
 }
 const canMoveToken = piece => Boolean(piece) && !ended && (isHost || (piece.kind === "pc" && piece.index === myIndex()));
+// Only tokens of who's in the fight now: a removed enemy or a character
+// sitting out never hides or blocks a square.
+const visibleTokens = (pieces = mapPieces()) => Object.fromEntries(pieces.filter(piece => mapTokens[piece.key]).map(piece => [piece.key, mapTokens[piece.key]]));
 function mapCells(pieces, interactive) {
   const byKey = new Map(pieces.map(piece => [piece.key, piece]));
+  const shown = visibleTokens(pieces);
   const picked = interactive && mapPick && mapTokens[mapPick] ? mapTokens[mapPick] : null;
   const cells = [];
   for (let y = 0; y < MAP_ROWS; y++) for (let x = 0; x < MAP_COLS; x++) {
     const cell = element(interactive ? "button" : "div", "map-cell");
     if (interactive) { cell.type = "button"; cell.dataset.x = String(x); cell.dataset.y = String(y); }
-    const key = tokenAt(mapTokens, x, y);
+    const key = tokenAt(shown, x, y);
     const piece = key ? byKey.get(key) : null;
     if (piece) {
       const mine = interactive && piece.kind === "pc" && piece.index === myIndex();
@@ -3193,7 +3205,7 @@ async function placeEveryone(enemiesOnly = false) {
 async function placeAll(enemiesOnly) {
   const pieces = mapPieces().filter(piece => piece.status !== "down" && (!enemiesOnly || piece.kind === "en"));
   const zones = new Map(enemies.map(enemy => ["en:" + enemy.id, zoneOf(enemy)]));
-  const moves = mapSetup(mapTokens, pieces.filter(piece => piece.kind === "pc").map(piece => piece.key),
+  const moves = mapSetup(visibleTokens(), pieces.filter(piece => piece.kind === "pc").map(piece => piece.key),
     pieces.filter(piece => piece.kind === "en").map(piece => [piece.key, zones.get(piece.key) ?? "Melee"]));
   for (const [key, x, y] of moves) mapTokens = { ...mapTokens, [key]: [x, y] };
   drawMap();
@@ -3204,8 +3216,8 @@ $("battle-map").onclick = event => {
   const cell = event.target.closest(".map-cell");
   if (!cell) return;
   const spot = [Number(cell.dataset.x), Number(cell.dataset.y)];
-  const key = tokenAt(mapTokens, ...spot);
   const pieces = mapPieces();
+  const key = tokenAt(visibleTokens(pieces), ...spot);
   if (key) {
     const piece = pieces.find(entry => entry.key === key);
     if (key === mapPick) mapPick = null;

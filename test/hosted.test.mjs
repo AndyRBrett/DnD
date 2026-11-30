@@ -426,3 +426,12 @@ test("the battle map: shared through migration 0027, players move only their own
   const backend = await read("src/backend.js");
   assert.match(backend, /async map\(code\) \{\s*try \{ return await rpc\("dnd_map_get"/, "null before the migration");
 });
+
+test("the battle map: the hosted move locks the map and refuses a taken square; stale tokens never block one", async () => {
+  const sql = await read("supabase/migrations/0027_dnd_map.sql");
+  assert.match(sql, /select tokens into current from public\.dnd_maps where code = r\.code for update;/);
+  assert.match(sql, /raise exception 'Someone is already on that square\.'/);
+  const app = await read("src/app.js");
+  assert.ok(app.includes("const key = tokenAt(visibleTokens(pieces), ...spot);"), "taps see only who's in the fight");
+  assert.ok(app.includes("backend.moveToken(room, key, null, null)"), "the host's phone clears stale tokens");
+});
