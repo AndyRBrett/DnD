@@ -378,6 +378,8 @@ test("level up sends the recorded numbers, never lowers max HP, and says when a 
   assert.ok(app.includes("attack card and spell slots come from the app's built-in sheet and keep their current numbers"));
   const { levelupSystem } = await import("../src/advice.js");
   assert.match(levelupSystem, /TABLE STATE holds the character's numbers as the table has them recorded/);
+});
+
 test("lair and phase: once a round on the card and from the autopilot, the phase told to the table once with recharge back", async () => {
   const app = await read("src/app.js");
   assert.ok(app.includes("lair.disabled = enemy.hp <= 0 || lairUsed.get(enemy.id) === round;"));
