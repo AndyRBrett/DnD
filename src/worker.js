@@ -297,7 +297,18 @@ const endpoints = {
     const host = request.headers.get("x-table-host") === room.host;
     if (body?.reset) {
       if (!host) return json({ error: "Only the host can make changes." }, 403);
-      await db.prepare("DELETE FROM map WHERE code = ?").bind(code).run();
+      await db.prepare("UPDATE map SET tokens = '{}' WHERE code = ?").bind(code).run();
+      return json({ ok: true });
+    }
+    // The room's layout (walls, difficult terrain, a picture): host only.
+    if (body?.terrain !== undefined) {
+      if (!host) return json({ error: "Only the host can make changes." }, 403);
+      const terrain = body.terrain;
+      const image = String(terrain?.image ?? "");
+      if (!terrain || typeof terrain !== "object" || Array.isArray(terrain) || !Array.isArray(terrain.walls ?? []) || !Array.isArray(terrain.difficult ?? [])
+        || JSON.stringify(terrain).length > 6000 || (image && !/^https:\/\/\S{1,490}$/.test(image))) return json({ error: "Invalid terrain." }, 400);
+      await db.prepare("INSERT OR IGNORE INTO map (code) VALUES (?)").bind(code).run();
+      await db.prepare("UPDATE map SET terrain = ? WHERE code = ?").bind(JSON.stringify({ image, walls: terrain.walls ?? [], difficult: terrain.difficult ?? [] }), code).run();
       return json({ ok: true });
     }
     const key = String(body?.key ?? "");
@@ -312,7 +323,8 @@ const endpoints = {
     if (!off && !(key in tokens) && Object.keys(tokens).length >= 60) return json({ error: "The map is full." }, 400);
     if (off) delete tokens[key];
     else tokens[key] = [x, y];
-    await db.prepare("INSERT OR REPLACE INTO map (code, tokens) VALUES (?, ?)").bind(code, JSON.stringify(tokens)).run();
+    await db.prepare("INSERT OR IGNORE INTO map (code) VALUES (?)").bind(code).run();
+    await db.prepare("UPDATE map SET tokens = ? WHERE code = ?").bind(JSON.stringify(tokens), code).run();
     return json({ ok: true });
   },
   async resources(request, db, room) {
@@ -429,8 +441,8 @@ export default {
       }
       // The battle map: anyone at the table reads it; reading isn't activity.
       if (operation === "map" && request.method === "GET") {
-        const row = await env.DB.prepare("SELECT tokens FROM map WHERE code = ?").bind(code).first();
-        return json(row ? JSON.parse(row.tokens) : {});
+        const row = await env.DB.prepare("SELECT tokens, terrain FROM map WHERE code = ?").bind(code).first();
+        return json(row ? { ...JSON.parse(row.tokens), _terrain: JSON.parse(row.terrain || "{}") } : {});
       }
       // A phone saying who it's playing isn't table activity: it doesn't keep the table open.
       if (operation === "here" && request.method === "POST") return await endpoints.here(request, room, code);

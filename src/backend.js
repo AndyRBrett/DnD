@@ -94,6 +94,7 @@ function localBackend() {
     map: code => call("/" + code + "/map"),
     moveToken: (code, key, x, y) => post(code, "map", { key, x: x ?? null, y: y ?? null }),
     resetMap: code => post(code, "map", { reset: true }),
+    saveTerrain: (code, terrain) => post(code, "map", { terrain }),
     here: (code, character) => post(code, "here", { character, phone: phoneId() }, false),
     deleteScene: (code, id) => post(code, "scene", { id, delete: true }),
     setHp: (code, character, { hp, max, temp, ac }) => post(code, "hp", { character, hp, max, temp, ac }, false),
@@ -214,6 +215,7 @@ function hostedBackend({ url, anonKey }) {
     },
     moveToken: (code, key, x, y) => rpc("dnd_map_move", { p_code: code, p_key: key, p_x: x ?? null, p_y: y ?? null }),
     resetMap: code => rpc("dnd_map_reset", { p_code: code }),
+    saveTerrain: (code, terrain) => rpc("dnd_map_terrain", { p_code: code, p_terrain: terrain }),
     // What this table's Claude calls and voice clips have used (host only).
     // Null until supabase/migrations/0026 runs.
     async costs(code) {

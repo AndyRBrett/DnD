@@ -259,21 +259,23 @@ test("the journal: everyone reads it, only the host saves it, campaign tables sh
   assert.deepEqual((await call("/api/rooms/" + practice.code + "/journal")).body, {}, "a practice table has its own");
 });
 
+const tokensOf = ({ _terrain, ...tokens }) => tokens;
+
 test("the battle map: anyone moves a character's token, only the host moves enemies or clears it, one token at a time", async () => {
   const room = (await call("/api/rooms", { method: "POST", headers: { "x-table-action": "create" } })).body;
   const map = "/api/rooms/" + room.code + "/map";
-  assert.deepEqual((await call(map)).body, {});
+  assert.deepEqual(tokensOf((await call(map)).body), {});
   assert.equal((await post(map, { key: "pc:Arcturus", x: 1, y: 3 })).status, 200, "a player moves a character");
   assert.equal((await post(map, { key: "en:abc", x: 2, y: 3 })).status, 403, "players can't move enemies");
   assert.equal((await post(map, { key: "en:abc", x: 2, y: 3 }, { "x-table-host": room.host })).status, 200);
   assert.equal((await post(map, { key: "pc:Roan", x: 30, y: 0 })).status, 400, "off the map");
   assert.equal((await post(map, { key: "npc:x", x: 1, y: 1 })).status, 400, "not a token");
-  assert.deepEqual((await call(map)).body, { "pc:Arcturus": [1, 3], "en:abc": [2, 3] });
+  assert.deepEqual(tokensOf((await call(map)).body), { "pc:Arcturus": [1, 3], "en:abc": [2, 3] });
   assert.equal((await post(map, { key: "pc:Arcturus", x: null })).status, 200, "taken off the map");
-  assert.deepEqual((await call(map)).body, { "en:abc": [2, 3] });
+  assert.deepEqual(tokensOf((await call(map)).body), { "en:abc": [2, 3] });
   assert.equal((await post(map, { reset: true })).status, 403, "only the host clears it");
   assert.equal((await post(map, { reset: true }, { "x-table-host": room.host })).status, 200);
-  assert.deepEqual((await call(map)).body, {});
+  assert.deepEqual(tokensOf((await call(map)).body), {});
 });
 
 test("the battle map: a square holds one token, so two phones can't both take it", async () => {
@@ -282,5 +284,17 @@ test("the battle map: a square holds one token, so two phones can't both take it
   assert.equal((await post(map, { key: "pc:Arcturus", x: 4, y: 4 })).status, 200);
   assert.equal((await post(map, { key: "pc:Roan", x: 4, y: 4 })).status, 409, "taken");
   assert.equal((await post(map, { key: "pc:Arcturus", x: 4, y: 4 })).status, 200, "staying put is fine");
-  assert.deepEqual((await call(map)).body, { "pc:Arcturus": [4, 4] });
+  assert.deepEqual(tokensOf((await call(map)).body), { "pc:Arcturus": [4, 4] });
+});
+
+test("the battle map's terrain: walls, difficult terrain and a picture, host only, kept when a fight clears the tokens", async () => {
+  const room = (await call("/api/rooms", { method: "POST", headers: { "x-table-action": "create" } })).body;
+  const map = "/api/rooms/" + room.code + "/map";
+  const terrain = { image: "https://example.com/tavern.png", walls: [[3, 0], [3, 1]], difficult: [[5, 5]] };
+  assert.equal((await post(map, { terrain })).status, 403, "players can't change it");
+  assert.equal((await post(map, { terrain: { ...terrain, image: "javascript:alert(1)" } }, { "x-table-host": room.host })).status, 400, "only an https picture");
+  assert.equal((await post(map, { terrain }, { "x-table-host": room.host })).status, 200);
+  assert.equal((await post(map, { key: "pc:Roan", x: 1, y: 1 })).status, 200);
+  assert.equal((await post(map, { reset: true }, { "x-table-host": room.host })).status, 200);
+  assert.deepEqual((await call(map)).body, { _terrain: terrain }, "the tokens go, the layout stays");
 });
