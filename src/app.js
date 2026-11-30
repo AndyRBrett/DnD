@@ -8423,7 +8423,8 @@ const AI_DM_MOVES = {
   twist: "Introduce a twist that raises the stakes, consistent with the adventure notes and what's already been revealed.",
   spotlight: "Give the character who has done the least lately a moment that suits their sheet: a hook, a choice, or a question only they can answer.",
   shop: "Open a shop or a merchant the party can trade with here, fitting the place: describe the merchant in a line, then list four to eight items that suit the party, each with a price in gold pieces (\"Potion of Healing, 50 gp\"). Players buy from their Inventory card; their gold is tracked.",
-  wrap: "Bring tonight's session to a satisfying pause: resolve the current moment, start no new fight, and end on a hook for next time."
+  wrap: "Bring tonight's session to a satisfying pause: resolve the current moment, start no new fight, and end on a hook for next time.",
+  downtime: "Downtime: days or weeks pass between adventures, as fits the story. Resolve what each character said they'd do with the time (training, crafting, research, work, carousing, contacts): one or two sentences each on what came of it, asking for a roll only where luck or skill matters. Say gold spent or earned in the narration, give finds as loot, and put new leads in the journal. For anyone who hasn't said, offer a short hook from the story instead of choosing for them. End on what's next."
 };
 // The move goes first and the host's own steer is trimmed to fit, so the
 // 600-character limit downstream never cuts the move.
