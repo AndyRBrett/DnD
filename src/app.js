@@ -3507,6 +3507,9 @@ function drawTurnConditions(isMyTurn) {
 }
 function drawCombat() {
   drawHp();
+  // Every table update, sit-out and roster change comes through here, and
+  // drawEncounter (after the saved enemies load) ends here too.
+  if (isHost && encounterLoaded) drawDifficulty();
   drawMap();
   drawEffects();
   drawHitReport();
@@ -7058,7 +7061,6 @@ function drawDifficulty() {
   renderInto(line, html);
 }
 function drawEncounter() {
-  drawDifficulty();
   if (!encounterLoaded) {
     enemies = readJson(encounterKey(), []);
     encounterLoaded = true;

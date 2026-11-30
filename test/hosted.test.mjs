@@ -441,3 +441,11 @@ test("massive damage counts a hit's weapon damage and rider together", async () 
   assert.ok(app.includes("if (whole && sameHit && damageAtZero(whole.before, whole.total).dead && readDeath(index).failures < 3) atZero.dead = true;"));
   for (const call of ['adjustHp(index, -amount, status, { sameHit, crit: outcome === "crit", hit: landed.id });', "adjustHp(index, -amount, status, { sameHit, hit: landed.id });", 'hit: ruling.hit });']) assert.ok(app.includes(call), call);
 });
+
+test("the difficulty meter follows the party: redrawn with the fight (sit-outs, roster changes) and after saved enemies load", async () => {
+  const app = await read("src/app.js");
+  const combat = app.slice(app.indexOf("function drawCombat() {"), app.indexOf("function drawCombat() {") + 400);
+  assert.ok(combat.includes("if (isHost && encounterLoaded) drawDifficulty();"));
+  const encounter = app.slice(app.indexOf("function drawEncounter() {"), app.indexOf("function drawEncounter() {") + 120);
+  assert.ok(!encounter.includes("drawDifficulty"), "not before the saved enemies are read");
+});
