@@ -385,7 +385,7 @@ test("lair and phase: once a round on the card and from the autopilot, the phase
   assert.ok(app.includes("lair.disabled = enemy.hp <= 0 || lairUsed.get(enemy.id) === round;"));
   assert.ok(app.includes("if (lairUsed.get(enemy.id) === state.combat.round) return;"));
   const step = app.slice(app.indexOf("function aiDmFightStep(now)"));
-  assert.ok(step.indexOf("const lairBoss = enemies.find(") > 0 && step.indexOf("const lairBoss") < step.indexOf("legendaryLeft(enemy, legendaryUsed.get(enemy.id), combat.round) > 0"), "the lair goes first in the round");
+  assert.ok(step.indexOf("const lairBoss = enemies.find(") > 0 && step.indexOf("const lairBoss") < step.indexOf("const boss = enemies.find("), "the lair goes first in the round");
   const save = app.slice(app.indexOf("function saveEncounter() {"));
   assert.ok(save.indexOf("enemies.some(phaseDue)") < save.indexOf("storage.set(encounterKey()"), "the phase is marked before the encounter is saved");
   assert.ok(app.includes("enemies = enemies.map(enemy => phaseDue(enemy) ? { ...enemy, phased: true, spent: [] } : enemy);"));
@@ -434,4 +434,10 @@ test("the battle map: the hosted move locks the map and refuses a taken square; 
   const app = await read("src/app.js");
   assert.ok(app.includes("const key = tokenAt(visibleTokens(pieces), ...spot);"), "taps see only who's in the fight");
   assert.ok(app.includes("backend.moveToken(room, key, null, null)"), "the host's phone clears stale tokens");
+});
+
+test("massive damage counts a hit's weapon damage and rider together", async () => {
+  const app = await read("src/app.js");
+  assert.ok(app.includes("if (whole && sameHit && damageAtZero(whole.before, whole.total).dead && readDeath(index).failures < 3) atZero.dead = true;"));
+  for (const call of ['adjustHp(index, -amount, status, { sameHit, crit: outcome === "crit", hit: landed.id });', "adjustHp(index, -amount, status, { sameHit, hit: landed.id });", 'hit: ruling.hit });']) assert.ok(app.includes(call), call);
 });

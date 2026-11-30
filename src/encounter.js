@@ -207,7 +207,17 @@ export const lairAction = (enemy, round) => enemy?.lair?.length ? enemy.lair[(Ma
 // still standing).
 export const phaseDue = enemy => Boolean(enemy?.phase) && !enemy.phased && enemy.hp > 0 && enemy.hp <= Math.floor((enemy.maxHp ?? 0) / 2);
 export const phaseLine = enemy => "🔥 " + enemy.name + " is bloodied, and the fight changes: " + enemy.phase;
-// Legendary actions left this round: used is { round, count } (or nothing yet).
+// Legendary actions come back at the start of the boss's own turn. Its
+// "stamp" is the round its latest turn began in: this round once the order
+// has reached it, otherwise last round. legendaryLeft compares against it.
+export function legendaryStamp(order, turn, round, key) {
+  const mine = order.findIndex(entry => entry.key === key);
+  const now = order.findIndex(entry => entry.key === turn);
+  if (mine < 0 || now < 0) return round;
+  return now >= mine ? round : round - 1;
+}
+// Legendary actions left since the boss's last turn began: used is
+// { round: the stamp they were used under, count } (or nothing yet).
 export function legendaryLeft(enemy, used, round) {
   const per = Math.max(0, Math.min(3, Number(enemy?.legendary) || 0));
   if (!per || (enemy?.hp ?? 1) <= 0) return 0;
@@ -1698,4 +1708,61 @@ export function mapSetup(tokens, partyKeys, enemyZones) {
   const column = { Melee: 2, Near: 6, Far: 10 };
   for (const [key, zone] of enemyZones) put(key, column[zone] ?? 3);
   return moves;
+}
+
+// ── Conditions on an enemy's attack (5e) ──
+// A character's conditions as the story tells them: "is Prone ⤵️", "is no
+// longer Prone", "has Exhaustion level 2" lines under their name, replayed
+// in order. names: the condition names the app knows.
+export function storyConditions(actions = [], name, names = []) {
+  const held = new Set();
+  for (const action of [...actions].filter(action => action.name === name).sort((a, b) => Number(a.id) - Number(b.id))) {
+    const text = String(action.text ?? "");
+    const off = text.match(/^is no longer (\w+)/u);
+    const on = !off && text.match(/^is (\w+)\b/u);
+    const said = String(off?.[1] ?? on?.[1] ?? "").toLowerCase();
+    const known = names.find(entry => entry.toLowerCase() === said);
+    if (!known) continue;
+    if (off) held.delete(known); else held.add(known);
+  }
+  return held;
+}
+// Advantage or disadvantage on an enemy's attack roll from conditions on
+// either side; both cancel out. melee: the enemy is within 5 ft (a Prone
+// target is easier up close, harder from afar). A hit from within 5 ft on a
+// Paralyzed or Unconscious target (a character at 0 HP is unconscious) is a
+// critical hit. Returns { mode, why: [reasons], autoCrit }.
+export function enemyAttackMode({ attacker = [], target = [], melee = true, targetDown = false } = {}) {
+  const has = (list, name) => [...list].includes(name);
+  const advantage = [];
+  const disadvantage = [];
+  for (const name of ["Poisoned", "Blinded", "Restrained", "Prone"]) if (has(attacker, name)) disadvantage.push("it is " + name);
+  if (has(attacker, "Invisible")) advantage.push("it is Invisible");
+  for (const name of ["Blinded", "Restrained", "Stunned", "Paralyzed", "Petrified", "Unconscious"]) if (has(target, name)) advantage.push("the target is " + name);
+  if (targetDown && !has(target, "Unconscious")) advantage.push("the target is down (unconscious)");
+  if (has(target, "Prone")) (melee ? advantage : disadvantage).push("the target is Prone" + (melee ? "" : " and it attacks from afar"));
+  if (has(target, "Invisible")) disadvantage.push("the target is Invisible");
+  const mode = advantage.length && !disadvantage.length ? "advantage" : disadvantage.length && !advantage.length ? "disadvantage" : "normal";
+  const autoCrit = melee && (targetDown || has(target, "Paralyzed") || has(target, "Unconscious"));
+  return { mode, why: [...advantage.map(reason => "advantage: " + reason), ...disadvantage.map(reason => "disadvantage: " + reason)], autoCrit };
+}
+// Damage to a character (5e): returns what it does at 0 HP. Damage left over
+// after dropping to 0 that equals or beats max HP kills outright; damage
+// while already at 0 is a death-save failure (two for a critical hit), and
+// instant death if it equals or beats max HP.
+// Temporary HP soak damage first, so only what gets through counts.
+export function damageAtZero(record, amount, crit = false) {
+  if (!record || amount <= 0) return { dead: false, failures: 0 };
+  const through = amount - (record.temp ?? 0);
+  if (record.hp <= 0) return through > 0 ? { dead: through >= record.max, failures: crit ? 2 : 1 } : { dead: false, failures: 0 };
+  const overflow = through - record.hp;
+  return { dead: overflow > 0 && overflow >= record.max, failures: 0 };
+}
+// Evasion (rogue, monk): against a Dexterity save for half damage, nothing on
+// a success and half on a failure. Returns the [failed, saved] amounts.
+export function saveDamage(amount, rider, moves = "") {
+  const evasion = rider?.save === "Dex" && rider?.half && sheetNames(moves).has("evasion");
+  const failed = evasion ? Math.floor(amount / 2) : amount;
+  const saved = evasion ? 0 : rider?.half ? Math.floor(amount / 2) : 0;
+  return { failed, saved, evasion };
 }

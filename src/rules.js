@@ -400,8 +400,8 @@ export const basics = [
   ["Bonus action", "Only available when something specific grants it, like Healing Word, Rage, or Spiritual Weapon. One per turn."],
   ["Reaction", "One per round, used off your turn, like an opportunity attack, Warding Flare, or Absorb Elements."],
   ["Critical hit", "A natural 20 on an attack always hits, and you roll the damage dice twice."],
-  ["Death saves", "At 0 HP you fall unconscious. Each turn roll a d20: 10 or higher is a success, 9 or lower a failure. Three successes stabilize you, three failures and you die. Any healing brings you back up."],
-  ["Short and long rest", "A short rest (1 hour) lets you spend Hit Dice to heal and restores some features. A long rest (8 hours) restores HP, spell slots, and most features."]
+  ["Death saves", "At 0 HP you fall unconscious. Each turn roll a d20: 10 or higher is a success, 9 or lower a failure; a natural 1 counts as two failures, and a natural 20 brings you back with 1 HP. Three successes stabilize you, three failures and you die. Taking damage at 0 HP is a failure (two from a critical hit), and damage at least your HP maximum kills outright. Any healing brings you back up."],
+  ["Short and long rest", "A short rest (1 hour) lets you spend Hit Dice to heal and restores some features. A long rest (8 hours) restores HP, spell slots, most features, and half your Hit Dice."]
 ];
 
 const norm = text => text.toLowerCase().replace(/[’']/g, "").replace(/\([^)]*\)/g, " ").replace(/[^a-z0-9/ ]+/g, " ").replace(/\s+/g, " ").trim();
