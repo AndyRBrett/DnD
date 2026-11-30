@@ -6701,7 +6701,10 @@ function enemyCard(enemy) {
         result.hidden = false;
         tellTable(index, "👑 " + enemy.name + " takes a legendary action: " + entry[0].replace(/\s*\([×x]\d\)/i, "") + " at " + partyName(index).replace(/^The /, "") + ": " + auto.rolls.join(", ")
           + (auto.damage ? " · " + auto.damage + " damage" : "") + (auto.open ? " · the DM is deciding the rest" : ""));
-        drawEncounter();
+        // Updated in place: a redraw would take the hit's buttons off the card.
+        const leftNow = legendaryLeft(enemy, legendaryUsed.get(enemy.id), round);
+        legend.textContent = "👑 Legendary action (" + leftNow + " of " + enemy.legendary + " left this round)";
+        legend.disabled = !leftNow;
       };
       attacks.insertBefore(legend, run.nextSibling);
     }
@@ -6733,7 +6736,9 @@ function enemyCard(enemy) {
       result.hidden = false;
       tellTable(index, "🏰 " + enemy.name + "'s lair acts (initiative 20): " + label + " at " + who + ": " + rider.save + " save, DC " + rider.dc
         + (rider.damage ? " · " + rider.damage + (rider.type ? " " + rider.type : "") : "") + (rider.effect ? " · " + rider.effect : ""));
-      drawEncounter();
+      // Updated in place: a redraw would take the save's buttons off the card.
+      lair.disabled = true;
+      lair.textContent = "🏰 The lair has acted this round";
     };
     attacks.append(lair);
   }
@@ -8572,6 +8577,9 @@ function aiDmFightStep(now) {
         lair.click();
         aiDmLog("🏰 " + lairBoss.name + "'s lair acts at " + target.name.replace(/^The /, "") + ".");
         aiDmNextStep = now + 3000;
+        // A player's turn that just ended is still to be answered (a
+        // legendary action): keep it for the next step.
+        aiDmLastTurn = turnBefore;
         return true;
       }
     }
