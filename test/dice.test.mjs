@@ -1219,3 +1219,20 @@ test("damage at 0 HP: temporary HP soak it first", async () => {
   // A hit's weapon damage and rider together: 20 then 30 against 10 HP of 30.
   assert.equal(damageAtZero({ hp: 10, max: 30, temp: 0 }, 20 + 30).dead, true);
 });
+
+test("encounter difficulty: 5e XP by CR, the group multiplier, and the party's thresholds", async () => {
+  const { encounterDifficulty, xpMultiplier, createEnemies, templates } = await import("../src/encounter.js");
+  // The Dungeon Master's Guide example: four goblins against four level-3 characters.
+  const goblins = Array.from({ length: 4 }, () => ({ cr: "1/4", hp: 7 }));
+  assert.deepEqual(encounterDifficulty(goblins, [3, 3, 3, 3]), { rating: "Easy", xp: 200, adjusted: 400, thresholds: [300, 600, 900, 1600], unrated: 0 });
+  assert.equal(xpMultiplier(1, 4), 1);
+  assert.equal(xpMultiplier(3, 4), 2);
+  assert.equal(xpMultiplier(1, 6), 0.5, "a big party: one step down");
+  assert.equal(xpMultiplier(15, 2), 5, "a small party: one step up");
+  assert.equal(encounterDifficulty([{ cr: "8", hp: 0 }, { cr: "1", hp: 9 }], [5]).xp, 200, "the fallen don't count");
+  assert.equal(encounterDifficulty([{ cr: "", hp: 9 }, { cr: "2", hp: 9 }], [5]).unrated, 1);
+  assert.equal(encounterDifficulty([], [5]), null);
+  const [dragon] = createEnemies(templates.find(template => template.name === "Young Red Dragon"), 1);
+  assert.equal(dragon.cr, "10", "enemies keep their CR");
+  assert.equal(encounterDifficulty([dragon], [10, 10, 10, 10]).rating, "Medium");
+});

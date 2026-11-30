@@ -927,3 +927,10 @@ body.in-combat .card-link{display:block}
 .map-tray .chip.is-picked{outline:2px solid var(--gold)}
 .board-map{width:min(96vw,60vh);max-width:none;margin:6px auto 4px;flex:0 0 auto}
 .board-map .map-token{font-size:clamp(.7rem,1.6vw,1.2rem)}
+
+/* Encounter difficulty (DM tab). */
+.enc-difficulty{margin:6px 0 0;font-size:.9rem}
+.enc-difficulty b{font-family:var(--font-display);letter-spacing:.06em;text-transform:uppercase}
+.enc-difficulty .is-trivial,.enc-difficulty .is-easy{color:var(--green)}
+.enc-difficulty .is-medium{color:var(--gold)}
+.enc-difficulty .is-hard,.enc-difficulty .is-deadly{color:var(--red)}

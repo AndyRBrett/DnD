@@ -273,6 +273,7 @@ export function createEnemies(stats, count = 1, random, existing = []) {
       // A boss's legendary actions: one attack each, at the end of another
       // creature's turn, this many per round (0 for most enemies).
       ...(Number(stats.legendary) > 0 ? { legendary: Math.min(3, Math.round(Number(stats.legendary))) } : {}),
+      ...(String(stats.cr ?? "").trim() ? { cr: String(stats.cr).trim().slice(0, 6) } : {}),
       // A boss's lair: up to three effects with a saving throw, one each
       // round at initiative 20 (each like a save spell: [name, 0, "0", rider]).
       ...(Array.isArray(stats.lair) && stats.lair.some(isSaveSpell) ? { lair: stats.lair.filter(isSaveSpell).slice(0, 3) } : {}),
@@ -1765,4 +1766,38 @@ export function saveDamage(amount, rider, moves = "") {
   const failed = evasion ? Math.floor(amount / 2) : amount;
   const saved = evasion ? 0 : rider?.half ? Math.floor(amount / 2) : 0;
   return { failed, saved, evasion };
+}
+
+// ── Encounter difficulty (5e Dungeon Master's Guide): each enemy's XP by
+// challenge rating, multiplied for how many there are (more foes hit
+// harder than their XP alone), against the party's thresholds. ──
+export const XP_BY_CR = { "0": 10, "1/8": 25, "1/4": 50, "1/2": 100, "1": 200, "2": 450, "3": 700, "4": 1100, "5": 1800, "6": 2300, "7": 2900, "8": 3900,
+  "9": 5000, "10": 5900, "11": 7200, "12": 8400, "13": 10000, "14": 11500, "15": 13000, "16": 15000, "17": 18000, "18": 20000, "19": 22000, "20": 25000,
+  "21": 33000, "22": 41000, "23": 50000, "24": 62000, "25": 75000, "26": 90000, "27": 105000, "28": 120000, "29": 135000, "30": 155000 };
+// Per character, by level: [easy, medium, hard, deadly].
+export const XP_THRESHOLDS = [null, [25, 50, 75, 100], [50, 100, 150, 200], [75, 150, 225, 400], [125, 250, 375, 500], [250, 500, 750, 1100],
+  [300, 600, 900, 1400], [350, 750, 1100, 1700], [450, 900, 1400, 2100], [550, 1100, 1600, 2400], [600, 1200, 1900, 2800],
+  [800, 1600, 2400, 3600], [1000, 2000, 3000, 4500], [1100, 2200, 3400, 5100], [1250, 2500, 3800, 5700], [1400, 2800, 4300, 6400],
+  [1600, 3200, 4800, 7200], [2000, 3900, 5900, 8800], [2100, 4200, 6300, 9500], [2400, 4900, 7300, 10900], [2800, 5700, 8500, 12700]];
+const MULTIPLIERS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
+export function xpMultiplier(count, partySize) {
+  let step = count <= 1 ? 1 : count === 2 ? 2 : count <= 6 ? 3 : count <= 10 ? 4 : count <= 14 ? 5 : 6;
+  if (partySize < 3) step += 1;
+  else if (partySize >= 6) step -= 1;
+  return MULTIPLIERS[Math.max(0, Math.min(MULTIPLIERS.length - 1, step))];
+}
+// enemies: [{ cr, hp }] (those down don't count); levels: the party's levels.
+// Returns { rating: "Trivial" | "Easy" | "Medium" | "Hard" | "Deadly",
+// xp, adjusted, thresholds: [easy, medium, hard, deadly], unrated } or
+// null when there's nothing to rate.
+export function encounterDifficulty(enemies, levels) {
+  const standing = enemies.filter(enemy => (enemy.hp ?? 1) > 0);
+  const rated = standing.filter(enemy => XP_BY_CR[String(enemy.cr ?? "").trim()] !== undefined);
+  const party = levels.map(level => Math.max(1, Math.min(20, Math.round(Number(level) || 1))));
+  if (!rated.length || !party.length) return null;
+  const xp = rated.reduce((sum, enemy) => sum + XP_BY_CR[String(enemy.cr).trim()], 0);
+  const adjusted = Math.round(xp * xpMultiplier(rated.length, party.length));
+  const thresholds = [0, 1, 2, 3].map(step => party.reduce((sum, level) => sum + XP_THRESHOLDS[level][step], 0));
+  const rating = adjusted >= thresholds[3] ? "Deadly" : adjusted >= thresholds[2] ? "Hard" : adjusted >= thresholds[1] ? "Medium" : adjusted >= thresholds[0] ? "Easy" : "Trivial";
+  return { rating, xp, adjusted, thresholds, unrated: standing.length - rated.length };
 }
