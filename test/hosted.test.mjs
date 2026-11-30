@@ -458,3 +458,10 @@ test("the map's terrain: host only through migration 0028, read with the tokens,
   assert.match(sql, /function public\.dnd_map_reset[\s\S]*?update public\.dnd_maps set tokens = '\{\}'::jsonb/, "a reset keeps the layout");
   assert.match(sql, /revoke all on function public\.dnd_map_terrain\(text, jsonb\) from public, anon;/);
 });
+
+test("painting the room: a poll never replaces a layout with an unsaved newer edit", async () => {
+  const app = await read("src/app.js");
+  assert.ok(app.includes("if (terrainSaved >= terrainEdit) mapTerrain = cleanTerrain(data._terrain);"));
+  assert.ok(app.includes("const edit = ++terrainEdit;") && app.includes("finally { terrainSaved = Math.max(terrainSaved, edit); }"));
+  assert.ok(app.includes("const layout = mapTerrain;") && app.includes("await backend.saveTerrain(room, layout);"));
+});

@@ -3071,7 +3071,8 @@ async function loadMap(force = false) {
     const data = await backend.map(room);
     if (data === null) { mapMissing = true; drawMap(); return; }
     mapTokens = cleanMap(data);
-    if (!terrainSaving) mapTerrain = cleanTerrain(data._terrain);
+    // Not over an edit still on its way to the table (newest wins).
+    if (terrainSaved >= terrainEdit) mapTerrain = cleanTerrain(data._terrain);
   } catch { return; }
   if (isHost && !boardMode) {
     // Tokens of enemies removed from the fight, or characters sitting out,
@@ -3274,7 +3275,10 @@ async function placeAll(enemiesOnly) {
   if (moves.length) zonesFromMap();
 }
 // The host paints the room: a wall, difficult terrain, or nothing.
-let terrainSaving = false;
+// Edits are numbered: a poll never replaces the layout while a newer edit is
+// unsaved, and each save sends the layout as it was for its own edit.
+let terrainEdit = 0;
+let terrainSaved = 0;
 let terrainTimer = 0;
 function paintSquare(spot, brush) {
   const same = ([x, y]) => x === spot[0] && y === spot[1];
@@ -3286,13 +3290,14 @@ function paintSquare(spot, brush) {
 }
 function saveTerrain(next) {
   mapTerrain = cleanTerrain(next);
-  terrainSaving = true;
+  const edit = ++terrainEdit;
   drawMap();
   clearTimeout(terrainTimer);
   terrainTimer = setTimeout(async () => {
-    try { await backend.saveTerrain(room, mapTerrain); }
+    const layout = mapTerrain; // this edit's layout (and any before it)
+    try { await backend.saveTerrain(room, layout); }
     catch (error) { setText("map-status", error.message); }
-    finally { terrainSaving = false; }
+    finally { terrainSaved = Math.max(terrainSaved, edit); }
   }, 600);
 }
 $("battle-map").onclick = event => {
