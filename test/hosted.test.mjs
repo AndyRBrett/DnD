@@ -379,3 +379,24 @@ test("level up sends the recorded numbers, never lowers max HP, and says when a 
   const { levelupSystem } = await import("../src/advice.js");
   assert.match(levelupSystem, /TABLE STATE holds the character's numbers as the table has them recorded/);
 });
+
+test("lair and phase: once a round on the card and from the autopilot, the phase told to the table once with recharge back", async () => {
+  const app = await read("src/app.js");
+  assert.ok(app.includes("lair.disabled = enemy.hp <= 0 || lairUsed.get(enemy.id) === round;"));
+  assert.ok(app.includes("if (lairUsed.get(enemy.id) === state.combat.round) return;"));
+  const step = app.slice(app.indexOf("function aiDmFightStep(now)"));
+  assert.ok(step.indexOf("const lairBoss = enemies.find(") > 0 && step.indexOf("const lairBoss") < step.indexOf("legendaryLeft(enemy, legendaryUsed.get(enemy.id), combat.round) > 0"), "the lair goes first in the round");
+  const save = app.slice(app.indexOf("function saveEncounter() {"));
+  assert.ok(save.indexOf("enemies.some(phaseDue)") < save.indexOf("storage.set(encounterKey()"), "the phase is marked before the encounter is saved");
+  assert.ok(app.includes("enemies = enemies.map(enemy => phaseDue(enemy) ? { ...enemy, phased: true, spent: [] } : enemy);"));
+});
+
+test("a lair or legendary action keeps its save buttons on the card, and a lair action doesn't swallow a player's ended turn", async () => {
+  const app = await read("src/app.js");
+  const lair = app.slice(app.indexOf("lair.onclick = () => {"), app.indexOf("attacks.append(lair);"));
+  assert.ok(!lair.includes("drawEncounter()"), "the lair button is updated in place");
+  const legend = app.slice(app.indexOf("legend.onclick = () => {"), app.indexOf("attacks.insertBefore(legend, run.nextSibling);"));
+  assert.ok(!legend.includes("drawEncounter()"), "so is the legendary button");
+  const step = app.slice(app.indexOf("const lairBoss = enemies.find("));
+  assert.ok(step.indexOf("aiDmLastTurn = turnBefore;") < step.indexOf("return true;"), "the ended turn is kept for the next step");
+});
