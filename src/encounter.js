@@ -178,19 +178,27 @@ export function hitReaction(moves, hit) {
 }
 // The ask goes to the table as the target's own line; their phone offers it,
 // and their answer comes back the same way for the DM's phone to settle.
-export const reactionAskText = (source, total, ac, reaction) => "⚡ Reaction? " + source + " hits (" + total + " vs AC " + ac + "): "
-  + reaction.name + (reaction.effect === "miss" ? " (+5 AC) would make it miss." : " would halve the damage.");
+// Each ask carries a short id ("· ask k3f9q") and its answer repeats it, so an
+// answer settles exactly the hits it was asked about.
+export const reactionAskText = (source, total, ac, reaction, id) => "⚡ Reaction? " + source + " hits (" + total + " vs AC " + ac + "): "
+  + reaction.name + (reaction.effect === "miss" ? " (+5 AC) would make it miss." : " would halve the damage.") + " · ask " + id;
+const ASK_ID = /· ask ([a-z0-9]+)\s*$/u;
 export function reactionAskFrom(text) {
-  const match = String(text ?? "").match(/^⚡ Reaction\? (.+) hits \((\d+) vs AC ([^)]+)\): (Shield|Uncanny Dodge)\b/u);
-  return match ? { source: match[1], total: Number(match[2]), ac: match[3], name: match[4] } : null;
+  const value = String(text ?? "");
+  const match = value.match(/^⚡ Reaction\? (.+) hits \((\d+) vs AC ([^)]+)\): (Shield|Uncanny Dodge)\b/u);
+  const id = value.match(ASK_ID)?.[1];
+  return match && id ? { source: match[1], total: Number(match[2]), ac: match[3], name: match[4], id } : null;
 }
-export const reactionUsedText = name => "⚡ uses " + name + " (reaction)";
+export const reactionUsedText = (name, id) => "⚡ uses " + name + " (reaction) · ask " + id;
 export const REACTION_DECLINED = "⚡ takes the hit (no reaction)";
+export const reactionDeclinedText = (id, why = "") => REACTION_DECLINED + (why ? ": " + why : "") + " · ask " + id;
 export function reactionAnswer(text) {
   const value = String(text ?? "");
+  const id = value.match(ASK_ID)?.[1];
+  if (!id) return null;
   const used = value.match(/^⚡ uses (Shield|Uncanny Dodge) \(reaction\)/u);
-  if (used) return { used: true, name: used[1] };
-  return value.startsWith(REACTION_DECLINED) ? { used: false } : null;
+  if (used) return { used: true, name: used[1], id };
+  return value.startsWith(REACTION_DECLINED) ? { used: false, id } : null;
 }
 
 // Legendary actions left this round: used is { round, count } (or nothing yet).

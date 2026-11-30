@@ -1115,7 +1115,7 @@ test("recharge moves: used when ready, rolled back on a d6, kept on the enemy", 
 });
 
 test("reactions to a hit: Shield turns a close hit into a miss, Uncanny Dodge halves, asked and answered by story lines", async () => {
-  const { hitReaction, sheetNames, reactionAskText, reactionAskFrom, reactionUsedText, REACTION_DECLINED, reactionAnswer } = await import("../src/encounter.js");
+  const { hitReaction, sheetNames, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer } = await import("../src/encounter.js");
   const wizard = "combat | Fire Bolt — +7, 2d10\ncombat | Shield, Magic Missile — reaction: +5 AC\ncheck | Uncanny Dodge — not sure";
   assert.ok(sheetNames(wizard).has("shield") && !sheetNames(wizard).has("uncanny dodge"), "unconfirmed abilities don't count");
   assert.deepEqual(hitReaction(wizard, { total: 17, critical: false, ac: 13 }), { name: "Shield", effect: "miss" });
@@ -1123,10 +1123,11 @@ test("reactions to a hit: Shield turns a close hit into a miss, Uncanny Dodge ha
   assert.equal(hitReaction(wizard, { total: 25, critical: true, ac: 13 }), null, "a natural 20 always hits");
   assert.equal(hitReaction("combat | Shield of Faith — +2 AC", { total: 14, ac: 13 }), null, "not the Shield spell");
   assert.deepEqual(hitReaction("any | Uncanny Dodge — reaction: halve", { total: 30, critical: true, ac: 15 }), { name: "Uncanny Dodge", effect: "half" });
-  const ask = reactionAskText("Goblin 2's Scimitar", 17, "13", { name: "Shield", effect: "miss" });
-  assert.equal(ask, "⚡ Reaction? Goblin 2's Scimitar hits (17 vs AC 13): Shield (+5 AC) would make it miss.");
-  assert.deepEqual(reactionAskFrom(ask), { source: "Goblin 2's Scimitar", total: 17, ac: "13", name: "Shield" });
-  assert.deepEqual(reactionAnswer(reactionUsedText("Shield")), { used: true, name: "Shield" });
-  assert.deepEqual(reactionAnswer(REACTION_DECLINED + ": reaction already used"), { used: false });
+  const ask = reactionAskText("Goblin 2's Scimitar", 17, "13", { name: "Shield", effect: "miss" }, "k3f9q");
+  assert.equal(ask, "⚡ Reaction? Goblin 2's Scimitar hits (17 vs AC 13): Shield (+5 AC) would make it miss. · ask k3f9q");
+  assert.deepEqual(reactionAskFrom(ask), { source: "Goblin 2's Scimitar", total: 17, ac: "13", name: "Shield", id: "k3f9q" });
+  assert.deepEqual(reactionAnswer(reactionUsedText("Shield", "k3f9q")), { used: true, name: "Shield", id: "k3f9q" }, "the answer names its ask");
+  assert.deepEqual(reactionAnswer(reactionDeclinedText("k3f9q", "reaction already used")), { used: false, id: "k3f9q" });
+  assert.equal(reactionAnswer("⚡ takes the hit (no reaction)"), null, "no ask named: nothing to settle");
   assert.equal(reactionAnswer("⚡ Reaction: ready"), null);
 });

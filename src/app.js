@@ -7,7 +7,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, REACTION_DECLINED, reactionAnswer, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -2981,7 +2981,7 @@ function checkReactionAsks(fresh) {
   const ask = mine.map(action => reactionAskFrom(action.text)).filter(Boolean).at(-1);
   if (!ask || !fresh.combat || isSittingOut(fresh.combat, me)) return;
   if (reactionUsed(me) || (hpRecord(me)?.hp ?? 1) <= 0) {
-    tellTable(me, REACTION_DECLINED + ": reaction already used");
+    tellTable(me, reactionDeclinedText(ask.id, "reaction already used"));
     return;
   }
   reactionAsk = ask;
@@ -3004,11 +3004,12 @@ function settleReactionAnswers(fresh) {
   reactionAnswerSeen = Math.max(reactionAnswerSeen, newest);
   for (const action of fresher) {
     const answer = reactionAnswer(action.text);
-    const index = answer ? (fresh.party ?? []).findIndex(member => member.name === action.name) : -1;
-    const ruling = index >= 0 ? openRulings().find(entry => entry.reaction && entry.index === index) : null;
-    if (!ruling) continue;
-    const option = answer.used ? ruling.options.findIndex(entry => entry.reaction === answer.name) : 0;
-    if (option >= 0) resolveRuling(ruling.id, option);
+    if (!answer) continue;
+    // Every hit the ask covers: Shield's +5 AC holds for the rest of that turn.
+    for (const ruling of openRulings().filter(entry => entry.ask === answer.id)) {
+      const option = answer.used ? ruling.options.findIndex(entry => entry.reaction === answer.name) : 0;
+      if (option >= 0) resolveRuling(ruling.id, option);
+    }
   }
 }
 $("oa-go").onclick = () => {
@@ -3018,7 +3019,7 @@ $("oa-go").onclick = () => {
     reactionAsk = null;
     $("oa-prompt").hidden = true;
     setReaction(me, true);
-    tellTable(me, reactionUsedText(ask.name));
+    tellTable(me, reactionUsedText(ask.name, ask.id));
     $("notice").textContent = ask.name === "Shield" ? "🛡️ Shield: +5 AC until your next turn. Mark a 1st-level slot as used on your Sheet." : "⚡ Uncanny Dodge: the damage is halved.";
     return;
   }
@@ -3046,7 +3047,7 @@ $("oa-go").onclick = () => {
 $("oa-skip").onclick = () => {
   $("oa-prompt").hidden = true;
   const me = myIndex();
-  if (reactionAsk && me !== null) tellTable(me, REACTION_DECLINED);
+  if (reactionAsk && me !== null) tellTable(me, reactionDeclinedText(reactionAsk.id));
   reactionAsk = null;
 };
 
@@ -5974,11 +5975,16 @@ function resolveRuling(id, option) {
   const chosen = ruling.options[option];
   settleRuling(id);
   if (chosen?.condition) { applyCondition(ruling.index, chosen.condition, ruling.source); return; }
+  // Shield made it a miss: nothing the hit carried lands either.
+  if (chosen?.reaction === "Shield") for (const other of openRulings().filter(entry => entry.hit === ruling.hit)) settleRuling(other.id);
   if (!chosen?.amount) return;
-  addNarration(ruling.source + " deals " + ruling.who + " " + chosen.amount + " damage" + (chosen.note ?? "") + ".");
+  if (chosen.reaction === "Uncanny Dodge") dodgeHit(ruling.hit);
+  // A rider of a hit already halved by Uncanny Dodge is halved too.
+  const amount = !ruling.reaction && hitDodged(ruling.hit) ? Math.floor(chosen.amount / 2) : chosen.amount;
+  addNarration(ruling.source + " deals " + ruling.who + " " + amount + " damage" + (chosen.note ?? "") + (amount !== chosen.amount ? " (Uncanny Dodge)" : "") + ".");
   const sameHit = hitLanded(ruling.hit);
   landHit(ruling.hit);
-  adjustHp(ruling.index, -chosen.amount, $("ai-dm-status"), { sameHit });
+  adjustHp(ruling.index, -amount, $("ai-dm-status"), { sameHit });
 }
 // The condition an enemy's rider names, if any ("knocked prone" → Prone).
 const RIDER_CONDITIONS = ["Prone", "Poisoned", "Grappled", "Restrained", "Frightened", "Blinded", "Deafened", "Charmed", "Incapacitated", "Stunned", "Paralyzed", "Petrified", "Unconscious"];
@@ -5994,6 +6000,13 @@ const rulingId = () => Date.now().toString(36) + Math.random().toString(36).slic
 // 0 HP), whichever is settled first and whether or not the page reloaded in
 // between: which hits have already dealt damage is kept with the rulings.
 const LANDED_KEY = () => "dnd-landed:" + room;
+// Hits halved by Uncanny Dodge: their riders' damage is halved too.
+const DODGED_KEY = () => "dnd-dodged:" + room;
+const hitDodged = id => Boolean(id) && readJson(DODGED_KEY(), []).includes(id);
+function dodgeHit(id) {
+  if (!id || hitDodged(id)) return;
+  storage.set(DODGED_KEY(), JSON.stringify([...readJson(DODGED_KEY(), []), id].slice(-40)));
+}
 const hitLanded = id => Boolean(id) && readJson(LANDED_KEY(), []).includes(id);
 function landHit(id) {
   if (!id || hitLanded(id)) return;
@@ -6060,7 +6073,11 @@ function riderRow(rider, critical, index, who, source, landed = { done: false })
   const status = document.createElement("span");
   status.className = "fineprint";
   const ruling = { id: rulingId(), hit: landed.id, index, who, source, text: source + " → " + who + ": " + text.textContent, options: [] };
-  const give = (amount, note, chosen) => {
+  const give = (rolled, note, chosen) => {
+    // The hit was halved by Uncanny Dodge: so is what it carried.
+    const dodged = hitDodged(landed.id);
+    const amount = dodged ? Math.floor(rolled / 2) : rolled;
+    if (dodged) note += " (Uncanny Dodge)";
     settleRuling(ruling.id);
     for (const button of box.querySelectorAll("button")) button.disabled = true;
     chosen?.classList.add("is-chosen");
@@ -6448,7 +6465,9 @@ function enemyCard(enemy) {
     if (recharge) button.textContent += " · recharge " + (recharge < 6 ? recharge + "–6" : "6") + ((enemy.spent ?? []).includes(attackIndex) ? " (used)" : "");
     // auto (Run turn): a clear hit on someone not raging is applied at once,
     // and the outcome goes into the turn's summary line.
-    const rollOne = (swing, auto = null) => {
+    // turn: shared by the swings of one turn or one multiattack tap, so one
+    // reaction ask covers them (a reaction is once a round).
+    const rollOne = (swing, auto = null, turn = auto ?? {}) => {
       const label = times > 1 ? name + " " + swing + " of " + times : name;
       // A spell with a saving throw: no attack roll; the target saves against
       // its rider (the damage, half on a success, or its effect).
@@ -6496,17 +6515,23 @@ function enemyCard(enemy) {
           const landed = { done: false, id: rulingId() }; // weapon damage and its rider are one hit
           // A reaction on the target's sheet that could change this hit
           // (Shield, Uncanny Dodge): their phone is asked, and the hit waits.
-          // One reaction a round: a turn of several swings asks about the first hit only.
-          const reaction = (outcome === "hit" || outcome === "crit") && !auto?.reacted
-            ? hitReaction(state.party?.[index]?.moves, { total: toHit.total, critical: toHit.critical, ac: ac?.low }) : null;
-          if (reaction && auto) auto.reacted = true;
+          // One reaction a round: the first hit it could change is asked
+          // about; later swings of the same turn join that ask only if it's
+          // Shield (its +5 AC lasts the turn) and Shield would stop them too.
+          const asked = turn.reacted?.index === index ? turn.reacted : null;
+          const hit = { total: toHit.total, critical: toHit.critical, ac: ac?.low };
+          const reaction = !(outcome === "hit" || outcome === "crit") ? null
+            : asked ? (asked.name === "Shield" && hitReaction(state.party?.[index]?.moves, hit)?.name === "Shield" ? { name: "Shield", effect: "miss" } : null)
+            : hitReaction(state.party?.[index]?.moves, hit);
+          const askId = reaction ? asked?.id ?? rulingId().slice(-6) : null;
+          if (reaction && !asked) turn.reacted = { index, name: reaction.name, id: askId };
           const reactionAmount = reaction?.effect === "half" ? Math.floor(shown.total / 2) : 0;
           const ruling = { id: rulingId(), hit: landed.id, index, who, source: enemy.name + "'s " + name,
             text: enemy.name + "'s " + name + " → " + verdict.textContent + " · " + shown.total + " damage" + (readRes(index).raging ? " (" + who + " is raging: weapon damage is halved)" : "")
               + (reaction ? " · ⚡ " + who + " may use " + reaction.name + " (asked on their phone)" : ""),
             options: [{ label: "Apply " + shown.total, amount: shown.total, note: "" }, { label: "Half (" + Math.floor(shown.total / 2) + ")", amount: Math.floor(shown.total / 2), note: " (halved)" },
               ...(reaction ? [{ label: "⚡ " + reaction.name + (reaction.effect === "miss" ? ": misses" : ": " + reactionAmount), amount: reactionAmount, note: " (" + reaction.name + ")", reaction: reaction.name }] : [])],
-            ...(reaction ? { reaction: reaction.name } : {}) };
+            ...(reaction ? { reaction: reaction.name, ask: askId } : {}) };
           const apply = (amount, chosen) => {
             settleRuling(ruling.id);
             for (const button of row.querySelectorAll("button")) button.disabled = true;
@@ -6543,7 +6568,8 @@ function enemyCard(enemy) {
             react = element("button", "ghost", "⚡ " + reaction.name + (reaction.effect === "miss" ? ": misses" : " (" + reactionAmount + ")"));
             react.type = "button";
             react.onclick = () => {
-              if (reaction.effect === "half") { apply(reactionAmount, react); return; }
+              // Uncanny Dodge halves the whole hit: its extra damage too.
+              if (reaction.effect === "half") { dodgeHit(landed.id); apply(reactionAmount, react); return; }
               // Shield: the hit becomes a miss, so nothing it carried lands.
               settleRuling(ruling.id);
               for (const other of openRulings().filter(entry => entry.hit === landed.id)) settleRuling(other.id);
@@ -6552,7 +6578,7 @@ function enemyCard(enemy) {
               status.textContent = who + " casts Shield: the hit misses.";
               addNarration(who + " throws up a Shield, and " + enemy.name + "'s " + name + " glances off.");
             };
-            tellTable(index, reactionAskText(enemy.name + "'s " + name, toHit.total, ac?.text ?? "?", reaction));
+            if (!asked) tellTable(index, reactionAskText(enemy.name + "'s " + name, toHit.total, ac?.text ?? "?", reaction, askId));
           }
           row.append(...[full, half, react].filter(Boolean), status);
           parts.push(row);
@@ -6579,10 +6605,11 @@ function enemyCard(enemy) {
         note.textContent = "Each hit also: " + riderText(rider) + ". Pick a target to roll it with the hit.";
         parts.push(note);
       }
+      const turn = {};
       for (let swing = 1; swing <= times; swing++) {
         const one = document.createElement("div");
         one.className = "enemy-swing";
-        one.append(...rollOne(swing));
+        one.append(...rollOne(swing, null, turn));
         parts.push(one);
       }
       result.replaceChildren(...parts);

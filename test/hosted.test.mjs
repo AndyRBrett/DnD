@@ -350,3 +350,21 @@ test("the cost card (migration 0026): host only, this table's sums only, through
   assert.match(sql, /grant execute on function public\.dnd_costs\(text\) to authenticated;/);
   assert.doesNotMatch(sql, /grant[^;]*to[^;]*\banon\b/i);
 });
+
+test("reaction asks: one per turn or multiattack tap, Shield covers the turn's later hits it would stop, Uncanny Dodge halves the rider too", async () => {
+  const app = await read("src/app.js");
+  // The swings of one Run turn share auto; a manual multiattack tap shares its own turn object.
+  assert.match(app, /const rollOne = \(swing, auto = null, turn = auto \?\? \{\}\) =>/);
+  assert.match(app, /const turn = \{\};\s*for \(let swing = 1; swing <= times; swing\+\+\) \{[\s\S]{0,200}rollOne\(swing, null, turn\)/);
+  // A later hit joins the first ask only for Shield, and only if Shield would stop it; it never posts a second ask.
+  assert.ok(app.includes('asked.name === "Shield" && hitReaction(state.party?.[index]?.moves, hit)?.name === "Shield"'));
+  assert.ok(app.includes("if (!asked) tellTable(index, reactionAskText("));
+  // An answer settles every hit of its ask, by id.
+  assert.ok(app.includes("openRulings().filter(entry => entry.ask === answer.id)"));
+  // Uncanny Dodge marks the hit, and its rider's damage is halved on the card and after a reload.
+  assert.ok(app.includes('if (reaction.effect === "half") { dodgeHit(landed.id); apply(reactionAmount, react); return; }'));
+  assert.ok(app.includes("const dodged = hitDodged(landed.id);"));
+  assert.ok(app.includes("const amount = !ruling.reaction && hitDodged(ruling.hit) ? Math.floor(chosen.amount / 2) : chosen.amount;"));
+  // Shield answered after a reload still clears that hit's rider.
+  assert.ok(app.includes('if (chosen?.reaction === "Shield") for (const other of openRulings().filter(entry => entry.hit === ruling.hit)) settleRuling(other.id);'));
+});
