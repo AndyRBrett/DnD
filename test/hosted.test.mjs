@@ -400,3 +400,14 @@ test("a lair or legendary action keeps its save buttons on the card, and a lair 
   const step = app.slice(app.indexOf("const lairBoss = enemies.find("));
   assert.ok(step.indexOf("aiDmLastTurn = turnBefore;") < step.indexOf("return true;"), "the ended turn is kept for the next step");
 });
+
+test("every DM move has a chip, fits the 600-character limit, and downtime never chooses for a character", async () => {
+  const app = await read("src/app.js");
+  const html = await read("src/index.html");
+  const moves = new Function("return " + app.match(/const AI_DM_MOVES = (\{[\s\S]+?\n\});/)[1])();
+  for (const [key, text] of Object.entries(moves)) {
+    assert.ok(html.includes('data-move="' + key + '"'), key + " has a chip");
+    assert.ok(text.length < 560, key + " leaves room for the host's steer");
+  }
+  assert.match(moves.downtime, /instead of choosing for them/);
+});
