@@ -1075,3 +1075,23 @@ test("cost card: Claude tokens and voice clips priced, grouped by what they were
   assert.deepEqual(costEstimate({}), { rows: [], total: 0 });
   assert.equal(dollars(0.004), "<$0.01");
 });
+
+test("bosses: legendary actions per round, and spells with a saving throw instead of an attack roll", async () => {
+  const { createEnemies, isSaveSpell, legendaryLeft } = await import("../src/encounter.js");
+  const fireball = ["Fireball", 0, "0", { save: "Dex", dc: 15, damage: "8d6", type: "fire", half: true }];
+  assert.equal(isSaveSpell(fireball), true);
+  assert.equal(isSaveSpell(["Claw", 7, "2d6+4"]), false);
+  assert.equal(isSaveSpell(["Shove", 5, "0"]), false, "no save: not a spell");
+  const [boss] = createEnemies({ name: "Madame Vey", ac: 16, hp: "60", attacks: [["Rapier", 8, "1d8+4"], fireball], legendary: 2 }, 1);
+  const [mook] = createEnemies({ name: "Guard", ac: 12, hp: "11", attacks: [["Spear", 4, "1d6+2"]] }, 1);
+  assert.equal(boss.legendary, 2);
+  assert.equal(mook.legendary, undefined);
+  assert.deepEqual(boss.attacks[1], fireball, "the spell's rider is kept");
+  assert.equal(legendaryLeft(boss, undefined, 3), 2);
+  assert.equal(legendaryLeft(boss, { round: 3, count: 1 }, 3), 1);
+  assert.equal(legendaryLeft(boss, { round: 3, count: 2 }, 3), 0);
+  assert.equal(legendaryLeft(boss, { round: 3, count: 2 }, 4), 2, "a new round brings them back");
+  assert.equal(legendaryLeft({ ...boss, hp: 0 }, undefined, 3), 0, "down: no more");
+  assert.equal(legendaryLeft(mook, undefined, 3), 0);
+  assert.equal(createEnemies({ name: "Lich", hp: "10", attacks: [], legendary: 9 }, 1)[0].legendary, 3, "at most three");
+});
