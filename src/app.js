@@ -8273,6 +8273,21 @@ $("char-add").onclick = async () => {
 // level from their sheet, goes over the choices with the player, and applies
 // it through the normal sheet save (max HP and AC too). ──
 let levelDraft = null; // { name, level, before (the sheet asked about), role, hp, ac, moves, changes, choices }
+// The numbers the table has recorded for a character (the HP record, the
+// built-in sheet's ability scores and combat lines), so Claude starts from
+// them rather than guessing a baseline.
+function levelupStats(index) {
+  const name = partyName(index);
+  const sheet = sheets[name];
+  const record = hpRecord(index);
+  const ac = partyAc(index);
+  const lines = ["Max HP: " + (record?.max ?? sheetMaxHp(index) ?? "not recorded") + " · AC: " + (record?.ac ?? ac?.text ?? "not recorded")];
+  const mods = abilityMods(sheet);
+  if (mods.length) lines.push("Ability scores: " + mods.map(entry => entry.ability + " " + entry.score + " (" + (entry.mod >= 0 ? "+" : "") + entry.mod + ")").join(", "));
+  const combat = (sheet?.combat ?? []).filter(([label]) => label !== "HP");
+  if (combat.length) lines.push("Combat: " + combat.map(([label, value]) => label + " " + value).join("; "));
+  return ("LEVELLING UP " + name + ", the numbers the table has recorded:\n" + lines.join("\n")).slice(0, 2900);
+}
 function drawLevelup() {
   $("lvl-new").hidden = !isHost || !state?.ai || ended || !backend.dmAsk || !state?.party?.length;
   if ($("lvl-new").hidden) return;
@@ -8293,16 +8308,19 @@ $("lvl-go").onclick = async () => {
   $("lvl-out").hidden = true;
   $("lvl-status").textContent = "Claude is levelling up " + member.name + " (up to a minute)…";
   try {
-    const answer = await backend.dmAsk(room, "levelup", levelupPrompt(member.name, level, $("lvl-wishes").value), "");
-    levelDraft = { ...answer, name: member.name, level, before: member.moves, moves: levelupSheet(member.moves, answer.moves) };
-    const oldMax = hpRecord(state.party.indexOf(member))?.max ?? sheetMaxHp(state.party.indexOf(member));
+    const index = state.party.indexOf(member);
+    const answer = await backend.dmAsk(room, "levelup", levelupPrompt(member.name, level, $("lvl-wishes").value), levelupStats(index));
+    const oldMax = hpRecord(index)?.max ?? sheetMaxHp(index);
+    // A level never lowers max HP, whatever Claude worked out.
+    levelDraft = { ...answer, hp: oldMax ? Math.max(oldMax, answer.hp) : answer.hp, name: member.name, level, before: member.moves, moves: levelupSheet(member.moves, answer.moves) };
     $("lvl-role").textContent = levelDraft.role + " · " + (oldMax ? oldMax + " → " : "") + levelDraft.hp + " max HP · AC " + levelDraft.ac;
     $("lvl-changes").replaceChildren(...levelDraft.changes.map(line => element("li", "", line)));
     $("lvl-choices").replaceChildren(...levelDraft.choices.map(line => element("li", "", line)));
     $("lvl-choices-title").hidden = !levelDraft.choices.length;
     $("lvl-moves").textContent = levelDraft.moves;
     $("lvl-out").hidden = false;
-    $("lvl-status").textContent = "Check it with the player (and your table's rules), then apply it. To choose differently, apply and edit the sheet above.";
+    $("lvl-status").textContent = "Check it with the player (and your table's rules), then apply it. To choose differently, apply and edit the sheet above."
+      + (sheets[member.name] ? " Note: " + member.name + "'s attack card and spell slots come from the app's built-in sheet and keep their current numbers; the new sheet is what Claude and the table read." : "");
   } catch (error) {
     $("lvl-status").textContent = error.message;
   } finally {
