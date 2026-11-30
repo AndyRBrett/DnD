@@ -1144,3 +1144,19 @@ test("level up: the role's level, and a new sheet never loses an item or gold, a
   assert.ok(sheet.length <= 5000 && sheet.includes("🎒 Potion of Healing") && sheet.includes("💰 Gold"), "abilities give way, belongings stay");
   assert.equal(levelupPrompt("Roan", 11, "  take Alert "), "Level up Roan to level 11. take Alert");
 });
+
+test("a boss's lair takes turns, one effect a round, and its phase starts once at half HP", async () => {
+  const { createEnemies, lairAction, phaseDue, phaseLine, isSaveSpell } = await import("../src/encounter.js");
+  const quake = ["Quake", 0, "0", { save: "Dex", dc: 15, damage: "2d6", type: "bludgeoning", half: true }];
+  const fog = ["Choking Fog", 0, "0", { save: "Con", dc: 15, effect: "poisoned until the end of its next turn" }];
+  const [boss] = createEnemies({ name: "Madame Vey", hp: "60", attacks: [["Rapier", 8, "1d8+4"]], lair: [quake, ["Claw", 7, "2d6"], fog], phase: "The mirrors shatter; she fights in a frenzy." }, 1);
+  assert.deepEqual(boss.lair, [quake, fog], "only effects with a save");
+  assert.ok(boss.lair.every(isSaveSpell));
+  assert.deepEqual([1, 2, 3].map(round => lairAction(boss, round)[0]), ["Quake", "Choking Fog", "Quake"]);
+  assert.equal(lairAction(createEnemies({ name: "Rat", hp: "1", attacks: [] }, 1)[0], 1), null);
+  assert.equal(phaseDue({ ...boss, hp: 31 }), false);
+  assert.equal(phaseDue({ ...boss, hp: 30 }), true, "half HP");
+  assert.equal(phaseDue({ ...boss, hp: 30, phased: true }), false, "only once");
+  assert.equal(phaseDue({ ...boss, hp: 0 }), false, "down: no phase");
+  assert.equal(phaseLine(boss), "🔥 Madame Vey is bloodied, and the fight changes: The mirrors shatter; she fights in a frenzy.");
+});

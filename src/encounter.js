@@ -201,6 +201,12 @@ export function reactionAnswer(text) {
   return value.startsWith(REACTION_DECLINED) ? { used: false, id } : null;
 }
 
+// The lair's effect this round: they take turns, one a round.
+export const lairAction = (enemy, round) => enemy?.lair?.length ? enemy.lair[(Math.max(1, Number(round) || 1) - 1) % enemy.lair.length] : null;
+// A boss's second phase starts the first time it's at half HP or less (and
+// still standing).
+export const phaseDue = enemy => Boolean(enemy?.phase) && !enemy.phased && enemy.hp > 0 && enemy.hp <= Math.floor((enemy.maxHp ?? 0) / 2);
+export const phaseLine = enemy => "🔥 " + enemy.name + " is bloodied, and the fight changes: " + enemy.phase;
 // Legendary actions left this round: used is { round, count } (or nothing yet).
 export function legendaryLeft(enemy, used, round) {
   const per = Math.max(0, Math.min(3, Number(enemy?.legendary) || 0));
@@ -257,6 +263,11 @@ export function createEnemies(stats, count = 1, random, existing = []) {
       // A boss's legendary actions: one attack each, at the end of another
       // creature's turn, this many per round (0 for most enemies).
       ...(Number(stats.legendary) > 0 ? { legendary: Math.min(3, Math.round(Number(stats.legendary))) } : {}),
+      // A boss's lair: up to three effects with a saving throw, one each
+      // round at initiative 20 (each like a save spell: [name, 0, "0", rider]).
+      ...(Array.isArray(stats.lair) && stats.lair.some(isSaveSpell) ? { lair: stats.lair.filter(isSaveSpell).slice(0, 3) } : {}),
+      // What changes when it first drops to half HP ("she shatters the mirrors").
+      ...(String(stats.phase ?? "").trim() ? { phase: String(stats.phase).trim().slice(0, 200) } : {}),
       initiative: null
     };
   });

@@ -7,7 +7,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -6146,6 +6146,9 @@ const readJson = (key, fallback) => { try { return JSON.parse(storage.get(key) ?
 // A boss's legendary actions used this round, kept on the host's phone.
 const LEGENDARY_KEY = () => "dnd-legendary:" + room;
 const legendaryUsed = new Map(readJson(LEGENDARY_KEY(), []));
+// The round each boss's lair last acted, kept on the host's phone.
+const LAIR_KEY = () => "dnd-lair:" + room;
+const lairUsed = new Map(readJson(LAIR_KEY(), []));
 let enemies = [];
 let encounterLoaded = false;
 const savedTemplates = () => readJson(TEMPLATE_KEY, []);
@@ -6172,6 +6175,12 @@ function markSpent(id, attackIndex) {
   if (now && !(now.spent ?? []).includes(attackIndex)) setSpent(id, [...(now.spent ?? []), attackIndex]);
 }
 function saveEncounter() {
+  // A boss at half HP for the first time: its next phase, told to the table,
+  // and its recharge moves come back.
+  if (isHost && state?.combat && enemies.some(phaseDue)) {
+    for (const enemy of enemies.filter(phaseDue)) backend.postScene?.(room, phaseLine(enemy)).then(() => sync()).catch(() => {});
+    enemies = enemies.map(enemy => phaseDue(enemy) ? { ...enemy, phased: true, spent: [] } : enemy);
+  }
   storage.set(encounterKey(), JSON.stringify(enemies));
   storage.set(encounterKey() + ":at", String(Date.now()));
   if (isHost && state?.combat) schedulePublish();
@@ -6696,6 +6705,37 @@ function enemyCard(enemy) {
       };
       attacks.insertBefore(legend, run.nextSibling);
     }
+  }
+  // A boss's lair: one effect a round, at initiative 20 (they take turns).
+  if (enemy.lair?.length && state?.combat) {
+    const round = state.combat.round;
+    const effect = lairAction(enemy, round);
+    const [label, , , rider] = effect;
+    const lair = element("button", "ghost enemy-lair", "🏰 Lair action: " + label + " (" + rider.save + " save DC " + rider.dc + (rider.damage ? ", " + rider.damage + (rider.type ? " " + rider.type : "") : "") + ")");
+    lair.type = "button";
+    lair.disabled = enemy.hp <= 0 || lairUsed.get(enemy.id) === round;
+    if (lairUsed.get(enemy.id) === round) lair.textContent = "🏰 The lair has acted this round";
+    lair.onclick = () => {
+      const choice = enemyTargets.get(enemy.id);
+      if (choice === undefined || choice === "") {
+        result.replaceChildren(Object.assign(document.createElement("strong"), { className: "verdict", textContent: "Pick a target first (🎯 Target…)." }));
+        result.hidden = false;
+        return;
+      }
+      if (lairUsed.get(enemy.id) === state.combat.round) return;
+      lairUsed.set(enemy.id, state.combat.round);
+      storage.set(LAIR_KEY(), JSON.stringify([...lairUsed]));
+      const index = Number(choice);
+      const who = partyName(index).replace(/^The /, "");
+      const one = element("div", "enemy-swing");
+      one.append(element("span", "", "🏰 " + label + ": " + rider.save + " save, DC " + rider.dc), riderRow(rider, false, index, who, enemy.name + "'s lair (" + label + ")", { done: false, id: rulingId() }));
+      result.replaceChildren(one);
+      result.hidden = false;
+      tellTable(index, "🏰 " + enemy.name + "'s lair acts (initiative 20): " + label + " at " + who + ": " + rider.save + " save, DC " + rider.dc
+        + (rider.damage ? " · " + rider.damage + (rider.type ? " " + rider.type : "") : "") + (rider.effect ? " · " + rider.effect : ""));
+      drawEncounter();
+    };
+    attacks.append(lair);
   }
 
   const addCondition = document.createElement("select");
@@ -8519,6 +8559,23 @@ function aiDmFightStep(now) {
   const turnNow = combat.turn + "@" + combat.round;
   const turnBefore = aiDmLastTurn;
   aiDmLastTurn = turnNow;
+  // A boss's lair acts once a round (initiative 20): early in the round.
+  const lairBoss = enemies.find(enemy => enemy.hp > 0 && enemy.lair?.length && lairUsed.get(enemy.id) !== combat.round);
+  if (lairBoss) {
+    const targets = order.filter(entry => entry.kind === "pc" && (hpRecord(entry.character)?.hp ?? 1) > 0);
+    const target = targets[enemyTargetIndex(targets.map(entry => ({ hp: hpRecord(entry.character)?.hp ?? 1, max: hpRecord(entry.character)?.max ?? 1 })), aiDmDifficulty())];
+    if (target) {
+      enemyTargets.set(lairBoss.id, String(target.character));
+      drawEncounter();
+      const lair = document.querySelector('article.enemy[data-enemy="' + CSS.escape(String(lairBoss.id)) + '"] button.enemy-lair:not(:disabled)');
+      if (lair) {
+        lair.click();
+        aiDmLog("🏰 " + lairBoss.name + "'s lair acts at " + target.name.replace(/^The /, "") + ".");
+        aiDmNextStep = now + 3000;
+        return true;
+      }
+    }
+  }
   if (turnBefore && turnBefore !== turnNow && turnBefore.startsWith("pc:")) {
     const boss = enemies.find(enemy => enemy.hp > 0 && enemy.attacks?.length && legendaryLeft(enemy, legendaryUsed.get(enemy.id), combat.round) > 0);
     const targets = order.filter(entry => entry.kind === "pc" && (hpRecord(entry.character)?.hp ?? 1) > 0);

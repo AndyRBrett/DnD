@@ -700,3 +700,18 @@ test("level up: the target is found by name (the longest that fits), and other D
   assert.match(text("levelup"), /LEVEL UP: Roan \(Rogue\)\ncombat \| Dagger — \+7/);
   assert.doesNotMatch(text("dm"), /Dagger/, "the assistant gets names and roles only");
 });
+
+test("Claude's bosses can have a lair (effects with a save) and a phase at half HP", async () => {
+  const { cleanEnemies, enemySchema, aiDmSystem } = await import("../src/advice.js");
+  const item = enemySchema.properties.enemies.items;
+  assert.ok(item.required.includes("lair") && item.required.includes("phase"));
+  const [boss] = cleanEnemies([{ name: "Vey", attacks: [], phase: "  The mirrors\nshatter. ", lair: [
+    { name: "Quake", save: "dex", dc: 15, damage: "2d6", damage_type: "bludgeoning", effect: "" },
+    { name: "Whispers", save: "Wis", dc: 14, damage: "", damage_type: "", effect: "frightened" },
+    { name: "No save", save: "", dc: 0, damage: "4d6", damage_type: "fire", effect: "" },
+    { name: "Fourth", save: "Con", dc: 12, damage: "1d6", damage_type: "", effect: "" }] }]);
+  assert.deepEqual(boss.lair, [["Quake", 0, "0", { save: "Dex", dc: 15, damage: "2d6", type: "bludgeoning", half: true }], ["Whispers", 0, "0", { save: "Wis", dc: 14, effect: "frightened" }]],
+    "at most three, each with a save; a no-save effect is dropped");
+  assert.equal(boss.phase, "The mirrors shatter.");
+  assert.match(aiDmSystem, /lair \(empty for most/);
+});
