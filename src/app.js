@@ -7,7 +7,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -8093,7 +8093,7 @@ async function aiDmTurn(steer = "", why = "") {
         aiDmLog("📜 " + merged.changes.join(" · "));
       }
     }
-    if (turn.milestone) aiDmLog("🏆 Milestone: " + turn.milestone + " A level-up is your call (Edit character sheets).");
+    if (turn.milestone) aiDmLog("🏆 Milestone: " + turn.milestone + " A level-up is your call: ⬆️ Level up in Edit character sheets.");
     if (turn.combat.start) await aiDmFight(turn.combat);
     if (turn.combat.end && state.combat) {
       await toggleCombat();
@@ -8218,6 +8218,7 @@ $("adv-open").onclick = async () => {
 let characterDraft = null;
 function drawCharacterMaker() {
   $("char-new").hidden = !isHost || !state?.ai || ended || !backend.dmAsk;
+  drawLevelup();
   // The party's level once it has loaded, unless the host has typed one.
   if (state?.party?.length && !$("char-level").dataset.edited) $("char-level").value = String(partyLevel());
   $("char-add").disabled = (state?.party?.length ?? 0) >= 8;
@@ -8265,6 +8266,83 @@ $("char-add").onclick = async () => {
     $("char-status").textContent = /five characters/i.test(error.message) ? "Adding a sixth character needs the latest database update (migration 0019)." : error.message;
   } finally {
     drawCharacterMaker();
+  }
+};
+
+// ── Level up: after a milestone the host asks Claude for a character's next
+// level from their sheet, goes over the choices with the player, and applies
+// it through the normal sheet save (max HP and AC too). ──
+let levelDraft = null; // { name, level, before (the sheet asked about), role, hp, ac, moves, changes, choices }
+function drawLevelup() {
+  $("lvl-new").hidden = !isHost || !state?.ai || ended || !backend.dmAsk || !state?.party?.length;
+  if ($("lvl-new").hidden) return;
+  const select = $("lvl-who");
+  const kept = select.value;
+  select.replaceChildren(...state.party.map(member => new Option(member.name + (roleLevel(member.role) ? " (level " + roleLevel(member.role) + ")" : ""), member.name)));
+  if (state.party.some(member => member.name === kept)) select.value = kept;
+  if (!$("lvl-level").dataset.edited) $("lvl-level").value = String(Math.min(20, (roleLevel(state.party.find(member => member.name === select.value)?.role) ?? partyLevel()) + 1));
+}
+$("lvl-who").onchange = () => { delete $("lvl-level").dataset.edited; drawLevelup(); };
+$("lvl-level").oninput = () => { $("lvl-level").dataset.edited = "1"; };
+$("lvl-go").onclick = async () => {
+  const member = state?.party?.find(entry => entry.name === $("lvl-who").value);
+  if (!member) return;
+  const level = Math.max(2, Math.min(20, Math.round(Number($("lvl-level").value) || 0)));
+  if (!level) { $("lvl-status").textContent = "Pick the level to reach."; return; }
+  $("lvl-go").disabled = true;
+  $("lvl-out").hidden = true;
+  $("lvl-status").textContent = "Claude is levelling up " + member.name + " (up to a minute)…";
+  try {
+    const answer = await backend.dmAsk(room, "levelup", levelupPrompt(member.name, level, $("lvl-wishes").value), "");
+    levelDraft = { ...answer, name: member.name, level, before: member.moves, moves: levelupSheet(member.moves, answer.moves) };
+    const oldMax = hpRecord(state.party.indexOf(member))?.max ?? sheetMaxHp(state.party.indexOf(member));
+    $("lvl-role").textContent = levelDraft.role + " · " + (oldMax ? oldMax + " → " : "") + levelDraft.hp + " max HP · AC " + levelDraft.ac;
+    $("lvl-changes").replaceChildren(...levelDraft.changes.map(line => element("li", "", line)));
+    $("lvl-choices").replaceChildren(...levelDraft.choices.map(line => element("li", "", line)));
+    $("lvl-choices-title").hidden = !levelDraft.choices.length;
+    $("lvl-moves").textContent = levelDraft.moves;
+    $("lvl-out").hidden = false;
+    $("lvl-status").textContent = "Check it with the player (and your table's rules), then apply it. To choose differently, apply and edit the sheet above.";
+  } catch (error) {
+    $("lvl-status").textContent = error.message;
+  } finally {
+    $("lvl-go").disabled = false;
+  }
+};
+$("lvl-apply").onclick = async () => {
+  const draft = levelDraft;
+  const index = state?.party?.findIndex(member => member.name === draft?.name) ?? -1;
+  if (!draft || index < 0) return;
+  // Changed since Claude read it (an item used, an edit): ask again, so
+  // nothing that happened in between is lost.
+  if (state.party[index].moves !== draft.before) {
+    $("lvl-status").textContent = draft.name + "'s sheet changed since Claude read it. Level up again so nothing is lost.";
+    $("lvl-out").hidden = true;
+    levelDraft = null;
+    return;
+  }
+  $("lvl-apply").disabled = true;
+  try {
+    const before = hpRecord(index);
+    const oldMax = before?.max ?? sheetMaxHp(index);
+    await backend.saveParty(room, state.party.map((member, at) => at === index ? { name: member.name, role: draft.role, moves: draft.moves } : { name: member.name, role: member.role, moves: member.moves }));
+    // The new maximum, and current HP up by what the level added.
+    if (hpAvailable()) {
+      const gain = oldMax ? Math.max(0, draft.hp - oldMax) : 0;
+      const hp = Math.min(draft.hp, (before?.hp ?? draft.hp) + gain);
+      await backend.setHp(room, index, { hp, max: draft.hp, temp: before?.temp ?? 0, ac: draft.ac }).catch(() => {});
+    }
+    tellTable(index, "⬆️ reaches level " + draft.level + (draft.changes.length ? ": " + draft.changes.slice(0, 3).join("; ") : ""));
+    $("lvl-status").textContent = draft.name + " is now level " + draft.level + ".";
+    $("lvl-out").hidden = true;
+    levelDraft = null;
+    delete $("lvl-level").dataset.edited;
+    await sync();
+  } catch (error) {
+    $("lvl-status").textContent = error.message;
+  } finally {
+    $("lvl-apply").disabled = false;
+    drawLevelup();
   }
 };
 

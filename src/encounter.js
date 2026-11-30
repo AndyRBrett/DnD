@@ -1612,3 +1612,23 @@ export function handout(text) {
   const match = String(text ?? "").match(/^🖼️ ?(.*)\n(https:\/\/\S+)\s*$/u);
   return match ? { caption: match[1].trim(), url: match[2] } : null;
 }
+
+// ── Level-up: the character's level from their role line, and the new sheet
+// with nothing the player owns lost. Claude is asked to copy every line, but
+// any 🎒 item or 💰 gold line of the old sheet it left out is put back, and
+// the sheet stays within what's stored (whole lines dropped from the end of
+// the abilities, never the belongings). ──
+export const roleLevel = role => Number(String(role ?? "").match(/\bLevel (\d{1,2})\b/i)?.[1]) || null;
+export function levelupSheet(oldMoves, newMoves, max = 5000) {
+  const lines = text => String(text ?? "").split("\n").map(line => line.trim()).filter(Boolean);
+  const owned = line => /[🎒💰]/u.test(line);
+  const fresh = lines(newMoves);
+  const kept = lines(oldMoves).filter(line => owned(line) && !fresh.includes(line));
+  const abilities = fresh.filter(line => !owned(line));
+  const belongings = [...fresh.filter(owned), ...kept];
+  while (abilities.length && [...abilities, ...belongings].join("\n").length > max) abilities.pop();
+  return [...abilities, ...belongings].join("\n");
+}
+// What the host's phone asks for; the server finds the sheet by the name after
+// "Level up " (levelupTarget in src/advice.js).
+export const levelupPrompt = (name, level, wishes = "") => ("Level up " + name + " to level " + level + "." + (String(wishes).trim() ? " " + String(wishes).trim() : "")).slice(0, 600);

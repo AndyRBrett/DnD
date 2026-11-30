@@ -655,6 +655,23 @@
               <button id="char-add" class="cta" type="button">Add to this table</button>
             </div>
           </div>
+          <div id="lvl-new" class="char-new" hidden>
+            <h3>⬆️ Level up</h3>
+            <p class="fineprint">After a milestone: Claude levels a character up from their sheet (hit points, new features, spells, proficiency) and lists the choices it made. Go over the choices with the player, then apply it.</p>
+            <label class="ai-dm-pace">Character <select id="lvl-who" aria-label="Character to level up"></select></label>
+            <label class="ai-dm-pace">To level <input id="lvl-level" type="number" min="2" max="20" inputmode="numeric"></label>
+            <input id="lvl-wishes" maxlength="300" aria-label="The player's wishes" placeholder="Optional: the player's wishes (take Fireball, the Lucky feat)">
+            <button id="lvl-go" class="ghost" type="button">Level up with Claude</button>
+            <p id="lvl-status" class="fineprint" role="status"></p>
+            <div id="lvl-out" class="dm-ask-out" hidden>
+              <p id="lvl-role" class="fineprint"></p>
+              <ul id="lvl-changes"></ul>
+              <p id="lvl-choices-title" class="eyebrow">The player's choices</p>
+              <ul id="lvl-choices"></ul>
+              <details><summary>The new sheet</summary><pre id="lvl-moves" class="char-moves"></pre></details>
+              <button id="lvl-apply" class="cta" type="button">Apply to the sheet</button>
+            </div>
+          </div>
         </details>
         <details id="history-editor" class="card" hidden>
           <summary class="card-summary">Campaign history <span id="history-size"></span></summary>

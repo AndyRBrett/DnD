@@ -658,3 +658,45 @@ test("Claude's breath weapons recharge: only a save move keeps a recharge of 4 t
   assert.equal(drake.attacks[1][3].recharge, 5);
   assert.equal(drake.attacks[2][3].recharge, 6, "clamped");
 });
+
+test("level up: host only, Claude reads that character's whole sheet, and the answer is a clean sheet with changes and choices", async () => {
+  const { post, host } = await room({ DB: openDatabase(), ANTHROPIC_API_KEY: "test-key" });
+  const { levelupPrompt } = await import("../src/encounter.js");
+  reply = () => ({ stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({
+    role: "Human Champion fighter · Level 11 · AC 18", hp: 104, ac: 18,
+    moves: [{ kind: "combat", name: "Extra Attack (2)", detail: "Three attacks with the Attack action." }, { kind: "any", name: "🎒 Potion of Healing", detail: "Action: drink." }],
+    changes: ["+9 max HP", "Extra Attack: three attacks", " "], choices: Array.from({ length: 7 }, (_, i) => "Choice " + i) }) }] });
+  assert.equal((await post("/advise", { mode: "levelup", prompt: levelupPrompt("Logan Ninefingers", 11) })).status, 403, "players can't ask");
+  assert.equal((await post("/advise", { mode: "levelup", prompt: " " }, { "x-table-host": host })).status, 400, "who to level up is needed");
+  const realNow = Date.now;
+  Date.now = () => realNow() + 60000; // past the DM tools' cooldown
+  let result;
+  try {
+    result = await post("/advise", { mode: "levelup", prompt: levelupPrompt("Logan Ninefingers", 11, "Take the Sentinel feat") }, { "x-table-host": host });
+  } finally {
+    Date.now = realNow;
+  }
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body, { role: "Human Champion fighter · Level 11 · AC 18", hp: 104, ac: 18,
+    moves: "combat | Extra Attack (2) — Three attacks with the Attack action.\nany | 🎒 Potion of Healing — Action: drink.",
+    changes: ["+9 max HP", "Extra Attack: three attacks"], choices: ["Choice 0", "Choice 1", "Choice 2", "Choice 3", "Choice 4"] });
+  const { body } = requests.at(-1);
+  assert.ok(body.system.includes("level up a player character"));
+  assert.deepEqual(body.output_config.format.schema.required, ["role", "hp", "ac", "moves", "changes", "choices"]);
+  const ask = body.messages[0].content.at(-1).text;
+  assert.match(ask, /LEVEL UP: Logan Ninefingers \(/, "that character's sheet goes along");
+  assert.match(ask, /THE DM ASKS:\nLevel up Logan Ninefingers to level 11\. Take the Sentinel feat/);
+  assert.equal((ask.match(/^(combat|danger|explore|social|aid|any|check) \|/gm) ?? []).length > 3, true, "the raw sheet lines");
+  assert.doesNotMatch(ask, /LEVEL UP: Arcturus/, "only the one asked about");
+});
+
+test("level up: the target is found by name (the longest that fits), and other DM tools never carry sheets", async () => {
+  const { levelupTarget, dmRequest } = await import("../src/advice.js");
+  const party = [{ name: "Roan", role: "Rogue", moves: "combat | Dagger — +7" }, { name: "Roan the Last Shadow", role: "Rogue 10", moves: "combat | Rapier — +9" }];
+  assert.equal(levelupTarget(party, "Level up Roan the Last Shadow to level 11.").name, "Roan the Last Shadow");
+  assert.equal(levelupTarget(party, "level up roan to level 4.").name, "Roan");
+  assert.equal(levelupTarget(party, "Make Roan level 4"), null);
+  const text = mode => JSON.parse(dmRequest("k", mode, { party, prompt: "Level up Roan to level 4." }).body).messages[0].content.at(-1).text;
+  assert.match(text("levelup"), /LEVEL UP: Roan \(Rogue\)\ncombat \| Dagger — \+7/);
+  assert.doesNotMatch(text("dm"), /Dagger/, "the assistant gets names and roles only");
+});

@@ -1131,3 +1131,16 @@ test("reactions to a hit: Shield turns a close hit into a miss, Uncanny Dodge ha
   assert.equal(reactionAnswer("⚡ takes the hit (no reaction)"), null, "no ask named: nothing to settle");
   assert.equal(reactionAnswer("⚡ Reaction: ready"), null);
 });
+
+test("level up: the role's level, and a new sheet never loses an item or gold, and fits the store", async () => {
+  const { roleLevel, levelupSheet, levelupPrompt } = await import("../src/encounter.js");
+  assert.equal(roleLevel("Halfling Thief rogue · Level 10 · AC 15"), 10);
+  assert.equal(roleLevel("Wizard"), null);
+  const before = "combat | Rapier — +9\nany | 🎒 Potion of Healing — drink\nany | 💰 Gold — 38 gp";
+  assert.equal(levelupSheet(before, "combat | Rapier — +10\ncombat | Evasion — no damage on a save\nany | 💰 Gold — 38 gp"),
+    "combat | Rapier — +10\ncombat | Evasion — no damage on a save\nany | 💰 Gold — 38 gp\nany | 🎒 Potion of Healing — drink", "the potion Claude left out comes back");
+  const long = Array.from({ length: 30 }, (_, i) => "combat | Ability " + i + " — " + "x".repeat(200)).join("\n");
+  const sheet = levelupSheet(before, long, 5000);
+  assert.ok(sheet.length <= 5000 && sheet.includes("🎒 Potion of Healing") && sheet.includes("💰 Gold"), "abilities give way, belongings stay");
+  assert.equal(levelupPrompt("Roan", 11, "  take Alert "), "Level up Roan to level 11. take Alert");
+});

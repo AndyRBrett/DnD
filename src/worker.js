@@ -85,8 +85,10 @@ async function dmAsk(request, db, room, code, env, body) {
       const response = await fetch(CLAUDE_URL, { ...aiDmRequest(env.ANTHROPIC_API_KEY, { scenes, party: sheets, notes, prompt, table, recap }), signal: AbortSignal.timeout(90000) });
       return json(await readAiDm(response, sheets, logTokens("run")));
     }
-    const response = await fetch(CLAUDE_URL, { ...dmRequest(env.ANTHROPIC_API_KEY, body.mode, { scenes, party, prompt, table, recap }), signal: AbortSignal.timeout(60000) });
-    const read = { enemies: readEnemies, adventure: readAdventure, character: readCharacter, chapter: readChapter }[body.mode] ?? readDmHelp;
+    // A level-up reads the full sheets (dmRequest sends only the one it names).
+    const asked = body.mode === "levelup" ? importHistory(JSON.parse(room.party)).map(member => ({ name: member.name, role: member.role, moves: member.moves })) : party;
+    const response = await fetch(CLAUDE_URL, { ...dmRequest(env.ANTHROPIC_API_KEY, body.mode, { scenes, party: asked, prompt, table, recap }), signal: AbortSignal.timeout(60000) });
+    const read = { enemies: readEnemies, adventure: readAdventure, character: readCharacter, chapter: readChapter, levelup: readLevelup }[body.mode] ?? readDmHelp;
     return json(await read(response, logTokens(body.mode)));
   } catch (error) {
     if (!(error instanceof AdviceError)) console.error(error);
