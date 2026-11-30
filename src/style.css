@@ -910,3 +910,20 @@ body.in-combat .card-link{display:block}
 .costs summary{cursor:pointer;list-style:none}
 .costs-list{list-style:none;margin:8px 0;padding:0;display:grid;gap:4px}
 .costs-total{font-weight:700;color:var(--gold)}
+
+/* The battle map (Combat tab and TV): a 12 x 8 grid of 5-ft squares. */
+.battle-map{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:2px;width:100%;max-width:720px;margin:8px auto 0;touch-action:manipulation}
+.map-cell{aspect-ratio:1;min-width:0;min-height:0;padding:0;margin:0;border:1px solid var(--border);border-radius:4px;background:var(--card2);position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer;font:inherit;color:inherit}
+.map-cell.is-target{border-color:var(--gold-border);background:var(--gold-dim)}
+.map-token{width:86%;height:86%;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 clamp(.55rem,2.4vw,.9rem)/1 var(--font-display);letter-spacing:.02em;overflow:hidden;white-space:nowrap}
+.map-token.is-pc{background:var(--green-dim);border:2px solid var(--green);color:var(--text)}
+.map-token.is-en{background:var(--red-dim);border:2px solid var(--red);color:var(--text)}
+.map-token.is-mine{box-shadow:0 0 0 2px var(--gold)}
+.map-token.is-bloodied{border-style:dashed}
+.map-token.is-down{opacity:.35}
+.map-token.is-picked{outline:3px solid var(--gold);outline-offset:1px}
+.map-feet{position:absolute;right:1px;bottom:0;font-size:clamp(.45rem,1.6vw,.65rem);color:var(--gold);pointer-events:none}
+.map-tray{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.map-tray .chip.is-picked{outline:2px solid var(--gold)}
+.board-map{width:min(96vw,60vh);max-width:none;margin:6px auto 4px;flex:0 0 auto}
+.board-map .map-token{font-size:clamp(.7rem,1.6vw,1.2rem)}

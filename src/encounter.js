@@ -1643,3 +1643,59 @@ export function levelupSheet(oldMoves, newMoves, max = 5000) {
 // What the host's phone asks for; the server finds the sheet by the name after
 // "Level up " (levelupTarget in src/advice.js).
 export const levelupPrompt = (name, level, wishes = "") => ("Level up " + name + " to level " + level + "." + (String(wishes).trim() ? " " + String(wishes).trim() : "")).slice(0, 600);
+
+// ── The battle map: a 12 × 8 grid of 5-ft squares. tokens: { "pc:<name>":
+// [x, y], "en:<enemy id>": [x, y] }. Distance is the 5e default: every
+// square, diagonal or not, is 5 ft. ──
+export const MAP_COLS = 12;
+export const MAP_ROWS = 8;
+export const mapFeet = (a, b) => 5 * Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
+export function cleanMap(raw) {
+  const tokens = {};
+  for (const [key, spot] of Object.entries(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {})) {
+    if (!/^(pc|en):.{1,60}$/.test(key) || !Array.isArray(spot)) continue;
+    const [x, y] = spot.map(Number);
+    if (Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x < MAP_COLS && y >= 0 && y < MAP_ROWS) tokens[key] = [x, y];
+  }
+  return tokens;
+}
+export const tokenAt = (tokens, x, y) => Object.keys(tokens).find(key => tokens[key][0] === x && tokens[key][1] === y) ?? null;
+// An enemy's zone from the map: Melee within 5 ft of a character, Near within
+// 30 ft, Far beyond; null when no character is on the map.
+export function zoneFromMap(spot, partySpots) {
+  if (!spot || !partySpots.length) return null;
+  const nearest = Math.min(...partySpots.map(other => mapFeet(spot, other)));
+  return nearest <= 5 ? "Melee" : nearest <= 30 ? "Near" : "Far";
+}
+// The nearest free square to (x, y), searching outward; null if the map is full.
+export function freeSquare(tokens, x, y) {
+  for (let ring = 0; ring < Math.max(MAP_COLS, MAP_ROWS); ring++) {
+    for (let dy = -ring; dy <= ring; dy++) for (let dx = -ring; dx <= ring; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx >= 0 && nx < MAP_COLS && ny >= 0 && ny < MAP_ROWS && !tokenAt(tokens, nx, ny)) return [nx, ny];
+    }
+  }
+  return null;
+}
+// "Place everyone": the party along the left, enemies by their zone (Melee
+// next to the party, Near mid-map, Far at the back). Only tokens not on the
+// map yet move. Returns [[key, x, y]] in order.
+export function mapSetup(tokens, partyKeys, enemyZones) {
+  const placed = { ...tokens };
+  const moves = [];
+  // Down the column from the middle out, then the nearest free square.
+  const rows = Array.from({ length: MAP_ROWS }, (_, i) => Math.floor(MAP_ROWS / 2) - 1 + (i % 2 ? (i + 1) / 2 : -i / 2));
+  const put = (key, x) => {
+    if (placed[key]) return;
+    const row = rows.find(y => y >= 0 && y < MAP_ROWS && !tokenAt(placed, x, y));
+    const spot = row !== undefined ? [x, row] : freeSquare(placed, x, Math.floor(MAP_ROWS / 2) - 1);
+    if (!spot) return;
+    placed[key] = spot;
+    moves.push([key, ...spot]);
+  };
+  for (const key of partyKeys) put(key, 1);
+  const column = { Melee: 2, Near: 6, Far: 10 };
+  for (const [key, zone] of enemyZones) put(key, column[zone] ?? 3);
+  return moves;
+}

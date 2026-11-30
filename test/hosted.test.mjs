@@ -411,3 +411,18 @@ test("every DM move has a chip, fits the 600-character limit, and downtime never
   }
   assert.match(moves.downtime, /instead of choosing for them/);
 });
+
+test("the battle map: shared through migration 0027, players move only their own token, enemy zones follow it", async () => {
+  const sql = await read("supabase/migrations/0027_dnd_map.sql");
+  for (const fn of ["dnd_map_get", "dnd_map_move", "dnd_map_reset"]) assert.match(sql, new RegExp("function public\\." + fn + "\\("));
+  assert.match(sql, /public\.dnd_account\(\)/, "signed in");
+  assert.match(sql, /if p_key like 'en:%' then perform public\.dnd_host_room\(p_code\); end if;/, "enemies: host only");
+  assert.match(sql, /tokens \|\| jsonb_build_object\(p_key/, "one token per statement");
+  assert.match(sql, /revoke all on public\.dnd_maps from anon, authenticated;/);
+  assert.doesNotMatch(sql, /grant [^;]* to anon/);
+  const app = await read("src/app.js");
+  assert.ok(app.includes('const canMoveToken = piece => Boolean(piece) && !ended && (isHost || (piece.kind === "pc" && piece.index === myIndex()));'));
+  assert.ok(app.includes("if (isHost) zonesFromMap(key.startsWith(\"en:\") ? key.slice(3) : null);"), "the host's phone keeps each enemy's zone with the map");
+  const backend = await read("src/backend.js");
+  assert.match(backend, /async map\(code\) \{\s*try \{ return await rpc\("dnd_map_get"/, "null before the migration");
+});

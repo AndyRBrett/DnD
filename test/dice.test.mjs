@@ -1160,3 +1160,23 @@ test("a boss's lair takes turns, one effect a round, and its phase starts once a
   assert.equal(phaseDue({ ...boss, hp: 0 }), false, "down: no phase");
   assert.equal(phaseLine(boss), "🔥 Madame Vey is bloodied, and the fight changes: The mirrors shatter; she fights in a frenzy.");
 });
+
+test("battle map: distances in 5-ft squares, enemy zones from where they stand, and everyone placed in free squares", async () => {
+  const { mapFeet, cleanMap, tokenAt, zoneFromMap, freeSquare, mapSetup, MAP_COLS, MAP_ROWS } = await import("../src/encounter.js");
+  assert.equal(mapFeet([1, 1], [4, 3]), 15, "diagonals count 5 ft");
+  assert.deepEqual(cleanMap({ "pc:A": [1, 2], "en:x": [12, 0], "en:y": [1, "2"], "bad": [0, 0], "pc:B": "no" }), { "pc:A": [1, 2], "en:y": [1, 2] });
+  assert.equal(tokenAt({ "pc:A": [1, 2] }, 1, 2), "pc:A");
+  const party = [[1, 3], [1, 4]];
+  assert.equal(zoneFromMap([2, 4], party), "Melee");
+  assert.equal(zoneFromMap([7, 3], party), "Near", "30 ft");
+  assert.equal(zoneFromMap([8, 3], party), "Far");
+  assert.equal(zoneFromMap([8, 3], []), null, "no one to measure from");
+  const full = Object.fromEntries(Array.from({ length: MAP_COLS * MAP_ROWS }, (_, i) => ["en:" + i, [i % MAP_COLS, Math.floor(i / MAP_COLS)]]));
+  assert.equal(freeSquare(full, 0, 0), null);
+  const moves = mapSetup({ "pc:A": [5, 5] }, ["pc:A", "pc:B", "pc:C"], [["en:1", "Melee"], ["en:2", "Near"], ["en:3", "Far"]]);
+  assert.ok(!moves.some(([key]) => key === "pc:A"), "a token already on the map stays put");
+  const placed = Object.fromEntries([["pc:A", [5, 5]], ...moves.map(([key, x, y]) => [key, [x, y]])]);
+  assert.equal(new Set(Object.values(placed).map(String)).size, Object.keys(placed).length, "no two on one square");
+  assert.equal(zoneFromMap(placed["en:1"], [placed["pc:B"], placed["pc:C"]]), "Melee");
+  assert.equal(zoneFromMap(placed["en:3"], [placed["pc:B"], placed["pc:C"]]), "Far");
+});

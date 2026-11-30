@@ -91,6 +91,9 @@ function localBackend() {
     setResources: (code, character, state) => post(code, "resources", { character, state }, false),
     journal: code => call("/" + code + "/journal"),
     saveJournal: (code, data) => post(code, "journal", { data }),
+    map: code => call("/" + code + "/map"),
+    moveToken: (code, key, x, y) => post(code, "map", { key, x: x ?? null, y: y ?? null }),
+    resetMap: code => post(code, "map", { reset: true }),
     here: (code, character) => post(code, "here", { character, phone: phoneId() }, false),
     deleteScene: (code, id) => post(code, "scene", { id, delete: true }),
     setHp: (code, character, { hp, max, temp, ac }) => post(code, "hp", { character, hp, max, temp, ac }, false),
@@ -204,6 +207,13 @@ function hostedBackend({ url, anonKey }) {
       catch (error) { if (/could not find the function/i.test(error.message)) return null; throw error; }
     },
     saveJournal: (code, data) => rpc("dnd_journal_save", { p_code: code, p_data: data }),
+    // The battle map. Null until supabase/migrations/0027 runs.
+    async map(code) {
+      try { return await rpc("dnd_map_get", { p_code: code }); }
+      catch (error) { if (/could not find the function/i.test(error.message)) return null; throw error; }
+    },
+    moveToken: (code, key, x, y) => rpc("dnd_map_move", { p_code: code, p_key: key, p_x: x ?? null, p_y: y ?? null }),
+    resetMap: code => rpc("dnd_map_reset", { p_code: code }),
     // What this table's Claude calls and voice clips have used (host only).
     // Null until supabase/migrations/0026 runs.
     async costs(code) {

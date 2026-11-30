@@ -112,6 +112,7 @@
       <div class="board-stage">
         <p id="board-turn" class="board-turn" hidden></p>
         <div id="board-zones" class="board-zones" hidden aria-label="Where the enemies are"></div>
+        <div id="board-map" class="battle-map board-map" hidden aria-label="Battle map"></div>
         <ul id="board-effects" class="board-effects" hidden aria-label="Spells and effects running"></ul>
         <p id="board-previously" class="board-previously" hidden></p>
         <img id="board-picture" class="board-picture" alt="" hidden referrerpolicy="no-referrer">
@@ -282,6 +283,13 @@
               <p id="hit-status" class="fineprint"></p>
             </form>
           </details>
+        </section>
+        <section id="map-card" class="card map-card" hidden>
+          <h3 class="display xs">🗺️ Battle map</h3>
+          <div id="battle-map" class="battle-map" aria-label="Battle map: tap a token, then a square"></div>
+          <div id="map-tray" class="map-tray" hidden></div>
+          <p id="map-status" class="fineprint" role="status"></p>
+          <div id="map-host" class="action-row" hidden><button id="map-setup" class="ghost" type="button">Place everyone</button><button id="map-clear" class="quiet" type="button">Clear the map</button></div>
         </section>
         <section id="hp-combat" class="card hp-card" hidden></section>
         <details id="res-combat-fold" class="card fold-card" hidden>

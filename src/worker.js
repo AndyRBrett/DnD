@@ -290,6 +290,29 @@ const endpoints = {
     await db.prepare("INSERT OR REPLACE INTO journal (scope, data) VALUES (?, ?)").bind(journalScope(room), text).run();
     return json({ ok: true });
   },
+  // The battle map: anyone at the table moves a character's token; only the
+  // host moves enemies or clears it. One token per request, at most 60.
+  async map(request, db, room, code) {
+    const body = await request.json();
+    const host = request.headers.get("x-table-host") === room.host;
+    if (body?.reset) {
+      if (!host) return json({ error: "Only the host can make changes." }, 403);
+      await db.prepare("DELETE FROM map WHERE code = ?").bind(code).run();
+      return json({ ok: true });
+    }
+    const key = String(body?.key ?? "");
+    if (!/^(pc|en):.{1,60}$/.test(key)) return json({ error: "Invalid token." }, 400);
+    if (key.startsWith("en:") && !host) return json({ error: "Only the host can make changes." }, 403);
+    const off = body.x === null || body.x === undefined;
+    const x = Number(body.x), y = Number(body.y);
+    if (!off && (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x > 29 || y < 0 || y > 29)) return json({ error: "That square is off the map." }, 400);
+    const row = await db.prepare("SELECT tokens FROM map WHERE code = ?").bind(code).first();
+    const tokens = row ? JSON.parse(row.tokens) : {};
+    if (off) delete tokens[key];
+    else if (key in tokens || Object.keys(tokens).length < 60) tokens[key] = [x, y];
+    await db.prepare("INSERT OR REPLACE INTO map (code, tokens) VALUES (?, ?)").bind(code, JSON.stringify(tokens)).run();
+    return json({ ok: true });
+  },
   async resources(request, db, room) {
     const body = await request.json();
     const name = JSON.parse(room.party)[Number(body.character)]?.name;
@@ -383,7 +406,7 @@ export default {
     try {
       if (!env.DB) return json({ error: "Room storage is unavailable." }, 503);
       if (url.pathname === "/api/rooms" && request.method === "POST") return await endpoints.create(request, env.DB);
-      const match = url.pathname.match(/^\/api\/rooms\/([a-f0-9]{24})(?:\/(scene|party|close|advise|combat|initiative|hp|hp-adjust|resources|pass-turn|here|session|journal))?$/);
+      const match = url.pathname.match(/^\/api\/rooms\/([a-f0-9]{24})(?:\/(scene|party|close|advise|combat|initiative|hp|hp-adjust|resources|pass-turn|here|session|journal|map))?$/);
       if (!match) return json({ error: "Invalid room link." }, 404);
       const [, code, operation] = match;
       // Open until 3 days after the last activity (any change that succeeds).
@@ -401,6 +424,11 @@ export default {
       if (operation === "journal" && request.method === "GET") {
         const row = await env.DB.prepare("SELECT data FROM journal WHERE scope = ?").bind(journalScope(room)).first();
         return json(row ? JSON.parse(row.data) : {});
+      }
+      // The battle map: anyone at the table reads it; reading isn't activity.
+      if (operation === "map" && request.method === "GET") {
+        const row = await env.DB.prepare("SELECT tokens FROM map WHERE code = ?").bind(code).first();
+        return json(row ? JSON.parse(row.tokens) : {});
       }
       // A phone saying who it's playing isn't table activity: it doesn't keep the table open.
       if (operation === "here" && request.method === "POST") return await endpoints.here(request, room, code);
@@ -422,6 +450,7 @@ async function roomChange(request, env, room, code, operation) {
   if (operation === "resources" && request.method === "POST") return await endpoints.resources(request, env.DB, room);
   if ((operation === "hp" || operation === "hp-adjust") && request.method === "POST") return await endpoints.hp(request, env.DB, room, operation === "hp-adjust");
   if (operation === "initiative" && request.method === "POST") return await endpoints.initiative(request, env.DB, room, code);
+  if (operation === "map" && request.method === "POST") return await endpoints.map(request, env.DB, room, code);
   if (request.method !== "POST") return json({ error: "Method unavailable." }, 405);
   if (request.headers.get("x-table-host") !== room.host) return json({ error: "Only the host can make changes." }, 403);
   if (operation === "close") return await endpoints.close(env.DB, code);
