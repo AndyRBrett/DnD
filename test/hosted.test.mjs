@@ -477,3 +477,14 @@ test("a level-up's numbers reach the built-in sheets on every phone", async () =
   assert.ok(app.includes("if (rosterChanged || !previous) applySheetNumbers(fresh.party ?? []);"));
   assert.ok(app.includes("const moves = baseSheets[draft.name] ? withNumbersLine(draft.moves, { proficiency: draft.proficiency, slots: draft.slots }) : draft.moves;"));
 });
+
+test("Ready lapses from the initiative order, and Delay names who it really follows past a tie", async () => {
+  const app = await read("src/app.js");
+  assert.ok(app.includes('return legendaryStamp(combatOrder(combat, state?.party ?? []), combat.turn, combat.round, "pc:" + me) > held.round;'));
+  assert.ok(app.includes("if (held && readyLapsed(held, state?.combat, me)) { storage.remove(READY_KEY(me)); drawCombat(); return; }"), "it can't fire after it lapsed");
+  assert.ok(app.includes("const next = first ? after.filter(entry => entry.initiative === first.initiative).at(-1) : null;"));
+  const { legendaryStamp } = await import("../src/encounter.js");
+  const order = [{ key: "pc:0" }, { key: "en:a" }, { key: "pc:1" }];
+  assert.equal(legendaryStamp(order, "en:a", 3, "pc:0") > 2, true, "readied in round 2, their round-3 turn has begun: lapsed");
+  assert.equal(legendaryStamp(order, "en:a", 2, "pc:0") > 2, false, "still round 2: held");
+});

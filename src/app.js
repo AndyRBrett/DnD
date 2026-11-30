@@ -6234,10 +6234,16 @@ $("combat-end-turn").onclick = async () => {
 // Delay (a common table rule, not in the 2014 rules): act after the next
 // creature in the order instead. ──
 const READY_KEY = index => "dnd-ready:" + room + ":" + index;
+// Has the character's next turn begun since they readied (in a later round)?
+// From the order, so a phone that slept through that turn still knows.
+function readyLapsed(held, combat, me) {
+  if (!held || !combat || held.fight !== fightTag(combat)) return true;
+  return legendaryStamp(combatOrder(combat, state?.party ?? []), combat.turn, combat.round, "pc:" + me) > held.round;
+}
 function drawReadied(combat, me, myTurn) {
   const held = me === null ? null : readJson(READY_KEY(me), null);
   // Your next turn has come: the readied action lapses.
-  if (held && (!combat || held.fight !== fightTag(combat) || (myTurn && combat.round > held.round))) storage.remove(READY_KEY(me));
+  if (held && readyLapsed(held, combat, me)) storage.remove(READY_KEY(me));
   const now = me === null ? null : readJson(READY_KEY(me), null);
   $("ready-held").hidden = !now || myTurn;
   if (now) $("ready-text").textContent = "🕒 Readied: " + now.text + (reactionUsed(me) ? " (your reaction is used: it can't go off until it's back)" : "");
@@ -6260,6 +6266,7 @@ $("ready-form").onsubmit = event => {
 $("ready-go").onclick = () => {
   const me = myIndex();
   const held = me === null ? null : readJson(READY_KEY(me), null);
+  if (held && readyLapsed(held, state?.combat, me)) { storage.remove(READY_KEY(me)); drawCombat(); return; }
   if (!held || reactionUsed(me)) return;
   setReaction(me, true);
   storage.remove(READY_KEY(me));
@@ -6275,7 +6282,11 @@ $("delay-turn").onclick = async () => {
   const me = myIndex();
   const order = liveOrder();
   const at = order.findIndex(entry => entry.key === "pc:" + me);
-  const next = [...order.slice(at + 1), ...order.slice(0, at)].find(entry => entry.status !== "down" && Number.isFinite(entry.initiative));
+  const after = [...order.slice(at + 1), ...order.slice(0, at)].filter(entry => entry.status !== "down" && Number.isFinite(entry.initiative));
+  // Initiative is whole numbers: past a tie, the delay goes after the whole
+  // tied group, so it names the last of them (that's who you really follow).
+  const first = after[0];
+  const next = first ? after.filter(entry => entry.initiative === first.initiative).at(-1) : null;
   if (me === null || at < 0 || !next) { $("combat-status").textContent = "There's nobody to wait for."; return; }
   $("delay-turn").disabled = true;
   try {
