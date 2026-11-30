@@ -645,3 +645,16 @@ test("enemy stat blocks from Claude carry legendary actions and spells with save
   assert.match(enemySystem, /hit 0, damage "0"/);
   assert.match(aiDmSystem, /legendary \(0 for most; 1 to 3 for a boss/);
 });
+
+test("Claude's breath weapons recharge: only a save move keeps a recharge of 4 to 6", async () => {
+  const { cleanEnemies, enemySchema } = await import("../src/advice.js");
+  assert.ok(enemySchema.properties.enemies.items.properties.attacks.items.required.includes("recharge"));
+  const base = { name: "", hit: 0, damage: "0", extra_damage: "", extra_type: "", save: "", dc: 0, effect: "", recharge: 0 };
+  const [drake] = cleanEnemies([{ name: "Drake", attacks: [
+    { ...base, name: "Bite", hit: 6, damage: "2d8+3", recharge: 5 },
+    { ...base, name: "Frost Breath", extra_damage: "6d8", extra_type: "cold", save: "Con", dc: 14, effect: "half on a success", recharge: 5 },
+    { ...base, name: "Roar", save: "Wis", dc: 13, effect: "frightened", recharge: 9 }] }]);
+  assert.equal(drake.attacks[0].length, 3, "a weapon attack never recharges");
+  assert.equal(drake.attacks[1][3].recharge, 5);
+  assert.equal(drake.attacks[2][3].recharge, 6, "clamped");
+});

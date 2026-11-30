@@ -21,7 +21,7 @@ export const templates = [
     abilities: "Cunning Action: Dash, Disengage, or Hide as a bonus action. Sneak Attack +2d6 once per turn with advantage or an ally adjacent." },
   { name: "Veteran", cr: "3", ac: 17, hp: "9d8+18", init: 1, speed: 30, saves: [3, 1, 2, 0, 0, 0], attacks: [["Longsword (×2)", 5, "1d8+3"], ["Heavy crossbow", 3, "1d10+1"]],
     abilities: "Multiattack: two longsword attacks (plus a shortsword if drawn)." },
-  { name: "Mage", cr: "6", ac: 12, hp: "9d8", init: 2, speed: 30, saves: [-1, 2, 0, 6, 4, 0], attacks: [["Dagger", 5, "1d4+2"], ["Fire Bolt (spell)", 6, "2d10"]],
+  { name: "Mage", cr: "6", ac: 12, hp: "9d8", init: 2, speed: 30, saves: [-1, 2, 0, 6, 4, 0], attacks: [["Dagger", 5, "1d4+2"], ["Fire Bolt (spell)", 6, "2d10"], ["Fireball (spell)", 0, "0", { damage: "8d6", type: "fire", save: "Dex", dc: 14, half: true }]],
     abilities: "Spell DC 14, +6. Mage Armor (AC 15). Spells: Misty Step, Counterspell, Fireball (8d6, Dex save), Ice Storm, Greater Invisibility, Cone of Cold (8d8, Con save)." },
   { name: "Goblin", cr: "1/4", ac: 15, hp: "2d6", init: 2, speed: 30, saves: [-1, 2, 0, 0, -1, -1], attacks: [["Scimitar", 4, "1d6+2"], ["Shortbow", 4, "1d6+2"]],
     abilities: "Nimble Escape: Disengage or Hide as a bonus action." },
@@ -44,7 +44,7 @@ export const templates = [
     abilities: "Huge. Multiattack: two greatclub attacks. Rock (60/240 ft): DC 17 Strength save or knocked prone. Rock Catching (reaction): DC 10 Dex save to catch a thrown rock." },
   { name: "Assassin", cr: "8", ac: 15, hp: "12d8+24", init: 3, speed: 30, saves: [0, 6, 2, 4, 0, 0], attacks: [["Shortsword (×2)", 6, "1d6+3", ASSASSIN_POISON], ["Light crossbow", 6, "1d8+3", ASSASSIN_POISON]],
     abilities: "Multiattack: two shortsword attacks. Each hit also deals 7d6 poison (DC 15 Constitution save for half). Sneak Attack +4d6 once a turn. Assassinate: advantage against anyone who hasn't acted yet, and any hit on a surprised creature is a critical. Evasion." },
-  { name: "Young Green Dragon", routine: [0, 1], cr: "8", ac: 18, hp: "16d10+48", init: 1, speed: 40, saves: [4, 4, 6, 3, 4, 5], attacks: [["Claw (×2)", 7, "2d6+4"], ["Bite", 7, "2d10+4", { damage: "2d6", type: "poison" }]],
+  { name: "Young Green Dragon", routine: [0, 1], cr: "8", ac: 18, hp: "16d10+48", init: 1, speed: 40, saves: [4, 4, 6, 3, 4, 5], attacks: [["Claw (×2)", 7, "2d6+4"], ["Bite", 7, "2d10+4", { damage: "2d6", type: "poison" }], ["Poison Breath", 0, "0", { damage: "12d6", type: "poison", save: "Con", dc: 14, half: true, recharge: 5 }]],
     abilities: "Large; flies 80 ft, swims 40 ft. Multiattack: a bite and two claws; the bite adds 2d6 poison. Poison Breath (recharge 5–6): 30-ft cone, DC 14 Constitution save, 12d6 poison, half on a save. Amphibious. Immune to poison." },
   // More standard foes, so the DM can pick one and add a group in one tap.
   { name: "Skeleton", cr: "1/4", ac: 13, hp: "2d8+4", init: 2, speed: 30, saves: [0, 2, 2, -2, -1, -3], attacks: [["Shortsword", 4, "1d6+2"], ["Shortbow", 4, "1d6+2"]],
@@ -63,7 +63,7 @@ export const templates = [
     abilities: "Large. Bite: DC 13 Strength save or knocked prone. Pack Tactics. Keen Hearing and Smell." },
   { name: "Berserker", cr: "2", ac: 13, hp: "9d8+27", init: 1, speed: 30, saves: [3, 1, 3, -1, 0, -1], attacks: [["Greataxe", 5, "1d12+3"]],
     abilities: "Reckless: at the start of its turn it can attack with advantage, but attacks against it have advantage until its next turn." },
-  { name: "Priest", cr: "2", ac: 13, hp: "5d8+5", init: 0, speed: 30, saves: [0, 0, 1, 1, 3, 1], attacks: [["Mace", 2, "1d6"], ["Guiding Bolt (spell)", 5, "4d6"]],
+  { name: "Priest", cr: "2", ac: 13, hp: "5d8+5", init: 0, speed: 30, saves: [0, 0, 1, 1, 3, 1], attacks: [["Mace", 2, "1d6"], ["Guiding Bolt (spell)", 5, "4d6"], ["Sacred Flame (spell)", 0, "0", { damage: "2d8", type: "radiant", save: "Dex", dc: 13 }]],
     abilities: "Spell DC 13, +5. Sacred Flame (2d8 radiant, Dex save), Spirit Guardians (3d8 radiant, Wis save for half, 15-ft aura), Cure Wounds, Lesser Restoration. Divine Eminence: +3d6 radiant on a melee hit by spending a slot." },
   { name: "Cult Fanatic", cr: "2", ac: 13, hp: "6d8+6", init: 2, speed: 30, saves: [0, 2, 1, 0, 1, 2], attacks: [["Dagger (×2)", 4, "1d4+2"], ["Inflict Wounds (spell)", 3, "3d10"]],
     abilities: "Multiattack: two dagger attacks. Spell DC 11, +3: Hold Person, Spiritual Weapon (1d8+1 force), Shield of Faith, Command. Dark Devotion: advantage on saves against being charmed or frightened." },
@@ -79,7 +79,7 @@ export const templates = [
     abilities: "Undead. Multiattack: two longsword attacks, or one plus Life Drain (necrotic). Resists nonmagical weapon damage and necrotic; immune to poison. Sunlight Sensitivity." },
   { name: "Mummy", cr: "3", ac: 11, hp: "9d8+27", init: -1, speed: 20, saves: [3, -1, 2, -2, 2, 1], attacks: [["Rotting Fist", 5, "2d6+3", { damage: "3d6", type: "necrotic", save: "Con", dc: 12, effect: "cursed with mummy rot (no healing; max HP drops 3d6 every 24 hours)" }]],
     abilities: "Undead. Multiattack: Dreadful Glare (DC 11 Wis save or frightened; fail by 5+ and paralyzed) and one Rotting Fist. Vulnerable to fire; resists nonmagical weapon damage; immune to necrotic and poison." },
-  { name: "Hell Hound", cr: "3", ac: 15, hp: "7d8+14", init: 1, speed: 50, saves: [3, 1, 2, -2, 1, -2], attacks: [["Bite", 5, "1d8+3", { damage: "2d6", type: "fire" }]],
+  { name: "Hell Hound", cr: "3", ac: 15, hp: "7d8+14", init: 1, speed: 50, saves: [3, 1, 2, -2, 1, -2], attacks: [["Bite", 5, "1d8+3", { damage: "2d6", type: "fire" }], ["Fire Breath", 0, "0", { damage: "6d6", type: "fire", save: "Dex", dc: 12, half: true, recharge: 5 }]],
     abilities: "Fire Breath (recharge 5–6): 15-ft cone, DC 12 Dexterity save, 6d6 fire, half on a save. Pack Tactics. Immune to fire." },
   { name: "Vampire Spawn", routine: [0, 1], cr: "5", ac: 15, hp: "11d8+33", init: 3, speed: 30, saves: [3, 6, 3, 0, 3, 1], attacks: [["Claws", 6, "2d4+3"], ["Bite", 6, "1d6+3", { damage: "3d6", type: "necrotic" }]],
     abilities: "Undead. Multiattack: two attacks, only one a bite (the bite needs a grappled, willing or incapacitated target; its necrotic lowers max HP). Regenerates 10 HP a turn unless hit by radiant or in sunlight. Spider Climb. Resists necrotic and nonmagical weapons." },
@@ -89,7 +89,7 @@ export const templates = [
     abilities: "Large. Multiattack: two touches (fire). A creature or flammable object it touches ignites: 1d10 fire at the start of each turn until doused. Fire Form: touching or hitting it in melee deals 1d10 fire. Immune to fire and poison; resists nonmagical weapons." },
   { name: "Flesh Golem", cr: "5", ac: 9, hp: "11d8+44", init: -1, speed: 30, saves: [4, -1, 4, -3, 0, -3], attacks: [["Slam (×2)", 7, "2d8+4"]],
     abilities: "Multiattack: two slams. Berserk below 40 HP (recharge each turn on a 6). Fire makes it flinch (disadvantage until its next turn); lightning heals it. Magic Resistance. Immune to lightning, poison and nonmagical non-adamantine weapons." },
-  { name: "Chimera", routine: [0, 1, 2], cr: "6", ac: 14, hp: "12d10+48", init: 0, speed: 30, saves: [4, 0, 4, -4, 2, 0], attacks: [["Bite", 7, "2d6+4"], ["Horns", 7, "1d12+4"], ["Claws", 7, "2d6+4"]],
+  { name: "Chimera", routine: [0, 1, 2], cr: "6", ac: 14, hp: "12d10+48", init: 0, speed: 30, saves: [4, 0, 4, -4, 2, 0], attacks: [["Bite", 7, "2d6+4"], ["Horns", 7, "1d12+4"], ["Claws", 7, "2d6+4"], ["Fire Breath", 0, "0", { damage: "7d8", type: "fire", save: "Dex", dc: 15, half: true, recharge: 5 }]],
     abilities: "Large; flies 60 ft. Multiattack: bite, horns and claws. Fire Breath (recharge 5–6): 15-ft cone, DC 15 Dexterity save, 7d8 fire, half on a save." },
   { name: "Cyclops", cr: "6", ac: 14, hp: "12d12+60", init: 0, speed: 30, saves: [6, 0, 5, -1, 0, 0], attacks: [["Greatclub (×2)", 9, "3d8+6"], ["Rock", 9, "4d10+6"]],
     abilities: "Huge. Multiattack: two greatclub attacks. Poor Depth Perception: disadvantage on attacks against targets more than 30 ft away. Rock range 30/120 ft." },
@@ -99,11 +99,11 @@ export const templates = [
     abilities: "Huge; swims 30 ft. Five heads, one bite each. 25+ damage in one turn severs a head; at the end of its turn two grow back for each lost unless it took fire damage, and it heals 10 per head regrown. Dies with no heads. Extra reaction per head beyond one." },
   { name: "Fire Giant", cr: "9", ac: 18, hp: "13d12+78", init: -1, speed: 30, saves: [7, 3, 10, 0, 2, 5], attacks: [["Greatsword (×2)", 11, "6d6+7"], ["Rock", 11, "4d10+7"]],
     abilities: "Huge. Multiattack: two greatsword attacks. Rock range 60/240 ft. Immune to fire." },
-  { name: "Young Red Dragon", routine: [0, 1], cr: "10", ac: 18, hp: "17d10+85", init: 0, speed: 40, saves: [6, 4, 9, 1, 4, 8], attacks: [["Claw (×2)", 10, "2d6+6"], ["Bite", 10, "2d10+6", { damage: "1d6", type: "fire" }]],
+  { name: "Young Red Dragon", routine: [0, 1], cr: "10", ac: 18, hp: "17d10+85", init: 0, speed: 40, saves: [6, 4, 9, 1, 4, 8], attacks: [["Claw (×2)", 10, "2d6+6"], ["Bite", 10, "2d10+6", { damage: "1d6", type: "fire" }], ["Fire Breath", 0, "0", { damage: "16d6", type: "fire", save: "Dex", dc: 17, half: true, recharge: 5 }]],
     abilities: "Large; flies 80 ft. Multiattack: a bite and two claws. Fire Breath (recharge 5–6): 30-ft cone, DC 17 Dexterity save, 16d6 fire, half on a save. Immune to fire. Blindsight 30 ft." },
-  { name: "Stone Golem", cr: "10", ac: 17, hp: "17d10+85", init: -1, speed: 30, saves: [6, -1, 5, -4, 0, -5], attacks: [["Slam (×2)", 10, "3d8+6"]],
+  { name: "Stone Golem", cr: "10", ac: 17, hp: "17d10+85", init: -1, speed: 30, saves: [6, -1, 5, -4, 0, -5], attacks: [["Slam (×2)", 10, "3d8+6"], ["Slow", 0, "0", { save: "Wis", dc: 17, effect: "slowed for 1 minute (repeat the save at the end of each turn)", recharge: 5 }]],
     abilities: "Large. Multiattack: two slams. Slow (recharge 5–6): DC 17 Wisdom save or slowed for 1 minute. Magic Resistance. Immune to poison, psychic and nonmagical non-adamantine weapons." },
-  { name: "Vampire", cr: "13", ac: 16, hp: "17d8+68", init: 4, speed: 30, saves: [4, 9, 4, 3, 7, 9], attacks: [["Unarmed Strike (×2)", 9, "1d8+4"], ["Bite", 9, "1d6+4", { damage: "3d6", type: "necrotic" }]],
+  { name: "Vampire", legendary: 3, cr: "13", ac: 16, hp: "17d8+68", init: 4, speed: 30, saves: [4, 9, 4, 3, 7, 9], attacks: [["Unarmed Strike (×2)", 9, "1d8+4"], ["Bite", 9, "1d6+4", { damage: "3d6", type: "necrotic" }]],
     abilities: "Boss. Multiattack: two attacks, only one a bite (lowers max HP; the target needs to be grappled, willing or incapacitated). Charm: DC 17 Wis save. Regenerates 20 HP a turn unless hit by radiant or in sunlight. Legendary Resistance 3/day; 3 legendary actions (move, unarmed strike, bite). Resists necrotic and nonmagical weapons." }
 ];
 
@@ -131,6 +131,68 @@ export function swingCount(label) {
 // damage is "0" and its rider carries the save and the damage (Fireball:
 // ["Fireball", 0, "0", { save: "Dex", dc: 15, damage: "8d6", type: "fire", half: true }]).
 export const isSaveSpell = attack => String(attack?.[2] ?? "").trim() === "0" && Boolean(attack?.[3]?.save);
+// A move that comes back on a d6 roll ("Fire Breath (recharge 5–6)"): a
+// spell-like attack whose rider says { recharge: 5 }.
+export const rechargeOf = attack => isSaveSpell(attack) ? Math.max(0, Math.min(6, Math.round(Number(attack[3]?.recharge) || 0))) : 0;
+// The start of an enemy's turn: each recharge move it has used rolls a d6 and
+// comes back on its number or higher. If one is ready, the turn is that move
+// (a dragon breathes whenever it can); otherwise the usual routine. spent is
+// the indexes of the recharge moves still used up, to keep on the enemy.
+// Returns { picks: [[attack, times]], spent, rolls: [{ name, die, back }], used }.
+export function planTurn(enemy, d6 = () => 1 + Math.floor(Math.random() * 6)) {
+  const attacks = enemy?.attacks ?? [];
+  const spent = new Set((Array.isArray(enemy?.spent) ? enemy.spent : []).filter(index => rechargeOf(attacks[index])));
+  const rolls = [];
+  for (const index of [...spent]) {
+    const die = d6();
+    const back = die >= rechargeOf(attacks[index]);
+    rolls.push({ name: attacks[index][0], die, back });
+    if (back) spent.delete(index);
+  }
+  const used = attacks.findIndex((attack, index) => rechargeOf(attack) > 0 && !spent.has(index));
+  if (used >= 0) {
+    spent.add(used);
+    return { picks: [[attacks[used], 1]], spent: [...spent], rolls, used };
+  }
+  return { picks: enemyRoutine(enemy), spent: [...spent], rolls, used: null };
+}
+
+// ── Reactions to an enemy's hit: what on the target's sheet could change it.
+// Shield (+5 AC until their next turn) turns a hit that beat their AC by less
+// than 5 into a miss; Uncanny Dodge halves the damage. Never a critical hit
+// for Shield (a natural 20 always hits). ──
+export const HIT_REACTIONS = [
+  { name: "Shield", effect: "miss", applies: ({ total, critical, ac }) => !critical && Number.isFinite(ac) && total < ac + 5 },
+  { name: "Uncanny Dodge", effect: "half", applies: () => true }
+];
+// The ability names on a sheet ("combat | Shield, Magic Missile — …"), lower case.
+export function sheetNames(moves) {
+  return new Set(String(moves ?? "").split("\n").map(line => line.trim()).filter(line => line && !/^check\s*\|/i.test(line))
+    .flatMap(line => (line.includes("|") ? line.slice(line.indexOf("|") + 1) : line).split(" — ")[0].split(/,\s*/))
+    .map(name => name.trim().toLowerCase()).filter(Boolean));
+}
+export function hitReaction(moves, hit) {
+  const names = sheetNames(moves);
+  const found = HIT_REACTIONS.find(reaction => names.has(reaction.name.toLowerCase()) && reaction.applies(hit));
+  return found ? { name: found.name, effect: found.effect } : null;
+}
+// The ask goes to the table as the target's own line; their phone offers it,
+// and their answer comes back the same way for the DM's phone to settle.
+export const reactionAskText = (source, total, ac, reaction) => "⚡ Reaction? " + source + " hits (" + total + " vs AC " + ac + "): "
+  + reaction.name + (reaction.effect === "miss" ? " (+5 AC) would make it miss." : " would halve the damage.");
+export function reactionAskFrom(text) {
+  const match = String(text ?? "").match(/^⚡ Reaction\? (.+) hits \((\d+) vs AC ([^)]+)\): (Shield|Uncanny Dodge)\b/u);
+  return match ? { source: match[1], total: Number(match[2]), ac: match[3], name: match[4] } : null;
+}
+export const reactionUsedText = name => "⚡ uses " + name + " (reaction)";
+export const REACTION_DECLINED = "⚡ takes the hit (no reaction)";
+export function reactionAnswer(text) {
+  const value = String(text ?? "");
+  const used = value.match(/^⚡ uses (Shield|Uncanny Dodge) \(reaction\)/u);
+  if (used) return { used: true, name: used[1] };
+  return value.startsWith(REACTION_DECLINED) ? { used: false } : null;
+}
+
 // Legendary actions left this round: used is { round, count } (or nothing yet).
 export function legendaryLeft(enemy, used, round) {
   const per = Math.max(0, Math.min(3, Number(enemy?.legendary) || 0));

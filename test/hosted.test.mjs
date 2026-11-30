@@ -177,7 +177,7 @@ test("the AI DM's autopilot never applies a missed attack, keeps posts sent whil
   assert.match(step, /if \(storage\.get\(AI_DM_ENEMY\(\)\) === key\) \{\s*stepTurn\(1\)/);
   assert.ok(step.indexOf("storage.set(AI_DM_ENEMY(), key)") < step.indexOf("run.click()"), "marked before its attacks go out");
   // Every ruling the enemy card offers is registered, and settled however it's answered.
-  for (const piece of ["addRuling(ruling, option => [full, half][option]?.click())", "addRuling(ruling, option => [full, saved][option]?.click())"]) assert.ok(app.includes(piece), piece);
+  for (const piece of ["addRuling(ruling, option => [full, half, react][option]?.click())", "addRuling(ruling, option => [full, saved][option]?.click())"]) assert.ok(app.includes(piece), piece);
   // A rider that names a condition gets Failed / Saved, and Failed puts it on the character.
   const RIDER_CONDITIONS = JSON.parse(app.match(/const RIDER_CONDITIONS = (\[[^\]]+\]);/)[1]);
   const riderCondition = new Function("RIDER_CONDITIONS", "return " + app.match(/const riderCondition = (effect => [^;]+);/)[1])(RIDER_CONDITIONS);
@@ -187,7 +187,7 @@ test("the AI DM's autopilot never applies a missed attack, keeps posts sent whil
   assert.match(app, /toLowerCase\(\)\.replace\(\/\^exhausted\$\/, "exhaustion"\)/);
   assert.match(app, /if \(!sameHp\(hpRecord\(index\), after\)\) \{/);
   assert.ok(app.includes("checkHpUndo();"));
-  assert.equal((app.match(/settleRuling\(ruling\.id\)/g) ?? []).length, 5, "hit, rider, a saved rider with no damage, a rider's condition, and Dismiss");
+  assert.equal((app.match(/settleRuling\(ruling\.id\)/g) ?? []).length, 6, "hit, Shield turning it into a miss, rider, a saved rider with no damage, a rider's condition, and Dismiss");
   // Following the turn never moves a half-typed story action to another character.
   const follow = app.slice(app.indexOf("if (turnPc && before?.turn !== now.turn && followsTurn()"));
   assert.ok(follow.indexOf('if ($("action-text").value.trim())') < follow.indexOf('$("character").value = turnPc[1]'));
