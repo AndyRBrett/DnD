@@ -7,7 +7,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, zoneFromMap, mapSetup, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, zoneFromMap, mapSetup, storyConditions, enemyAttackMode, damageAtZero, saveDamage, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -3743,6 +3743,13 @@ const enemyTargets = new Map(); // enemy id → party index the DM picked
 // { low, high, unconfirmed, text } or null: an unconfirmed sheet AC is a
 // range shown as "18–20?" until the DM sets the real number.
 const partyAc = index => acRange(sheets[partyName(index)], hpRecord(index));
+// Is an enemy within 5 ft of a character? The battle map when both are on
+// it, otherwise the enemy's zone (Melee).
+function enemyInMelee(enemy, index) {
+  const here = mapTokens["en:" + enemy.id];
+  const there = mapTokens["pc:" + partyName(index)];
+  return here && there ? mapFeet(here, there) <= 5 : zoneOf(enemy) === "Melee";
+}
 function hpText(record) {
   return record ? record.hp + " / " + record.max + (record.temp ? " (+" + record.temp + " temp)" : "") : "Not set";
 }
@@ -3914,20 +3921,28 @@ $("undo-hp").onclick = async () => {
   }
   sync();
 };
-async function adjustHp(index, change, status, { sameHit = false } = {}) {
+async function adjustHp(index, change, status, { sameHit = false, crit = false } = {}) {
   const record = hpRecord(index);
   if (!record) { status.textContent = "Set max HP first."; return; }
   const snapshot = { index, record: { ...record }, death: { ...readDeath(index) } };
   state.hp = { ...state.hp, [partyName(index)]: changePartyHp(record, change) };
-  // Hurt while already down: a death save failure, whoever entered the damage
-  // (the DM's Apply too). Stable and hurt again: death saves start over.
-  if (change < 0 && record.hp <= 0 && !sameHit) {
+  // 5e at 0 HP: damage left over after dropping to 0 that equals or beats max
+  // HP kills outright; hurt while already down is a death-save failure (two
+  // for a critical hit), whoever entered the damage (the DM's Apply too).
+  // Stable and hurt again: death saves start over.
+  const atZero = change < 0 ? damageAtZero(record, -change, crit) : { dead: false, failures: 0 };
+  const others = !(playsHere() && index === Number($("character").value));
+  if (atZero.dead && !sameHit) {
+    writeDeath(index, { successes: 0, failures: 3, last: "Massive damage: " + -change + " damage, at least their max HP (" + record.max + ") past 0. Dead." });
+    tellTable(index, "💀 takes " + -change + " damage: massive damage, killed outright (the DM can rule otherwise)");
+  } else if (atZero.failures && !sameHit) {
     const saves = readDeath(index);
     if (saves.failures < 3) {
       const stable = saves.successes >= 3;
-      writeDeath(index, { successes: stable ? 0 : saves.successes, failures: saves.failures + 1,
-        last: "Took " + -change + " damage while down: one failure" + (stable ? " (no longer stable)" : "") });
-      if (!(playsHere() && index === Number($("character").value))) tellTable(index, "💀 took " + -change + " damage while down: a death save failure (" + (saves.failures + 1) + " ✗)");
+      const failures = Math.min(3, saves.failures + atZero.failures);
+      writeDeath(index, { successes: stable ? 0 : saves.successes, failures,
+        last: "Took " + -change + " damage while down: " + (atZero.failures === 2 ? "two failures (a critical hit)" : "one failure") + (stable ? " (no longer stable)" : "") });
+      if (others) tellTable(index, "💀 took " + -change + " damage while down" + (atZero.failures === 2 ? " from a critical hit: two death save failures" : ": a death save failure") + " (" + failures + " ✗)");
     }
   }
   if (change > 0 && record.hp <= 0) clearDeath(index); // any healing brings them back
@@ -6188,7 +6203,7 @@ function resolveRuling(id, option) {
   addNarration(ruling.source + " deals " + ruling.who + " " + amount + " damage" + (chosen.note ?? "") + (amount !== chosen.amount ? " (Uncanny Dodge)" : "") + ".");
   const sameHit = hitLanded(ruling.hit);
   landHit(ruling.hit);
-  adjustHp(ruling.index, -amount, $("ai-dm-status"), { sameHit });
+  adjustHp(ruling.index, -amount, $("ai-dm-status"), { sameHit, crit: Boolean(ruling.crit) });
 }
 // The condition an enemy's rider names, if any ("knocked prone" → Prone).
 const RIDER_CONDITIONS = ["Prone", "Poisoned", "Grappled", "Restrained", "Frightened", "Blinded", "Deafened", "Charmed", "Incapacitated", "Stunned", "Paralyzed", "Petrified", "Unconscious"];
@@ -6273,7 +6288,10 @@ function riderRow(rider, critical, index, who, source, landed = { done: false })
   }
   const extra = roll(critical ? critExpression(rider.damage) : rider.damage);
   const type = rider.type ? " " + rider.type : "";
-  text.textContent = "Plus " + extra.total + type + " [" + extra.breakdown + "]" + (saveText ? ": " + who + " makes a " + saveText + (rider.half ? ", half on a success." : ", none on a success.") : ".");
+  // Evasion on the target's sheet: half on a failed Dex save, none on a success.
+  const owed = saveDamage(extra.total, rider, state?.party?.[index]?.moves);
+  text.textContent = "Plus " + extra.total + type + " [" + extra.breakdown + "]" + (saveText ? ": " + who + " makes a " + saveText
+    + (owed.evasion ? " (Evasion: half on a failure, none on a success)." : rider.half ? ", half on a success." : ", none on a success.") : ".");
   const status = document.createElement("span");
   status.className = "fineprint";
   const ruling = { id: rulingId(), hit: landed.id, index, who, source, text: source + " → " + who + ": " + text.textContent, options: [] };
@@ -6295,18 +6313,19 @@ function riderRow(rider, critical, index, who, source, landed = { done: false })
   const full = document.createElement("button");
   full.type = "button";
   full.className = "danger-soft";
-  full.textContent = (saveText ? "Failed: " : "Apply ") + extra.total + type;
-  full.onclick = () => give(extra.total, saveText ? " (failed the save)" : "", full);
+  const failedAmount = saveText ? owed.failed : extra.total;
+  full.textContent = (saveText ? "Failed: " : "Apply ") + failedAmount + type;
+  full.onclick = () => give(failedAmount, saveText ? " (failed the save" + (owed.evasion ? ", Evasion halves it)" : ")") : "", full);
   box.append(text, full);
   if (saveText) {
     const saved = document.createElement("button");
     saved.type = "button";
     saved.className = "ghost";
-    const amount = rider.half ? Math.floor(extra.total / 2) : 0;
+    const amount = owed.saved;
     saved.textContent = "Saved: " + amount;
-    saved.onclick = () => amount ? give(amount, " (saved for half)", saved) : (settleRuling(ruling.id), status.textContent = who + " saved: no" + type + " damage.", saved.disabled = full.disabled = true, saved.classList.add("is-chosen"));
+    saved.onclick = () => amount ? give(amount, " (saved for half)", saved) : (settleRuling(ruling.id), status.textContent = who + " saved: no" + type + " damage" + (owed.evasion ? " (Evasion)" : "") + ".", saved.disabled = full.disabled = true, saved.classList.add("is-chosen"));
     box.append(saved);
-    ruling.options = [{ label: "Failed: " + extra.total + type, amount: extra.total, note: " (failed the save)" }, { label: "Saved: " + amount, amount, note: " (saved for half)" }];
+    ruling.options = [{ label: "Failed: " + failedAmount + type, amount: failedAmount, note: " (failed the save" + (owed.evasion ? ", Evasion halves it)" : ")") }, { label: "Saved: " + amount, amount, note: " (saved for half)" }];
     addRuling(ruling, option => [full, saved][option]?.click());
   } else {
     ruling.options = [{ label: "Apply " + extra.total + type, amount: extra.total, note: "" }];
@@ -6698,15 +6717,28 @@ function enemyCard(enemy) {
         }
         return parts;
       }
-      const toHit = roll("d20" + (hit >= 0 ? "+" : "") + hit);
+      const choice = enemyTargets.get(enemy.id);
+      const aimed = choice !== undefined && choice !== "" ? Number(choice) : null;
+      // Conditions on either side (5e): advantage or disadvantage, and a hit
+      // from within 5 ft on someone paralyzed or down is a critical hit.
+      const edge = aimed === null ? { mode: "normal", why: [], autoCrit: false } : enemyAttackMode({
+        attacker: enemy.conditions ?? [],
+        target: storyConditions(state.actions ?? [], partyName(aimed), Object.keys(conditionByName)),
+        melee: enemyInMelee(enemy, aimed),
+        targetDown: (hpRecord(aimed)?.hp ?? 1) <= 0
+      });
+      const rolled = roll("d20" + (hit >= 0 ? "+" : "") + hit, { mode: edge.mode });
+      const autoCrit = edge.autoCrit && !rolled.critical && attackOutcome(rolled, aimed === null ? null : partyAc(aimed)) === "hit";
+      const toHit = autoCrit ? { ...rolled, critical: true } : rolled;
       const harm = damage ? roll(damage) : null;
       const critDamage = harm && toHit.critical ? roll(critExpression(damage)) : null;
       const shown = critDamage ?? harm;
       const line = document.createElement("span");
-      line.textContent = label + ": " + toHit.total + " to hit" + (toHit.critical ? " (CRIT)" : toHit.fumble ? " (nat 1)" : "")
+      line.textContent = label + ": " + toHit.total + " to hit" + (toHit.mode !== "normal" ? " with " + toHit.mode : "")
+        + (autoCrit ? " (a hit up close on someone helpless: CRIT)" : toHit.critical ? " (CRIT)" : toHit.fumble ? " (nat 1)" : "")
         + " [" + toHit.breakdown + "]" + (shown ? " · " + shown.total + " damage [" + shown.breakdown + "]" : "");
       const parts = [line];
-      const choice = enemyTargets.get(enemy.id);
+      if (edge.why.length) parts.push(element("p", "fineprint", edge.why.join("; ")));
       if (choice !== undefined && choice !== "") {
         const index = Number(choice);
         const who = partyName(index).replace(/^The /, "");
@@ -6739,7 +6771,7 @@ function enemyCard(enemy) {
           const askId = reaction ? asked?.id ?? rulingId().slice(-6) : null;
           if (reaction && !asked) turn.reacted = { index, name: reaction.name, id: askId };
           const reactionAmount = reaction?.effect === "half" ? Math.floor(shown.total / 2) : 0;
-          const ruling = { id: rulingId(), hit: landed.id, index, who, source: enemy.name + "'s " + name,
+          const ruling = { id: rulingId(), hit: landed.id, index, who, source: enemy.name + "'s " + name, crit: outcome === "crit",
             text: enemy.name + "'s " + name + " → " + verdict.textContent + " · " + shown.total + " damage" + (readRes(index).raging ? " (" + who + " is raging: weapon damage is halved)" : "")
               + (reaction ? " · ⚡ " + who + " may use " + reaction.name + " (asked on their phone)" : ""),
             options: [{ label: "Apply " + shown.total, amount: shown.total, note: "" }, { label: "Half (" + Math.floor(shown.total / 2) + ")", amount: Math.floor(shown.total / 2), note: " (halved)" },
@@ -6754,7 +6786,7 @@ function enemyCard(enemy) {
             const sameHit = landed.done || hitLanded(landed.id); // the rider of this hit went in first
             landed.done = true;
             landHit(landed.id);
-            adjustHp(index, -amount, status, { sameHit });
+            adjustHp(index, -amount, status, { sameHit, crit: outcome === "crit" });
           };
           const full = document.createElement("button");
           full.type = "button";
@@ -6880,8 +6912,9 @@ function enemyCard(enemy) {
     // A boss's legendary actions: one swing of its first attack at the end of
     // another creature's turn, so many per round.
     if (Number(enemy.legendary) > 0 && state?.combat) {
-      const left = legendaryLeft(enemy, legendaryUsed.get(enemy.id), state.combat.round);
-      const legend = element("button", "ghost enemy-legendary", "👑 Legendary action (" + left + " of " + enemy.legendary + " left this round)");
+      const stampNow = () => legendaryStamp(combatOrder(state.combat, state.party ?? []), state.combat.turn, state.combat.round, "en:" + enemy.id);
+      const left = legendaryLeft(enemy, legendaryUsed.get(enemy.id), stampNow());
+      const legend = element("button", "ghost enemy-legendary", "👑 Legendary action (" + left + " of " + enemy.legendary + " left until its turn)");
       legend.type = "button";
       legend.disabled = !left;
       legend.onclick = () => {
@@ -6891,7 +6924,7 @@ function enemyCard(enemy) {
           result.hidden = false;
           return;
         }
-        const round = state.combat.round;
+        const round = stampNow();
         if (!legendaryLeft(enemy, legendaryUsed.get(enemy.id), round)) return;
         const used = legendaryUsed.get(enemy.id);
         legendaryUsed.set(enemy.id, { round, count: (used?.round === round ? used.count : 0) + 1 });
@@ -6907,7 +6940,7 @@ function enemyCard(enemy) {
           + (auto.damage ? " · " + auto.damage + " damage" : "") + (auto.open ? " · the DM is deciding the rest" : ""));
         // Updated in place: a redraw would take the hit's buttons off the card.
         const leftNow = legendaryLeft(enemy, legendaryUsed.get(enemy.id), round);
-        legend.textContent = "👑 Legendary action (" + leftNow + " of " + enemy.legendary + " left this round)";
+        legend.textContent = "👑 Legendary action (" + leftNow + " of " + enemy.legendary + " left until its turn)";
         legend.disabled = !leftNow;
       };
       attacks.insertBefore(legend, run.nextSibling);
@@ -8791,7 +8824,8 @@ function aiDmFightStep(now) {
     }
   }
   if (turnBefore && turnBefore !== turnNow && turnBefore.startsWith("pc:")) {
-    const boss = enemies.find(enemy => enemy.hp > 0 && enemy.attacks?.length && legendaryLeft(enemy, legendaryUsed.get(enemy.id), combat.round) > 0);
+    const boss = enemies.find(enemy => enemy.hp > 0 && enemy.attacks?.length && "en:" + enemy.id !== combat.turn
+      && legendaryLeft(enemy, legendaryUsed.get(enemy.id), legendaryStamp(order, combat.turn, combat.round, "en:" + enemy.id)) > 0);
     const targets = order.filter(entry => entry.kind === "pc" && (hpRecord(entry.character)?.hp ?? 1) > 0);
     const target = boss && targets[enemyTargetIndex(targets.map(entry => ({ hp: hpRecord(entry.character)?.hp ?? 1, max: hpRecord(entry.character)?.max ?? 1 })), aiDmDifficulty())];
     if (boss && target) {

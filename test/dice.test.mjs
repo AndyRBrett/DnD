@@ -1180,3 +1180,33 @@ test("battle map: distances in 5-ft squares, enemy zones from where they stand, 
   assert.equal(zoneFromMap(placed["en:1"], [placed["pc:B"], placed["pc:C"]]), "Melee");
   assert.equal(zoneFromMap(placed["en:3"], [placed["pc:B"], placed["pc:C"]]), "Far");
 });
+
+test("rules audit: enemy attacks feel conditions, damage at 0 HP, Evasion, and legendary actions back at the boss's own turn", async () => {
+  const { enemyAttackMode, storyConditions, damageAtZero, saveDamage, legendaryStamp, legendaryLeft } = await import("../src/encounter.js");
+  const names = ["Prone", "Poisoned", "Paralyzed", "Invisible", "Restrained", "Blinded", "Unconscious"];
+  const told = storyConditions([{ id: 1, name: "Roan", text: "is Prone ⤵️ (Wolf's Bite)" }, { id: 2, name: "Roan", text: "is Poisoned 🤢" },
+    { id: 3, name: "Roan", text: "is no longer Poisoned" }, { id: 4, name: "Logan", text: "is Restrained" }], "Roan", names);
+  assert.deepEqual([...told], ["Prone"]);
+  assert.equal(enemyAttackMode({ target: told, melee: true }).mode, "advantage", "prone up close: advantage");
+  assert.equal(enemyAttackMode({ target: told, melee: false }).mode, "disadvantage", "prone from afar: disadvantage");
+  assert.equal(enemyAttackMode({ attacker: ["Poisoned"], target: ["Restrained"] }).mode, "normal", "both cancel out");
+  assert.equal(enemyAttackMode({ target: ["Invisible"] }).mode, "disadvantage");
+  const helpless = enemyAttackMode({ target: [], targetDown: true, melee: true });
+  assert.deepEqual([helpless.mode, helpless.autoCrit], ["advantage", true], "a character at 0 HP is unconscious: advantage, and a hit up close is a crit");
+  assert.equal(enemyAttackMode({ target: ["Paralyzed"], melee: false }).autoCrit, false, "only within 5 ft");
+  assert.deepEqual(damageAtZero({ hp: 0, max: 40, temp: 0 }, 6, true), { dead: false, failures: 2 }, "a crit while down: two failures");
+  assert.deepEqual(damageAtZero({ hp: 0, max: 40, temp: 0 }, 6), { dead: false, failures: 1 });
+  assert.deepEqual(damageAtZero({ hp: 0, max: 40, temp: 0 }, 40), { dead: true, failures: 1 }, "damage at 0 HP of at least the max: dead");
+  assert.equal(damageAtZero({ hp: 10, max: 30, temp: 5 }, 45).dead, true, "45 - 5 temp - 10 HP = 30 left over, at least the max");
+  assert.equal(damageAtZero({ hp: 10, max: 30, temp: 5 }, 44).dead, false);
+  const breath = { save: "Dex", dc: 17, damage: "16d6", half: true };
+  assert.deepEqual(saveDamage(60, breath, "danger | Evasion — no damage on a successful Dex save"), { failed: 30, saved: 0, evasion: true });
+  assert.deepEqual(saveDamage(60, breath, "combat | Rapier — +9"), { failed: 60, saved: 30, evasion: false });
+  assert.deepEqual(saveDamage(60, { ...breath, save: "Con" }, "danger | Evasion — x"), { failed: 60, saved: 30, evasion: false }, "only Dex saves");
+  const order = [{ key: "pc:0" }, { key: "en:boss" }, { key: "pc:1" }];
+  assert.equal(legendaryStamp(order, "pc:0", 3, "en:boss"), 2, "before the boss's turn: still last round's pool");
+  assert.equal(legendaryStamp(order, "pc:1", 3, "en:boss"), 3, "after its turn began: this round's pool");
+  const boss = { legendary: 2, hp: 50 };
+  assert.equal(legendaryLeft(boss, { round: 2, count: 2 }, legendaryStamp(order, "pc:0", 3, "en:boss")), 0, "spent after its last turn: none until its turn comes again");
+  assert.equal(legendaryLeft(boss, { round: 2, count: 2 }, legendaryStamp(order, "en:boss", 3, "en:boss")), 2, "its turn: back");
+});
