@@ -788,6 +788,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
     setText("table-code", " · " + tableLabel(room).toUpperCase() + " · " + tableKind());
   }
   // A new game isn't the campaign: its header (and the TV board's) says so.
+  drawKeepOpen();
   if (isNewGame()) {
     setText("table-kind", "GAME SESSION");
     setText("table-title", "A New Adventure");
@@ -1133,6 +1134,25 @@ $("party-form").onsubmit = async event => {
     $("notice").textContent = error.message;
   } finally {
     button.disabled = false;
+  }
+};
+// Keep this table open (host, hosted only): off the 3-day idle limit.
+function drawKeepOpen() {
+  $("keep-wrap").hidden = !isHost || !backend.keepOpen || typeof state?.keep !== "boolean";
+  if (!$("keep-wrap").hidden && document.activeElement !== $("keep-open")) $("keep-open").checked = state.keep;
+}
+$("keep-open").onchange = async () => {
+  const keep = $("keep-open").checked;
+  $("keep-open").disabled = true;
+  try {
+    await backend.keepOpen(room, keep);
+    state.keep = keep;
+    $("notice").textContent = keep ? "This table stays open until you end it." : "This table closes again after 3 days without activity.";
+  } catch (error) {
+    $("keep-open").checked = !keep;
+    $("notice").textContent = error.message;
+  } finally {
+    $("keep-open").disabled = false;
   }
 };
 $("close").onclick = async () => {
@@ -8071,9 +8091,9 @@ function drawMyRooms(found) {
     if (mine.has(item.querySelector("a")?.getAttribute("href")?.slice(6))) item.remove();
   }
   $("recent-rooms").hidden = !$("recent-room-list").children.length;
-  $("my-room-list").replaceChildren(...rooms.map(({ code, created, active, practice, fresh }) =>
+  $("my-room-list").replaceChildren(...rooms.map(({ code, created, active, practice, fresh, keep }) =>
     tableLink(code, tableLabel(code), {
-      tag: fresh ? "NEW GAME" : practice ? "PRACTICE" : "",
+      tag: [fresh ? "NEW GAME" : practice ? "PRACTICE" : "", keep ? "KEPT OPEN" : ""].filter(Boolean).join(" · "),
       note: "Started " + shortTime(created) + (active && active - created > 60000 ? " · last used " + shortTime(active) : ""),
       action: {
         text: "Delete",

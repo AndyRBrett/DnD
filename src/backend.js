@@ -259,6 +259,8 @@ function hostedBackend({ url, anonKey }) {
     saveParty: (code, party) => rpc("dnd_save_party", { p_code: code, p_party: party }),
     closeRoom: code => rpc("dnd_end_table_v2", { p_code: code, p_save_history: false }),
     endTable: (code, saveHistory) => rpc("dnd_end_table_v2", { p_code: code, p_save_history: saveHistory }),
+    // Keep the table open past the 3-day idle limit (host only, migration 0030).
+    keepOpen: (code, keep) => rpc("dnd_room_keep", { p_code: code, p_keep: keep }),
     history: code => rpc("dnd_history", { p_code: code }),
     // Every DM update and player action this session (the room read keeps the
     // latest 30 and 40). Null until supabase/migrations/0020 runs.
