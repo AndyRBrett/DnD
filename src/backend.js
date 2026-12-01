@@ -47,6 +47,12 @@ function localBackend() {
     hosted: false,
     user: () => null,
     async createRoom(party, recap) {
+      // A New game sends the party it picked; other tables use the server's roster.
+      if (String(recap ?? "").startsWith("NEW GAME")) {
+        const { code, host } = await call("", { method: "POST", headers: { "x-table-action": "create", "x-table-fresh": "1", "content-type": "application/json" }, body: JSON.stringify({ party }) });
+        storage.set("host:" + code, host);
+        return code;
+      }
       const practice = String(recap ?? "").startsWith("PRACTICE TABLE") ? { "x-table-practice": "1" } : {};
       const { code, host } = await call("", { method: "POST", headers: { "x-table-action": "create", ...practice } });
       storage.set("host:" + code, host);
@@ -117,7 +123,7 @@ function hostedBackend({ url, anonKey }) {
   let session = null;
   try { session = JSON.parse(storage.get(SESSION_KEY) ?? "null"); } catch {}
   let refreshing;
-  let roomVersion = 6;
+  let roomVersion = 7;
 
   function save(raw) {
     session = raw ? {
@@ -185,7 +191,7 @@ function hostedBackend({ url, anonKey }) {
     createRoom: (party, recap) => rpc("dnd_create_room", { p_party: party, p_recap: recap }),
     // dnd_room_v3 adds combat (supabase/migrations/0004). Until that migration
     // runs, fall back to dnd_room_v2 and combat stays unavailable.
-    // Newest room function first: v6 adds who's at the table (0015), v5 party resources (0007), v4 party HP (0006), v3
+    // Newest room function first: v7 says whether it's a practice table or a New game (0029), v6 adds who's at the table (0015), v5 party resources (0007), v4 party HP (0006), v3
     // combat (0004). Until a migration runs, fall back to the one before.
     async room(code) {
       while (roomVersion > 2) {

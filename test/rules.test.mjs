@@ -19,6 +19,28 @@ test("every ability on the roster has a built-in rule or is a known table move",
   }
 });
 
+test("the New game's five heroes: full sheets, every ability has a rule, and they fit the database", async () => {
+  const { heroes, sheets } = await import("../src/campaign.js");
+  assert.equal(heroes.length, 5);
+  const names = new Set(party.map(member => member.name));
+  for (const hero of heroes) {
+    assert.ok(!names.has(hero.name), hero.name + " is new");
+    assert.match(hero.role, /Level 10/);
+    assert.ok(hero.role.length <= 90 && hero.moves.length <= 5000, hero.name);
+    const { sections, confirm } = organizeSheet(hero);
+    for (const entry of [...sections.flatMap(section => section.entries), ...confirm]) assert.ok(entry.rule, hero.name + ": no rule for " + entry.name);
+    const full = sheets[hero.name];
+    assert.ok(full?.attacks.length && full.resources.length, hero.name);
+    assert.equal(full.abilities.length, 6);
+    assert.equal(full.saves.length, 6);
+    assert.equal(full.skills.length, 18);
+    assert.ok(full.defaults.length >= 4);
+    assert.ok(full.rolls.some(([label]) => label === "AC"), hero.name);
+  }
+  assert.deepEqual(sheets["Quill Ashby"].saves.find(([name]) => name === "INT"), ["INT", "+9", "proficient"]);
+  assert.ok(organizeSheet(heroes.find(hero => hero.name === "Quill Ashby")).sections.flatMap(section => section.entries).some(entry => entry.name === "Shield"), "Quill can cast Shield (the reaction prompt reads it)");
+});
+
 test("the White Wizard's sheet reads like a character sheet", () => {
   const sheet = organizeSheet(party.find(member => member.name === "The White Wizard"));
   assert.deepEqual(sheet.stats.slice(0, 2), ["Half-Elf Light Domain cleric", "Level 10"]);

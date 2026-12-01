@@ -298,3 +298,29 @@ test("the battle map's terrain: walls, difficult terrain and a picture, host onl
   assert.equal((await post(map, { reset: true }, { "x-table-host": room.host })).status, 200);
   assert.deepEqual((await call(map)).body, { _terrain: terrain }, "the tokens go, the layout stays");
 });
+
+test("a New game starts with the party it picked, its own HP, and no campaign recap", async () => {
+  const create = party => call("/api/rooms", { method: "POST", headers: { "x-table-action": "create", "x-table-fresh": "1", "content-type": "application/json" }, body: JSON.stringify({ party }) });
+  assert.equal((await create([])).status, 400);
+  assert.equal((await create(Array.from({ length: 9 }, (_, index) => ({ name: "Hero " + index })))).status, 400);
+  assert.equal((await create([{ name: " " }])).status, 400);
+  const campaign = "/api/rooms/" + (await call("/api/rooms", { method: "POST", headers: { "x-table-action": "create" } })).body.code;
+  const { code, host } = (await create([{ name: "Arcturus", role: "Wood Elf ranger", moves: "combat | Longbow — +11 to hit" }, { name: "Seraphine Vale", role: "paladin", moves: "" }])).body;
+  const game = "/api/rooms/" + code;
+  const state = (await call(game)).body;
+  assert.deepEqual(state.party.map(member => member.name), ["Arcturus", "Seraphine Vale"]);
+  assert.equal(state.practice, true);
+  assert.equal(state.fresh, true);
+  assert.equal(state.scenes.length, 1);
+  assert.match(state.scenes[0].text, /^NEW GAME/);
+  assert.doesNotMatch(state.scenes[0].text, /Last time/, "no campaign recap");
+  assert.equal((await call(campaign)).body.fresh, false);
+  await post(campaign + "/hp", { character: 1, hp: 84, max: 84 });
+  await post(game + "/hp", { character: 0, hp: 84, max: 84 });
+  await post(game + "/hp-adjust", { character: 0, change: -30 });
+  assert.equal((await call(game)).body.hp.Arcturus.hp, 54);
+  assert.equal((await call(campaign)).body.hp.Arcturus.hp, 84, "the campaign's Arcturus isn't touched");
+  // Removing a character is a party save without them.
+  assert.equal((await post(game + "/party", { party: [state.party[1]] }, { "x-table-host": host })).status, 200);
+  assert.deepEqual((await call(game)).body.party.map(member => member.name), ["Seraphine Vale"]);
+});

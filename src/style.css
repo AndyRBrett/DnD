@@ -142,6 +142,18 @@ textarea{resize:vertical;line-height:1.45}
 input::placeholder,textarea::placeholder{color:var(--placeholder)}
 label{color:var(--muted2);font-weight:600}
 .check{display:flex;align-items:center;gap:8px;margin:8px 0}
+.roster-remove{width:100%;margin-top:8px}
+.roster-add{flex-wrap:wrap}
+.new-game{border-top:1px solid var(--border2);padding-top:12px;margin-top:4px}
+.new-game[hidden]{display:none}
+.pick-list{display:grid;gap:6px}
+.pick{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--border2);border-radius:12px;cursor:pointer}
+.pick input{accent-color:var(--red);width:20px;height:20px;margin:2px 0 0;flex:none}
+.pick span{display:grid;gap:2px;min-width:0}
+.pick b{font-weight:700}
+.pick small{color:var(--muted2);font-size:.86rem;line-height:1.35}
+.pick:has(input:checked){border-color:var(--red)}
+.pick:has(input:disabled){opacity:.5;cursor:default}
 .check input{accent-color:var(--red);width:18px;height:18px}
 .action-row{display:flex;gap:8px;align-items:stretch}
 .action-row input{flex:1;min-width:0}

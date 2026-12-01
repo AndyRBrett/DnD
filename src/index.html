@@ -92,8 +92,20 @@
             <p id="my-rooms-status" class="fineprint" role="status"></p>
           </div>
           <button id="create" class="cta" type="button">Start a table (DM)</button>
+          <button id="create-new" class="ghost" type="button">🆕 New game</button>
+          <div id="new-game" class="new-game stack" hidden>
+            <p class="eyebrow red">NEW GAME</p>
+            <p class="fineprint">A brand-new story with its own characters, HP, spell slots and journal. Your campaign, its characters and its history stay exactly as they are. Pick who's playing (one to eight); you can add or remove characters later from the DM tab.</p>
+            <p class="label">Your party</p>
+            <div id="new-game-party" class="pick-list" role="group" aria-label="Your party"></div>
+            <p class="label">New heroes</p>
+            <div id="new-game-heroes" class="pick-list" role="group" aria-label="New heroes"></div>
+            <p id="new-game-count" class="fineprint" role="status"></p>
+            <button id="new-game-start" class="cta" type="button" disabled>Start the new game</button>
+            <button id="new-game-cancel" class="quiet" type="button">Cancel</button>
+          </div>
           <button id="create-practice" class="ghost" type="button">Practice table</button>
-          <p class="fineprint">A practice table works the same way but never adds anything to the campaign history.</p>
+          <p id="start-note" class="fineprint">A new game starts a separate story from scratch. A practice table is the campaign, for testing: it never adds anything to the campaign history.</p>
         </div>
         <div class="theme-picker compact" role="radiogroup" aria-label="Theme"></div>
         <p id="account-line" class="fineprint center">Signed in as <span id="account-email"></span> · <button id="signout" class="link" type="button">Sign out</button></p>
@@ -105,7 +117,7 @@
     <section id="board" class="board" hidden>
       <div class="board-atmos" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <header class="board-top">
-        <p class="board-title">THE ONYX JEWEL</p>
+        <p id="board-title" class="board-title">THE ONYX JEWEL</p>
         <div id="board-track" class="board-track" hidden aria-label="Turn order"></div>
         <p id="board-round" class="board-round" hidden></p>
       </header>
@@ -126,8 +138,8 @@
 
     <div id="table" hidden>
       <div class="table-head">
-        <p class="eyebrow red">CAMPAIGN SESSION<span id="table-code"></span></p>
-        <h1 class="display">The Onyx Jewel</h1>
+        <p class="eyebrow red"><span id="table-kind">CAMPAIGN SESSION</span><span id="table-code"></span></p>
+        <h1 id="table-title" class="display">The Onyx Jewel</h1>
       </div>
       <p id="practice-banner" class="banner" hidden>PRACTICE TABLE · test freely. Nothing here is added to the campaign history.</p>
       <p id="notice" class="notice" role="status"></p>

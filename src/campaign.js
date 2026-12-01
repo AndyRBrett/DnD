@@ -719,3 +719,456 @@ export const sheets = {
     ]
   }
 };
+
+// ── New game ──
+// A New game is its own story: it never reads or adds to the campaign history,
+// and keeps its own HP, spell slots and journal (like a practice table). Its
+// opening update marks it, on the server too (migration 0029).
+export const NEW_GAME_MARK = "NEW GAME";
+export const newGameOpening = NEW_GAME_MARK + ": a brand-new story. This table keeps its own characters, HP, spell slots and journal, and nothing from it touches the campaign or its history.";
+
+// Five ready-made heroes:
+// A New game (home screen) picks its party from the campaign's characters and
+// these five, all Level 10 so they fit beside the party. Each has a full
+// sheet (attack card, spell slots, resources) like the original party, written
+// to standard 5e (2014) rules in our own words.
+const SKILL_LIST = [["Acrobatics", "DEX"], ["Animal Handling", "WIS"], ["Arcana", "INT"], ["Athletics", "STR"], ["Deception", "CHA"],
+  ["History", "INT"], ["Insight", "WIS"], ["Intimidation", "CHA"], ["Investigation", "INT"], ["Medicine", "WIS"], ["Nature", "INT"],
+  ["Perception", "WIS"], ["Performance", "CHA"], ["Persuasion", "CHA"], ["Religion", "INT"], ["Sleight of Hand", "DEX"], ["Stealth", "DEX"], ["Survival", "WIS"]];
+const signed = value => (value < 0 ? "−" : "+") + Math.abs(value);
+// Ability scores, saves and the 18 skills from the scores, proficiency +4,
+// and the saves and skills the character is proficient in.
+function heroNumbers(scores, saveProfs, skillProfs) {
+  const mod = score => Math.floor((score - 10) / 2);
+  const names = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
+  const mods = Object.fromEntries(names.map((name, index) => [name, mod(scores[index])]));
+  return {
+    abilities: names.map((name, index) => [name, scores[index], mods[name]]),
+    saves: names.map(name => [name, signed(mods[name] + (saveProfs.includes(name) ? 4 : 0)), saveProfs.includes(name) ? "proficient" : ""]),
+    skills: SKILL_LIST.map(([skill, ability]) => [skill, ability, signed(mods[ability] + (skillProfs.includes(skill) ? 4 : 0)), skillProfs.includes(skill) ? "proficient" : ""])
+  };
+}
+
+export const heroes = [
+  profile("Seraphine Vale", "Human Oath of Devotion paladin · Level 10 · AC 20 · spell DC 15, +7", [
+    "combat | Longsword — +8 to hit, 1d8+6 slashing (Str +4, Dueling +2). Two attacks per Attack action; one-handed with her shield.",
+    "combat | Extra Attack — Two attacks with the Attack action.",
+    "combat | Divine Smite — On a melee hit, spend a slot: 2d8 radiant with a 1st-level slot, 3d8 with a 2nd, 4d8 with a 3rd; 1d8 more against undead or fiends.",
+    "combat | Sacred Weapon — Channel Divinity (1 per short rest): +3 to hit with her longsword for a minute.",
+    "combat | Bless, Command — Prepared. Spell DC 15, +7.",
+    "danger | Aura of Protection — She and allies within 10 ft add +3 to every saving throw while she's conscious.",
+    "danger | Aura of Courage — No ally within 10 ft of her can be frightened.",
+    "danger | Shield of Faith, Sanctuary — Shield of Faith: +2 AC, bonus action, concentration. Sanctuary is an oath spell, always prepared.",
+    "danger | Protection from Evil and Good — Oath spell, always prepared: concentration.",
+    "danger | Dispel Magic — Oath spell, always prepared.",
+    "aid | Lay on Hands — A pool of 50 HP per long rest; action, touch. 5 points cure a disease or poison.",
+    "aid | Cure Wounds, Lesser Restoration, Aid, Revivify — Cure Wounds: touch, 1d8+3. Lesser Restoration is an oath spell. Revivify needs a 300 gp diamond.",
+    "aid | Beacon of Hope — Oath spell: advantage on Wisdom and death saves, and every heal is maxed.",
+    "explore | Divine Sense — 4 per long rest: sense celestials, fiends and undead within 60 ft.",
+    "explore | Athletics, Insight — Proficient: +8, +5.",
+    "social | Persuasion, Intimidation — Proficient: +7, +7.",
+    "social | Zone of Truth — Oath spell: DC 15 Cha save or no lying in a 15-ft radius."
+  ]),
+  profile("Quill Ashby", "Rock Gnome School of Evocation wizard · Level 10 · AC 14 · spell DC 17, +9", [
+    "combat | Fire Bolt — +9 to hit, 2d10+5 fire (Empowered Evocation), 120 ft. Cantrip.",
+    "combat | Magic Missile — Three darts of 1d4+1 force that always hit; one more dart for each slot level above 1st.",
+    "combat | Fireball, Lightning Bolt — DC 17 Dex save, 8d6+5 (Empowered Evocation), half on a save; 3rd-level slot. Sculpt Spells keeps allies out of it.",
+    "combat | Cone of Cold — DC 17 Con save, 8d8+5 cold in a 60-ft cone, half on a save; 5th-level slot.",
+    "combat | Scorching Ray — Three rays, +9 to hit each, 2d6 fire per ray; 2nd-level slot.",
+    "danger | Shield, Absorb Elements — Reactions. Shield: +5 AC until her next turn.",
+    "danger | Counterspell, Dispel Magic — 3rd-level slot; Counterspell is a reaction.",
+    "danger | Misty Step — Bonus action: teleport 30 ft.",
+    "danger | Wall of Fire, Wall of Force, Polymorph — Concentration: one at a time.",
+    "any | Sculpt Spells, Potent Cantrip, Empowered Evocation — School of Evocation features.",
+    "any | Arcane Recovery — Once a day on a short rest: 5 levels of spell slots back.",
+    "any | Mage Armor — Cast each morning: AC 14 for 8 hours.",
+    "explore | Detect Magic, Light, Mage Hand, Prestidigitation, Minor Illusion — Detect Magic as a ritual; the rest are cantrips.",
+    "explore | Darkvision, Gnome Cunning — Gnome traits: 60 ft darkvision, advantage on Int, Wis and Cha saves against magic.",
+    "explore | Arcana, History, Investigation, Insight — Proficient: +9, +9, +9, +5."
+  ]),
+  profile("Vex Marrow", "Tiefling Fiend warlock (Pact of the Tome) · Level 10 · AC 13 · spell DC 17, +9", [
+    "combat | Eldritch Blast — Two beams, +9 to hit each, 1d10+5 force (Agonizing Blast), 120 ft; Repelling Blast pushes 10 ft per hit.",
+    "combat | Hex — Bonus action, concentration: +1d6 necrotic on every hit against the cursed target.",
+    "combat | Fireball, Hunger of Hadar — Cast at 5th level. Fireball: DC 17 Dex save, 10d6 fire, half on a save. Hunger of Hadar: concentration.",
+    "combat | Toll the Dead — Book of Shadows cantrip: DC 17 Wis save, 2d12 necrotic if the target is hurt, 2d8 if not.",
+    "danger | Armor of Agathys — Cast at 5th level: 25 temp HP, and 25 cold damage to anything that hits her in melee while they last.",
+    "danger | Hellish Rebuke — Tiefling, once per long rest, reaction: DC 17 Dex save, 3d10 fire, half on a save.",
+    "danger | Misty Step, Dimension Door — Escapes.",
+    "danger | Hold Person, Hold Monster, Banishment, Counterspell — Control, all cast at 5th level.",
+    "any | Pact Magic — Two 5th-level spell slots, back on a short rest.",
+    "any | Dark One's Blessing — Dropping a foe to 0 HP gives her 15 temp HP.",
+    "any | Dark One's Own Luck — Once per short rest: +1d10 to a check or save.",
+    "any | Fiendish Resilience, Hellish Resistance — Resists fire, plus one damage type she picks after each rest.",
+    "any | Agonizing Blast, Repelling Blast, Devil's Sight, Mask of Many Faces, Eldritch Sight — Invocations.",
+    "explore | Pact of the Tome, Guidance, Spare the Dying — Book of Shadows cantrips (with Toll the Dead).",
+    "explore | Minor Illusion, Prestidigitation, Mage Hand, Thaumaturgy — Cantrips (Thaumaturgy from her tiefling blood).",
+    "explore | Darkvision — Tiefling, 60 ft; Devil's Sight sees through magical darkness to 120 ft.",
+    "explore | Arcana, Sleight of Hand — Proficient: +4, +5.",
+    "social | Deception, Intimidation — Proficient: +9, +9."
+  ]),
+  profile("Brother Oslo", "Human Way of the Open Hand monk · Level 10 · AC 17 · ki DC 14 · speed 50", [
+    "combat | Unarmed strike — +9 to hit, 1d6+5 bludgeoning (Martial Arts). Two per Attack action, plus one as a bonus action.",
+    "combat | Extra Attack, Martial Arts — Two attacks with the Attack action, then a bonus-action unarmed strike for free.",
+    "combat | Flurry of Blows, Stunning Strike — 1 ki each. Flurry: two bonus-action strikes. Stunning Strike: DC 14 Con save or stunned until his next turn.",
+    "combat | Open Hand Technique — On a Flurry hit: prone (Dex save), pushed 15 ft (Str save), or no reactions.",
+    "danger | Patient Defense, Step of the Wind — 1 ki, bonus action: Dodge, or Dash or Disengage.",
+    "danger | Deflect Missiles, Slow Fall — Reactions.",
+    "danger | Evasion, Stillness of Mind, Purity of Body — No damage on a made Dex save; shakes off charm and fear; immune to poison and disease.",
+    "aid | Wholeness of Body — Once per long rest, action: regain 30 HP.",
+    "any | Ki — 10 points, all back on a short rest. Ki DC 14.",
+    "any | Unarmored Defense, Unarmored Movement — AC 17 (10 + Dex + Wis); speed 50 ft, and he runs along walls and across water.",
+    "explore | Acrobatics, Stealth, Insight, Religion — Proficient: +9, +9, +6, +4."
+  ]),
+  profile("Mags Thornwood", "Human Circle of the Land (Forest) druid · Level 10 · AC 16 · spell DC 17, +9", [
+    "combat | Produce Flame — +9 to hit, 2d8 fire, thrown 30 ft. Cantrip.",
+    "combat | Moonbeam, Call Lightning — Concentration. Moonbeam: DC 17 Con save, 2d10 radiant. Call Lightning (circle spell): DC 17 Dex save, 3d10 lightning.",
+    "combat | Entangle, Faerie Fire — DC 17 Str save or restrained; DC 17 Dex save or outlined (advantage to hit it).",
+    "combat | Shillelagh — Bonus action: her quarterstaff hits at +9 for 1d8+5 bludgeoning.",
+    "danger | Barkskin, Pass Without Trace, Freedom of Movement — Barkskin and Freedom of Movement are circle spells.",
+    "danger | Polymorph, Dispel Magic — Prepared.",
+    "danger | Wild Shape — 2 per short rest: a beast of CR 1 or lower (flying is fine) for up to 5 hours.",
+    "aid | Healing Word, Cure Wounds, Mass Cure Wounds — Healing Word: bonus action, 1d4+5. Cure Wounds: touch, 1d8+5. Mass Cure Wounds: 3d8+5 to up to six.",
+    "aid | Goodberry, Lesser Restoration — Prepared.",
+    "explore | Tree Stride — Circle spell.",
+    "explore | Druidcraft, Guidance, Resistance — Cantrips.",
+    "any | Natural Recovery, Land's Stride, Nature's Ward — Circle of the Land features.",
+    "explore | Perception, Survival, Nature, Athletics — Proficient: +9, +9, +5, +4."
+  ])
+];
+
+Object.assign(sheets, {
+  "Seraphine Vale": {
+    attacks: [
+      { name: "Longsword", ability: "STR", perAction: 2, hit: 8, damage: "1d8+6", damageBonus: [["Dueling", 2]], type: "slashing", note: "One-handed with her shield (Dueling); two attacks per Attack action." },
+      { name: "Javelin (thrown)", ability: "STR", perAction: 2, ranged: true, hit: 8, damage: "1d6+4", type: "piercing", note: "Thrown 30/120 ft; three carried." }
+    ],
+    attackOptions: [
+      { name: "Divine Smite (1st)", damage: "+2d8", spends: "slot:1", lasts: "attack", melee: true, note: "Tick it after a melee hit: spends a 1st-level slot for 2d8 radiant (1d8 more against undead or fiends)." },
+      { name: "Divine Smite (2nd)", damage: "+3d8", spends: "slot:2", lasts: "attack", melee: true, note: "A 2nd-level slot: 3d8 radiant." },
+      { name: "Divine Smite (3rd)", damage: "+4d8", spends: "slot:3", lasts: "attack", melee: true, note: "A 3rd-level slot: 4d8 radiant." },
+      { name: "Sacred Weapon", hit: 3, note: "Channel Divinity (tap it under Resources when she starts it): +3 to hit for a minute. Untick it when it ends." }
+    ],
+    heals: [
+      { name: "Cure Wounds", slot: 1, upcast: "1d8", heal: "1d8+3", note: "Action, touch; 1d8 more for each slot level above 1st." }
+    ],
+    resources: [
+      { name: "Spell slots", slots: { 1: 4, 2: 3, 3: 2 }, per: "long" },
+      { name: "Channel Divinity", max: 1, per: "short", note: "Sacred Weapon, or turn fiends and undead." },
+      { name: "Divine Sense", max: 4, per: "long", covers: ["Divine Sense"], note: "Action: sense celestials, fiends and undead within 60 ft." },
+      { name: "Healing potions", max: 2, per: "never", note: "2d4+2 each. Tap a dot back when you find more." }
+    ],
+    rolls: [["Longsword", "+8"], ["Damage", "1d8+6"], ["Spell save DC", "15"], ["Spell attack", "+7"], ["Initiative", "+0"], ["Athletics", "+8"], ["Persuasion", "+7"], ["AC", "20"]],
+    title: "Seraphine Vale — Oath of Devotion Paladin",
+    note: "A ready-made hero for a new game (2014 rules), Level 10 to match the party.",
+    identity: [
+      ["Species", "Human"],
+      ["Class", "Paladin 10 (Oath of Devotion)"],
+      ["Fighting style", "Dueling"],
+      ["Background", "Soldier: a sergeant who took her oath on a battlefield nobody else walked off"],
+      ["Languages", "Common, Celestial"],
+      ["Role", "Front line and protector: the aura keeps everyone's saves up, the smites end fights"],
+      ["Appearance", "Tall, close-cropped silver hair, dented plate polished every night, a sun etched on her shield"],
+      ["Personality", "Calm, blunt, kind to strangers, and impossible to talk out of doing the right thing"]
+    ],
+    ...heroNumbers([18, 11, 15, 9, 13, 16], ["WIS", "CHA"], ["Athletics", "Insight", "Intimidation", "Persuasion"]),
+    combat: [
+      ["Proficiency", "+4"],
+      ["AC", "20 (plate, shield)"],
+      ["HP", "84 max"],
+      ["Speed", "30 ft"],
+      ["Initiative", "+0"],
+      ["Hit Dice", "10d10"],
+      ["Passive", "Perception 11 · Insight 15"]
+    ],
+    spellcasting: [
+      ["Ability", "Charisma (+3)"], ["Save DC", "15"], ["Spell attack", "+7"],
+      ["Slots", "1st ×4 · 2nd ×3 · 3rd ×2"],
+      ["Prepared", "8 a day, plus the oath spells"]
+    ],
+    items: [
+      ["Plate armor and shield", "AC 20."],
+      ["Longsword and three javelins", "Her grandmother's sword; the javelins are spares."],
+      ["Holy symbol", "On her shield; her spellcasting focus."],
+      ["Healing potions", "2 (2d4+2 each), tracked under Resources."]
+    ],
+    lists: [
+      ["Spells", [
+        "Oath (always prepared): Protection from Evil and Good, Sanctuary, Lesser Restoration, Zone of Truth, Beacon of Hope, Dispel Magic",
+        "Prepared: Bless, Command, Cure Wounds, Shield of Faith, Aid, Revivify, Find Steed, Heroism"
+      ]],
+      ["A good turn", [
+        "Two longsword attacks; on a hit that matters, tick Divine Smite (a slot for 2d8+ radiant).",
+        "Stay near the party: the aura adds +3 to everyone's saves within 10 ft.",
+        "Someone down? Lay on Hands brings them up with one point, or more from the pool."
+      ]]
+    ],
+    defaults: [
+      "Ready-made for a new game: standard array plus human +1, Strength +2 at level 4, Charisma and Constitution +1 at level 8.",
+      "Max HP 84: d10 Hit Dice with Constitution +2.",
+      "Full spell slots, Channel Divinity, a 50-point Lay on Hands pool and 2 healing potions.",
+      "No magic items until the DM hands one out."
+    ]
+  },
+  "Quill Ashby": {
+    turnHint: "Quill is fragile: Fire Bolt from range, Fireball when enemies bunch up (Sculpt Spells spares allies), and keep a slot for Shield.",
+    attacks: [
+      { name: "Fire Bolt", ability: "INT", hit: 9, damage: "2d10+5", type: "fire", note: "Cantrip, 120 ft. Empowered Evocation adds her Intelligence to the damage." },
+      { name: "Fireball", area: true, ability: "INT", slot: 3, upcast: "1d6", save: "Dex", dc: 17, damage: "8d6+5", type: "fire", half: true, note: "3rd-level slot; 20-ft radius. Sculpt Spells: allies she picks take nothing." },
+      { name: "Lightning Bolt", area: true, ability: "INT", slot: 3, upcast: "1d6", save: "Dex", dc: 17, damage: "8d6+5", type: "lightning", half: true, note: "3rd-level slot; a 100-ft line." },
+      { name: "Cone of Cold", area: true, ability: "INT", slot: 5, upcast: "1d8", save: "Con", dc: 17, damage: "8d8+5", type: "cold", half: true, note: "5th-level slot; 60-ft cone." }
+    ],
+    attackOptions: [],
+    heals: [],
+    resources: [
+      { name: "Spell slots", slots: { 1: 4, 2: 3, 3: 3, 4: 3, 5: 2 }, per: "long" },
+      { name: "Arcane Recovery", max: 1, per: "long", note: "On a short rest: 5 levels of slots back (tap the slots back)." },
+      { name: "Healing potions", max: 1, per: "never", note: "2d4+2. Tap a dot back when you find more." }
+    ],
+    rolls: [["Spell save DC", "17"], ["Spell attack", "+9"], ["Fire Bolt", "2d10+5"], ["Initiative", "+1"], ["Arcana", "+9"], ["Investigation", "+9"], ["AC", "14"], ["INT save", "+9"]],
+    title: "Quill Ashby — School of Evocation Wizard",
+    note: "A ready-made hero for a new game (2014 rules), Level 10 to match the party.",
+    identity: [
+      ["Species", "Rock gnome: Darkvision 60 ft, Gnome Cunning, Artificer's Lore, Tinker; speed 25"],
+      ["Class", "Wizard 10 (School of Evocation)"],
+      ["Background", "Sage: ran a university's fireworks lab until the incident"],
+      ["Languages", "Common, Gnomish, Draconic, Dwarvish"],
+      ["Role", "Artillery: big area damage and the answers to other people's magic"],
+      ["Appearance", "Three-foot-two, singed eyebrows, goggles on her forehead, a spellbook held shut with a belt"],
+      ["Personality", "Cheerful, curious about everything, and always measuring the blast radius"]
+    ],
+    ...heroNumbers([8, 13, 16, 20, 12, 10], ["INT", "WIS"], ["Arcana", "History", "Investigation", "Insight"]),
+    combat: [
+      ["Proficiency", "+4"],
+      ["AC", "14 (Mage Armor, Dex +1)"],
+      ["HP", "72 max"],
+      ["Speed", "25 ft"],
+      ["Initiative", "+1"],
+      ["Hit Dice", "10d6"],
+      ["Passive", "Perception 11 · Investigation 19"]
+    ],
+    spellcasting: [
+      ["Ability", "Intelligence (+5)"], ["Save DC", "17"], ["Spell attack", "+9"],
+      ["Slots", "1st ×4 · 2nd ×3 · 3rd ×3 · 4th ×3 · 5th ×2"],
+      ["Cantrips", "Fire Bolt, Light, Mage Hand, Prestidigitation, Minor Illusion"]
+    ],
+    items: [
+      ["Spellbook", "Every spell she knows; she prepares 15 a day."],
+      ["Wand-shaped focus", "Her arcane focus, carved from a lab stool."],
+      ["Healing potion", "1 (2d4+2), tracked under Resources."]
+    ],
+    lists: [
+      ["Prepared spells (15)", [
+        "1st: Magic Missile, Shield, Absorb Elements, Detect Magic, Mage Armor",
+        "2nd: Scorching Ray, Misty Step",
+        "3rd: Fireball, Lightning Bolt, Counterspell, Dispel Magic",
+        "4th: Wall of Fire, Polymorph",
+        "5th: Cone of Cold, Wall of Force"
+      ]],
+      ["A good turn", [
+        "Enemies bunched up: Fireball, sculpting allies out of it.",
+        "One target: Fire Bolt (+9, 2d10+5).",
+        "Keep a reaction and a slot for Shield or Counterspell."
+      ]]
+    ],
+    defaults: [
+      "Ready-made for a new game: standard array plus gnome bonuses, Intelligence and Constitution +1 at level 4, Intelligence +2 at level 8.",
+      "Max HP 72: d6 Hit Dice with Constitution +3.",
+      "Mage Armor is cast each morning, so her AC is 14.",
+      "Full spell slots and 1 healing potion. No magic items until the DM hands one out."
+    ]
+  },
+  "Vex Marrow": {
+    turnHint: "Vex's turn is usually Eldritch Blast (two beams). Cast Hex once (bonus action) and keep blasting; her two 5th-level slots come back on a short rest.",
+    attacks: [
+      { name: "Eldritch Blast", ability: "CHA", perAction: 2, hit: 9, damage: "1d10+5", type: "force", note: "Cantrip, 120 ft: two beams per action, each its own attack. Agonizing Blast adds her Charisma; Repelling Blast pushes 10 ft." },
+      { name: "Toll the Dead · hurt target", ability: "CHA", save: "Wis", dc: 17, addMod: false, damage: "2d12", type: "necrotic", note: "Cantrip, against a target that's missing any HP. Nothing on a save." },
+      { name: "Fireball", area: true, ability: "CHA", slot: 3, upcast: "1d6", addMod: false, save: "Dex", dc: 17, damage: "8d6", type: "fire", half: true, note: "Her slots are 5th level, so it's 10d6; 20-ft radius." }
+    ],
+    attackOptions: [
+      { name: "Hex", damage: "+1d6", cast: 1, concentration: true, note: "Bonus action to cast: one slot (5th level for her), then it stays up while she concentrates. Moving it to a new target is free." }
+    ],
+    heals: [],
+    resources: [
+      { name: "Spell slots", slots: { 5: 2 }, per: "short" },
+      { name: "Dark One's Own Luck", max: 1, per: "short", covers: ["Dark One's Own Luck"], note: "+1d10 to a check or save." },
+      { name: "Hellish Rebuke", max: 1, per: "long", covers: ["Hellish Rebuke"], note: "Tiefling: reaction, DC 17 Dex save, 3d10 fire." },
+      { name: "Healing potions", max: 1, per: "never", note: "2d4+2. Tap a dot back when you find more." }
+    ],
+    rolls: [["Eldritch Blast", "+9"], ["Damage", "1d10+5"], ["Spell save DC", "17"], ["Initiative", "+1"], ["Deception", "+9"], ["Intimidation", "+9"], ["AC", "13"], ["CHA save", "+9"]],
+    title: "Vex Marrow — Fiend Warlock",
+    note: "A ready-made hero for a new game (2014 rules), Level 10 to match the party.",
+    identity: [
+      ["Species", "Tiefling: Darkvision 60 ft, Hellish Resistance, Infernal Legacy"],
+      ["Class", "Warlock 10 (the Fiend, Pact of the Tome)"],
+      ["Background", "Charlatan: sold fake relics until a real devil bought one"],
+      ["Languages", "Common, Infernal, Abyssal"],
+      ["Role", "Steady ranged damage, control spells, and a silver tongue"],
+      ["Appearance", "Ash-red skin, swept-back horns ringed with silver, a book that is warm to the touch"],
+      ["Personality", "Charming, sardonic, keeps every promise to the letter and no further"]
+    ],
+    ...heroNumbers([8, 13, 15, 11, 12, 20], ["WIS", "CHA"], ["Arcana", "Deception", "Intimidation", "Sleight of Hand"]),
+    combat: [
+      ["Proficiency", "+4"],
+      ["AC", "13 (studded leather, Dex +1)"],
+      ["HP", "73 max"],
+      ["Speed", "30 ft"],
+      ["Initiative", "+1"],
+      ["Hit Dice", "10d8"],
+      ["Passive", "Perception 11 · Insight 11"]
+    ],
+    spellcasting: [
+      ["Ability", "Charisma (+5)"], ["Save DC", "17"], ["Spell attack", "+9"],
+      ["Slots", "Two 5th-level slots, back on a short rest"],
+      ["Cantrips", "Eldritch Blast, Minor Illusion, Prestidigitation, Mage Hand; Book of Shadows: Guidance, Toll the Dead, Spare the Dying; Thaumaturgy (tiefling)"]
+    ],
+    items: [
+      ["Studded leather armor", "AC 12 + Dex."],
+      ["Book of Shadows", "Her pact boon: three extra cantrips and her focus."],
+      ["Healing potion", "1 (2d4+2), tracked under Resources."]
+    ],
+    lists: [
+      ["Spells known (10)", [
+        "Hex, Armor of Agathys, Hold Person, Misty Step, Fireball, Hunger of Hadar, Counterspell, Dimension Door, Banishment, Hold Monster",
+        "All cast at 5th level with her pact slots."
+      ]],
+      ["A good turn", [
+        "First turn: Hex (bonus action), then Eldritch Blast twice.",
+        "After that: Eldritch Blast every turn, moving Hex when the target drops.",
+        "Save the slots for Hold Monster, Banishment, or Counterspell; they're back on a short rest."
+      ]]
+    ],
+    defaults: [
+      "Ready-made for a new game: standard array plus tiefling bonuses, Charisma and Constitution +1 at level 4, Charisma +2 at level 8.",
+      "Max HP 73: d8 Hit Dice with Constitution +2.",
+      "Invocations: Agonizing Blast, Repelling Blast, Devil's Sight, Mask of Many Faces, Eldritch Sight.",
+      "Two 5th-level slots and 1 healing potion. No magic items until the DM hands one out."
+    ]
+  },
+  "Brother Oslo": {
+    turnHint: "Oslo hits often: two unarmed strikes, then Flurry of Blows (1 ki) or a free bonus strike. Spend ki on Stunning Strike against the biggest threat.",
+    attacks: [
+      { name: "Unarmed strike", ability: "DEX", perAction: 2, hit: 9, damage: "1d6+5", type: "bludgeoning", note: "Martial Arts; two per Attack action." },
+      { name: "Extra unarmed strike", ability: "DEX", free: true, hit: 9, damage: "1d6+5", type: "bludgeoning", note: "After the Attack action: Martial Arts gives one more strike; Flurry of Blows (tap it below, 1 ki) gives two instead." }
+    ],
+    attackOptions: [],
+    heals: [
+      { name: "Wholeness of Body", spends: "Wholeness of Body", self: true, heal: "30", note: "Action, once per long rest." }
+    ],
+    resources: [
+      { name: "Ki", max: 10, per: "short", covers: ["Flurry of Blows", "Stunning Strike", "Patient Defense", "Step of the Wind"], note: "Ki DC 14." },
+      { name: "Wholeness of Body", max: 1, per: "long", note: "Action: regain 30 HP." },
+      { name: "Healing potions", max: 1, per: "never", note: "2d4+2. Tap a dot back when you find more." }
+    ],
+    rolls: [["Unarmed strike", "+9"], ["Damage", "1d6+5"], ["Ki save DC", "14"], ["Initiative", "+5"], ["Acrobatics", "+9"], ["Stealth", "+9"], ["AC", "17"], ["DEX save", "+9"]],
+    title: "Brother Oslo — Way of the Open Hand Monk",
+    note: "A ready-made hero for a new game (2014 rules), Level 10 to match the party.",
+    identity: [
+      ["Species", "Human"],
+      ["Class", "Monk 10 (Way of the Open Hand)"],
+      ["Background", "Acolyte: raised in a mountain monastery that brews the best tea in three kingdoms"],
+      ["Languages", "Common, Elvish"],
+      ["Role", "Fast skirmisher: gets anywhere, stuns the dangerous one, never runs out of punches"],
+      ["Appearance", "Shaved head, bare feet, patched saffron robes, a teapot on his back"],
+      ["Personality", "Serene, polite to his enemies, and suspiciously good at cards"]
+    ],
+    ...heroNumbers([13, 20, 14, 11, 15, 9], ["STR", "DEX"], ["Acrobatics", "Stealth", "Insight", "Religion"]),
+    combat: [
+      ["Proficiency", "+4"],
+      ["AC", "17 (Unarmored Defense: 10 + Dex + Wis)"],
+      ["HP", "73 max"],
+      ["Speed", "50 ft"],
+      ["Initiative", "+5"],
+      ["Hit Dice", "10d8"],
+      ["Passive", "Perception 12 · Insight 16"],
+      ["Ki", "10 points per short rest · DC 14"]
+    ],
+    items: [
+      ["Robes and a teapot", "No armor: his AC comes from Unarmored Defense."],
+      ["Ten darts", "Thrown 20/60 ft, 1d4+5 piercing."],
+      ["Healing potion", "1 (2d4+2), tracked under Resources."]
+    ],
+    lists: [
+      ["A good turn", [
+        "Attack action: two unarmed strikes (+9, 1d6+5).",
+        "Bonus action: one free strike, or Flurry of Blows (1 ki) for two, each able to knock prone or push.",
+        "On a hit against something dangerous: Stunning Strike (1 ki, DC 14 Con)."
+      ]]
+    ],
+    defaults: [
+      "Ready-made for a new game: standard array plus human +1, Dexterity +2 at levels 4 and 8.",
+      "Max HP 73: d8 Hit Dice with Constitution +2.",
+      "10 ki points, back on a short rest.",
+      "No magic items until the DM hands one out."
+    ]
+  },
+  "Mags Thornwood": {
+    turnHint: "Mags is the healer and controller: Moonbeam or Call Lightning (concentration) on the first turn, then move it each turn; Healing Word anyone who drops.",
+    attacks: [
+      { name: "Produce Flame", ability: "WIS", hit: 9, addMod: false, damage: "2d8", type: "fire", note: "Cantrip, thrown 30 ft." },
+      { name: "Quarterstaff (Shillelagh)", ability: "WIS", hit: 9, damage: "1d8+5", type: "bludgeoning", note: "With Shillelagh up (a bonus action to cast); without it, +4 and 1d6." },
+      { name: "Moonbeam", area: true, ability: "WIS", slot: 2, upcast: "1d10", lasting: true, concentration: true, addMod: false, save: "Con", dc: 17, damage: "2d10", type: "radiant", half: true, note: "Concentration, 1 minute: a creature entering the beam or starting its turn there saves. One slot when cast." },
+      { name: "Call Lightning", area: true, ability: "WIS", slot: 3, upcast: "1d10", lasting: true, concentration: true, addMod: false, save: "Dex", dc: 17, damage: "3d10", type: "lightning", half: true, note: "Concentration, 10 minutes: a bolt as an action each turn. One slot when cast." }
+    ],
+    attackOptions: [],
+    heals: [
+      { name: "Healing Word", slot: 1, upcast: "1d4", heal: "1d4+5", note: "Bonus action, 60 ft; 1d4 more for each slot level above 1st." },
+      { name: "Cure Wounds", slot: 1, upcast: "1d8", heal: "1d8+5", note: "Action, touch; 1d8 more for each slot level above 1st." },
+      { name: "Mass Cure Wounds", slot: 5, upcast: "1d8", multi: 6, heal: "3d8+5", note: "Action: up to six creatures in a 30-ft sphere each regain this." }
+    ],
+    resources: [
+      { name: "Spell slots", slots: { 1: 4, 2: 3, 3: 3, 4: 3, 5: 2 }, per: "long" },
+      { name: "Wild Shape", max: 2, per: "short", covers: ["Wild Shape"], note: "A beast of CR 1 or lower for up to 5 hours." },
+      { name: "Natural Recovery", max: 1, per: "long", note: "On a short rest: 5 levels of slots back (tap the slots back)." },
+      { name: "Healing potions", max: 1, per: "never", note: "2d4+2. Tap a dot back when you find more." }
+    ],
+    rolls: [["Spell save DC", "17"], ["Spell attack", "+9"], ["Initiative", "+2"], ["Perception", "+9"], ["Survival", "+9"], ["Nature", "+5"], ["AC", "16"], ["WIS save", "+9"]],
+    title: "Mags Thornwood — Circle of the Land Druid",
+    note: "A ready-made hero for a new game (2014 rules), Level 10 to match the party.",
+    identity: [
+      ["Species", "Human"],
+      ["Class", "Druid 10 (Circle of the Land, forest)"],
+      ["Background", "Outlander: a hedge-witch from the deep woods who talks to crows and expects answers"],
+      ["Languages", "Common, Druidic, Sylvan"],
+      ["Role", "Healer and battlefield control; a bear when the party needs one"],
+      ["Appearance", "Wild grey braids full of twigs, a moss-green cloak, a staff with a crow's skull on top"],
+      ["Personality", "Gruff, practical, fiercely protective of the young members of any party"]
+    ],
+    ...heroNumbers([11, 14, 15, 13, 20, 9], ["INT", "WIS"], ["Perception", "Survival", "Nature", "Athletics"]),
+    combat: [
+      ["Proficiency", "+4"],
+      ["AC", "16 (hide, wooden shield, Dex +2)"],
+      ["HP", "73 max"],
+      ["Speed", "30 ft"],
+      ["Initiative", "+2"],
+      ["Hit Dice", "10d8"],
+      ["Passive", "Perception 19 · Insight 15"]
+    ],
+    spellcasting: [
+      ["Ability", "Wisdom (+5)"], ["Save DC", "17"], ["Spell attack", "+9"],
+      ["Slots", "1st ×4 · 2nd ×3 · 3rd ×3 · 4th ×3 · 5th ×2"],
+      ["Cantrips", "Druidcraft, Produce Flame, Guidance, Shillelagh, Resistance"]
+    ],
+    items: [
+      ["Hide armor and a wooden shield", "AC 16 with her Dexterity."],
+      ["Quarterstaff", "Her druidic focus; Shillelagh makes it hit hard."],
+      ["Healing potion", "1 (2d4+2), tracked under Resources."]
+    ],
+    lists: [
+      ["Spells", [
+        "Circle (always prepared): Barkskin, Spider Climb, Call Lightning, Plant Growth, Divination, Freedom of Movement, Commune with Nature, Tree Stride",
+        "Prepared: Entangle, Faerie Fire, Healing Word, Cure Wounds, Goodberry, Moonbeam, Pass Without Trace, Lesser Restoration, Dispel Magic, Polymorph, Mass Cure Wounds"
+      ]],
+      ["A good turn", [
+        "Start of a fight: Moonbeam or Call Lightning (concentration), then use it every turn.",
+        "Someone at 0 HP: Healing Word (bonus action, 60 ft).",
+        "Out of slots or need a tank: Wild Shape into a brown bear."
+      ]]
+    ],
+    defaults: [
+      "Ready-made for a new game: standard array plus human +1, Wisdom +2 at levels 4 and 8.",
+      "Max HP 73: d8 Hit Dice with Constitution +2.",
+      "Full spell slots, 2 Wild Shapes and 1 healing potion.",
+      "No magic items until the DM hands one out."
+    ]
+  }
+});
