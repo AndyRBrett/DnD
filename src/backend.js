@@ -47,6 +47,12 @@ function localBackend() {
     hosted: false,
     user: () => null,
     async createRoom(party, recap) {
+      // A New game sends the party it picked; other tables use the server's roster.
+      if (String(recap ?? "").startsWith("NEW GAME")) {
+        const { code, host } = await call("", { method: "POST", headers: { "x-table-action": "create", "x-table-fresh": "1", "content-type": "application/json" }, body: JSON.stringify({ party }) });
+        storage.set("host:" + code, host);
+        return code;
+      }
       const practice = String(recap ?? "").startsWith("PRACTICE TABLE") ? { "x-table-practice": "1" } : {};
       const { code, host } = await call("", { method: "POST", headers: { "x-table-action": "create", ...practice } });
       storage.set("host:" + code, host);
