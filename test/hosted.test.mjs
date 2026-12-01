@@ -493,6 +493,10 @@ test("a New game: marked by its opening, kept apart from the campaign, and Claud
   const sql = await read("supabase/migrations/0029_dnd_new_game.sql");
   assert.match(sql, /new\.text like 'NEW GAME%'[\s\S]*?set practice = true, fresh = true/, "the opening marks it practice and fresh");
   assert.match(sql, /'fresh', fresh/, "the home screen hears which tables are new games");
+  assert.match(sql, /function public\.dnd_room_v7[\s\S]*?public\.dnd_room_v6\(p_code\) \|\| jsonb_build_object\('practice', r\.practice, 'fresh', r\.fresh\)/, "every phone hears it, not just the one that saw the opening");
+  assert.match(sql, /revoke all on function public\.dnd_room_v7\(text\) from public, anon;/);
+  assert.match(sql, /if p_save_history and not r\.practice and public\.dnd_default_campaign\(\) is not null then/, "ending one never writes the campaign history");
+  assert.ok((await read("src/backend.js")).includes("let roomVersion = 7;"));
   const edge = await read("supabase/functions/dnd-advise/index.ts");
   assert.ok(edge.includes('history: roomRows[0]?.fresh === true ? "" : String(historyRows[0]?.history ?? ""),'));
   assert.ok(!edge.includes("plan.history"), "the cached path reads the same story");
