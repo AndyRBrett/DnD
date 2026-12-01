@@ -507,3 +507,15 @@ test("a New game: marked by its opening, kept apart from the campaign, and Claud
   assert.ok(app.includes("const practiceRooms = rooms.filter(entry => entry.practice === true && !entry.fresh);"), "bulk delete keeps new games");
   assert.ok(app.includes("if (rosterChanged || hostChanged) drawRoster(playing);"), "a phone keeps its character when the list shifts");
 });
+
+test("keep a table open: the host takes it off the 3-day limit, and every expiry check honors it", async () => {
+  const sql = await read("supabase/migrations/0030_dnd_keep_open.sql");
+  assert.match(sql, /function public\.dnd_live_room[\s\S]*?\(keep_open or last_active > now\(\) - interval '3 days'\)/, "a kept table stays live");
+  assert.match(sql, /delete from public\.dnd_rooms where not keep_open and last_active < now\(\) - interval '3 days';/, "starting a table never sweeps a kept one");
+  assert.match(sql, /function public\.dnd_my_rooms[\s\S]*?'keep', keep_open[\s\S]*?\(keep_open or last_active/, "the home screen lists it");
+  assert.match(sql, /function public\.dnd_room_keep\(p_code text, p_keep boolean\)[\s\S]*?public\.dnd_host_room\(p_code\)/, "host only");
+  assert.match(sql, /revoke all on function public\.dnd_room_keep\(text, boolean\) from public, anon;/);
+  assert.ok((await read("src/backend.js")).includes('keepOpen: (code, keep) => rpc("dnd_room_keep", { p_code: code, p_keep: keep }),'));
+  const app = await read("src/app.js");
+  assert.ok(app.includes('$("keep-wrap").hidden = !isHost || !backend.keepOpen || typeof state?.keep !== "boolean";'), "host only, and only where the server says");
+});

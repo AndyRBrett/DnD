@@ -731,7 +731,13 @@
           </div>
           <p id="export-status" class="fineprint">Export downloads one text file with the campaign history, the current character sheets, and this table’s updates. Attach it in your ChatGPT thread to continue there.</p>
         </details>
-        <div id="close-wrap" class="card danger-zone" hidden><button id="close" class="danger" type="button">End table and delete session</button></div>
+        <div id="close-wrap" class="card danger-zone" hidden>
+          <div id="keep-wrap" hidden>
+            <label class="check"><input type="checkbox" id="keep-open"> Keep this table open</label>
+            <p id="keep-note" class="fineprint">Tables close after 3 days without activity. Kept open, this one stays until you end it, however long the break between sessions.</p>
+          </div>
+          <button id="close" class="danger" type="button">End table and delete session</button>
+        </div>
       </section>
     </div>
   </main>
