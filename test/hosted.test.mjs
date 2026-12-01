@@ -488,3 +488,18 @@ test("Ready lapses from the initiative order, and Delay names who it really foll
   assert.equal(legendaryStamp(order, "en:a", 3, "pc:0") > 2, true, "readied in round 2, their round-3 turn has begun: lapsed");
   assert.equal(legendaryStamp(order, "en:a", 2, "pc:0") > 2, false, "still round 2: held");
 });
+
+test("a New game: marked by its opening, kept apart from the campaign, and Claude reads no campaign history for it", async () => {
+  const sql = await read("supabase/migrations/0029_dnd_new_game.sql");
+  assert.match(sql, /new\.text like 'NEW GAME%'[\s\S]*?set practice = true, fresh = true/, "the opening marks it practice and fresh");
+  assert.match(sql, /'fresh', fresh/, "the home screen hears which tables are new games");
+  const edge = await read("supabase/functions/dnd-advise/index.ts");
+  assert.ok(edge.includes('history: roomRows[0]?.fresh === true ? "" : String(historyRows[0]?.history ?? ""),'));
+  assert.ok(!edge.includes("plan.history"), "the cached path reads the same story");
+  const { newGameOpening, NEW_GAME_MARK } = await import("../src/campaign.js");
+  assert.ok(newGameOpening.startsWith(NEW_GAME_MARK) && NEW_GAME_MARK === "NEW GAME");
+  const app = await read("src/app.js");
+  assert.ok(app.includes("const code = await backend.createRoom(party, newGameOpening);"));
+  assert.ok(app.includes("const practiceRooms = rooms.filter(entry => entry.practice === true && !entry.fresh);"), "bulk delete keeps new games");
+  assert.ok(app.includes("if (rosterChanged || hostChanged) drawRoster(playing);"), "a phone keeps its character when the list shifts");
+});

@@ -8,7 +8,7 @@ import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from ".
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
 import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, zoneFromMap, mapSetup, cleanTerrain, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
-import { party as starterParty, recap as starterRecap, sheets } from "./campaign.js";
+import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
 const HIDDEN_OPTION = { name: "Hidden or unseen", mode: "advantage", lasts: "attack", hidden: true,
@@ -559,10 +559,12 @@ function showTab(name) {
 }
 for (const button of document.querySelectorAll(".tab-btn")) button.onclick = () => showTab(button.dataset.tab);
 
-function drawRoster() {
-  const stored = $("character").value || storage.get("dnd-character");
+function drawRoster(playing = null) {
+  const kept = playing ? state.party.findIndex(member => member.name === playing) : -1;
+  const stored = kept >= 0 ? String(kept) : $("character").value || storage.get("dnd-character");
   $("character").replaceChildren(...state.party.map(({name}, index) => new Option(name, index)));
   if (state.party[Number(stored)]) $("character").value = stored ?? "0";
+  if (playing && kept < 0) $("notice").textContent = playing + " left the game. Tap the character you're playing now.";
   drawChips();
   drawPartyActions();
   if (!isHost) return;
@@ -585,12 +587,23 @@ function drawRoster() {
       field.required = key === "name";
       box.append(wrapper);
     }
+    // A new game (or a practice table) can drop a character; the campaign's
+    // tables keep theirs, since their sheets carry to the next session.
+    if (isPractice() && state.party.length > 1) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "danger-soft roster-remove";
+      remove.textContent = "Remove " + name + " from this game";
+      remove.onclick = () => removeCharacter(index, remove);
+      box.append(remove);
+    }
     return box;
   }));
   // A table started before a character joined the campaign (JPeso) can add
-  // them from the roster, up to eight.
+  // them from the roster, up to eight; a new game can add the ready-made
+  // heroes too.
   const here = new Set(state.party.map(member => member.name));
-  const missing = starterParty.filter(member => !here.has(member.name));
+  const missing = [...starterParty, ...(isNewGame() ? heroes : [])].filter(member => !here.has(member.name));
   if (missing.length && state.party.length < 8) {
     const row = document.createElement("div");
     row.className = "action-row roster-add";
@@ -613,6 +626,28 @@ function drawRoster() {
       row.append(add);
     }
     $("roster").append(row);
+  }
+}
+
+// Takes one character out of the table. Not during a fight: the initiative
+// order goes by seat. HP, spell slots and items stay with the name, so adding
+// them back later brings it all back.
+async function removeCharacter(index, button) {
+  const member = state.party[index];
+  if (!member || state.party.length < 2) return;
+  if (state.combat) {
+    $("notice").textContent = "End the fight first: the combat order goes by seat.";
+    return;
+  }
+  if (!window.confirm("Remove " + member.name + " from this game? Whoever plays them picks another character. Adding them back later brings back their HP and spell slots.")) return;
+  button.disabled = true;
+  try {
+    await backend.saveParty(room, state.party.filter((_, at) => at !== index).map(({ name, role, moves }) => ({ name, role, moves })));
+    $("notice").textContent = member.name + " left the game.";
+    await sync();
+  } catch (error) {
+    button.disabled = false;
+    $("notice").textContent = error.message;
   }
 }
 
@@ -729,7 +764,9 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   if (previous && JSON.stringify(previous.resources) !== JSON.stringify(fresh.resources) && !rosterChanged && !scenesChanged) showOptions();
   if (hostChanged) setHost(asHost);
   if (!previous) rememberTable(room);
-  if (rosterChanged || hostChanged) drawRoster();
+  // A character added or removed shifts the list: keep playing the same one.
+  const playing = rosterChanged && previous ? previous.party?.[Number($("character").value)]?.name ?? null : null;
+  if (rosterChanged || hostChanged) drawRoster(playing);
   // After drawRoster: it restores which character this phone plays, which
   // decides the split-party updates it heard.
   if (!boardMode && !cached) catchUp(fresh);
@@ -746,7 +783,15 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   if (!cached) handleTurnEnds(); // also retries one whose publish failed
   if (isPractice()) {
     $("practice-banner").hidden = false;
-    setText("table-code", " · " + tableLabel(room).toUpperCase() + " · PRACTICE");
+    setText("practice-banner", isNewGame() ? "NEW GAME · a separate story. Nothing here touches the campaign or its history."
+      : "PRACTICE TABLE · test freely. Nothing here is added to the campaign history.");
+    setText("table-code", " · " + tableLabel(room).toUpperCase() + " · " + tableKind());
+  }
+  // A new game isn't the campaign: its header (and the TV board's) says so.
+  if (isNewGame()) {
+    setText("table-kind", "GAME SESSION");
+    setText("table-title", "A New Adventure");
+    setText("board-title", "A NEW ADVENTURE");
   }
   if (typeof state.historyChars === "number") $("history-size").textContent = "· " + describeSize(state.historyChars);
   setText("connection", cached ? "CATCHING UP" : isHost ? "HOST" : "PLAYER");
@@ -1091,7 +1136,8 @@ $("party-form").onsubmit = async event => {
   }
 };
 $("close").onclick = async () => {
-  if (!window.confirm(isPractice() ? "End this practice table? Nothing from it is saved."
+  if (!window.confirm(isNewGame() ? "End this game for everyone? Its story, HP and journal are deleted. Your campaign isn't affected."
+    : isPractice() ? "End this practice table? Nothing from it is saved."
     : "End this table for everyone? Its updates and character entries will be deleted.")) return;
   const save = !isPractice() && Boolean(backend.endTable) && state?.scenes.length > 1
     && window.confirm("Add this session's updates to the campaign history first, so Claude remembers them next time?");
@@ -1436,7 +1482,7 @@ $("chapter-go").onclick = async () => {
     $("chapter-text").hidden = $("chapter-copy").hidden = false;
     $("chapter-add").hidden = isPractice();
     $("chapter-status").textContent = isPractice()
-      ? "This is a practice table, so it can't go into the campaign history. Copy it if you want to keep it."
+      ? (isNewGame() ? "This is a new game, so it stays out of the campaign history." : "This is a practice table, so it can't go into the campaign history.") + " Copy it if you want to keep it."
       : "Read it over and fix anything Claude got wrong, then add it.";
   } catch (error) {
     $("chapter-status").textContent = error.message;
@@ -7938,7 +7984,7 @@ function enterRoom() {
   if (!boardMode) setTimeout(maybeWelcome, 600);
   document.body.classList.add("in-table");
   showTab(storage.get(TAB_KEY) ?? "scene");
-  $("table-code").textContent = " · " + tableLabel(room).toUpperCase() + (isPractice() ? " · PRACTICE" : "");
+  $("table-code").textContent = " · " + tableLabel(room).toUpperCase() + (tableKind() ? " · " + tableKind() : "");
   $("lobby").hidden = true;
   $("table").hidden = boardMode;
   $("board").hidden = !boardMode;
@@ -8010,12 +8056,14 @@ async function deleteTable(code, practice) {
     else await backend.closeRoom(code);
   }
   storage.remove("practice:" + code);
+  storage.remove("fresh:" + code);
   storage.set(RECENT_KEY, JSON.stringify(recentTables().filter(entry => entry.code !== code)));
 }
 function drawMyRooms(found) {
   // Practice status from the server, else this phone's marker, else unknown.
   const rooms = found.map(entry => ({ ...entry,
-    practice: typeof entry.practice === "boolean" ? entry.practice : storage.get("practice:" + entry.code) === "1" ? true : null }));
+    practice: typeof entry.practice === "boolean" ? entry.practice : storage.get("practice:" + entry.code) === "1" ? true : null,
+    fresh: entry.fresh === true || storage.get("fresh:" + entry.code) === "1" }));
   $("my-rooms").hidden = !rooms.length;
   // Your own tables are listed here, not again under "Tables you joined".
   const mine = new Set(rooms.map(entry => entry.code));
@@ -8023,16 +8071,17 @@ function drawMyRooms(found) {
     if (mine.has(item.querySelector("a")?.getAttribute("href")?.slice(6))) item.remove();
   }
   $("recent-rooms").hidden = !$("recent-room-list").children.length;
-  $("my-room-list").replaceChildren(...rooms.map(({ code, created, active, practice }) =>
+  $("my-room-list").replaceChildren(...rooms.map(({ code, created, active, practice, fresh }) =>
     tableLink(code, tableLabel(code), {
-      tag: practice ? "PRACTICE" : "",
+      tag: fresh ? "NEW GAME" : practice ? "PRACTICE" : "",
       note: "Started " + shortTime(created) + (active && active - created > 60000 ? " · last used " + shortTime(active) : ""),
       action: {
         text: "Delete",
         className: "danger-soft",
         label: "Delete " + tableLabel(code),
         onclick: async button => {
-          if (!window.confirm(practice ? "Delete this practice table? Nothing from it is saved."
+          if (!window.confirm(fresh ? "Delete this game for everyone? Its story, HP and journal are deleted. Your campaign isn't affected."
+            : practice ? "Delete this practice table? Nothing from it is saved."
             : "Delete " + tableLabel(code) + " for everyone? Its updates and player entries are removed"
               + (practice === null ? " without saving them to the campaign history (to save them, open the table and end it there)." : "."))) return;
           button.disabled = true;
@@ -8047,7 +8096,8 @@ function drawMyRooms(found) {
         }
       }
     })));
-  const practiceRooms = rooms.filter(entry => entry.practice === true);
+  // New games are kept: only practice tables go in the bulk delete.
+  const practiceRooms = rooms.filter(entry => entry.practice === true && !entry.fresh);
   $("delete-practice").hidden = practiceRooms.length < 2;
   $("delete-practice").textContent = "Delete all " + practiceRooms.length + " practice tables";
   $("delete-practice").onclick = async () => {
@@ -8112,9 +8162,9 @@ async function showLobby(message = "") {
     myRoomCount = rooms.length;
     if (backend.canStartTables) {
       const canStart = await backend.canStartTables().catch(() => true);
-      for (const id of ["create", "create-practice"]) $(id).hidden = !canStart;
+      for (const id of ["create", "create-practice", "create-new", "start-note"]) $(id).hidden = !canStart;
+      if (!canStart) $("new-game").hidden = true;
       $("not-dm").hidden = canStart;
-      $("dm-card").querySelector(".fineprint:not(#not-dm)").hidden = !canStart;
     }
     drawMyRooms(rooms);
   } catch (error) {
@@ -8171,8 +8221,15 @@ $("signout").onclick = async () => {
 };
 $("join").onclick = () => enterRoom();
 function isPractice() {
-  return state?.practice === true || storage.get("practice:" + room) === "1" || Boolean(state?.scenes[0]?.text.startsWith(PRACTICE_MARK));
+  return state?.practice === true || storage.get("practice:" + room) === "1" || Boolean(state?.scenes[0]?.text.startsWith(PRACTICE_MARK)) || isNewGame();
 }
+// A New game: its own story and party, kept apart from the campaign like a
+// practice table (its own HP, slots and journal; nothing to the history), and
+// Claude reads no campaign history for it.
+function isNewGame() {
+  return state?.fresh === true || storage.get("fresh:" + room) === "1" || Boolean(state?.scenes[0]?.text.startsWith(NEW_GAME_MARK));
+}
+const tableKind = () => isNewGame() ? "NEW GAME" : isPractice() ? "PRACTICE" : "";
 $("create-practice").onclick = async () => {
   $("create-practice").disabled = true;
   try {
@@ -8183,6 +8240,72 @@ $("create-practice").onclick = async () => {
   } catch (error) {
     $("lobby-status").textContent = error.message;
     $("create-practice").disabled = false;
+    if (error.status === 401) showLobby("Sign in again to continue.");
+  }
+};
+// ── New game: a fresh story, its party picked from the campaign's characters
+// and the five ready-made heroes ──
+const NEW_GAME_MAX = 8;
+const sheetOf = ({ name, role, moves }) => ({ name, role: role ?? "", moves: moves ?? "" });
+function drawPick(container, members, onChange) {
+  container.replaceChildren(...members.map(member => {
+    const label = document.createElement("label");
+    label.className = "pick";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.value = member.name;
+    box.onchange = onChange;
+    const text = document.createElement("span");
+    const name = document.createElement("b");
+    name.textContent = member.name;
+    const role = document.createElement("small");
+    role.textContent = member.role;
+    text.append(name, role);
+    label.append(box, text);
+    return label;
+  }));
+}
+let newGamePool = [];
+function countNewGame() {
+  const boxes = [...document.querySelectorAll("#new-game input[type=checkbox]")];
+  const picked = boxes.filter(box => box.checked).length;
+  for (const box of boxes) box.disabled = !box.checked && picked >= NEW_GAME_MAX;
+  $("new-game-start").disabled = !picked;
+  $("new-game-count").textContent = !picked ? "Pick who's playing: one to eight characters."
+    : picked + " picked" + (picked >= NEW_GAME_MAX ? " (the most a table holds)." : ".");
+}
+$("create-new").onclick = async () => {
+  $("create-new").disabled = true;
+  // The campaign's characters as they are now (loot and edits from the last
+  // campaign table), else the built-in roster; the heroes come with them.
+  const party = (await lastCampaignParty()) ?? starterParty.map(sheetOf);
+  const names = new Set(party.map(member => member.name));
+  newGamePool = [...party, ...heroes.map(sheetOf).filter(hero => !names.has(hero.name))];
+  drawPick($("new-game-party"), party, countNewGame);
+  drawPick($("new-game-heroes"), newGamePool.slice(party.length), countNewGame);
+  countNewGame();
+  $("create-new").disabled = false;
+  $("create-new").hidden = true;
+  $("new-game").hidden = false;
+  $("new-game").scrollIntoView({ behavior: "smooth", block: "start" });
+};
+$("new-game-cancel").onclick = () => {
+  $("new-game").hidden = true;
+  $("create-new").hidden = false;
+};
+$("new-game-start").onclick = async () => {
+  const picked = new Set([...document.querySelectorAll("#new-game input:checked")].map(box => box.value));
+  const party = newGamePool.filter(member => picked.has(member.name)).map(sheetOf);
+  if (!party.length) return;
+  $("new-game-start").disabled = true;
+  try {
+    const code = await backend.createRoom(party, newGameOpening);
+    storage.set("practice:" + code, "1");
+    storage.set("fresh:" + code, "1");
+    location.href = "?room=" + code;
+  } catch (error) {
+    $("new-game-count").textContent = error.message;
+    $("new-game-start").disabled = false;
     if (error.status === 401) showLobby("Sign in again to continue.");
   }
 };

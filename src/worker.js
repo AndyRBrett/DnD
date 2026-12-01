@@ -102,17 +102,39 @@ const recordKey = (room, name) => room.practice ? "room:" + room.code + ":" + na
 // The journal follows the same rule: the campaign's, or a practice table's own.
 const journalScope = room => room.practice ? "room:" + room.code : "campaign";
 
+// One to eight characters, each with a name; null if the list won't do.
+function cleanParty(list) {
+  if (!Array.isArray(list) || list.length < 1 || list.length > 8) return null;
+  const cleaned = list.map(entry => ({
+    name: typeof entry?.name === "string" ? entry.name.trim().slice(0, 70) : "",
+    role: typeof entry?.role === "string" ? entry.role.trim().slice(0, 90) : "",
+    moves: typeof entry?.moves === "string" ? entry.moves.trim().slice(0, 5000) : "",
+    historyImported: true
+  }));
+  return cleaned.some(entry => !entry.name) ? null : cleaned;
+}
+
 const endpoints = {
   async create(request, db) {
   if (request.headers.get("x-table-action") !== "create") return json({ error: "Invalid request." }, 400);
     const code = randomToken(12);
     const host = randomToken(24);
     const now = Date.now();
-    const practice = request.headers.get("x-table-practice") === "1" ? 1 : 0;
-    const opening = practice ? "PRACTICE TABLE: test freely. Nothing from this table is added to the campaign history.\n\n" + recap : recap;
+    // A New game brings its own party (picked on the home screen) and keeps its
+    // own HP, resources and journal like a practice table, with no campaign recap.
+    const fresh = request.headers.get("x-table-fresh") === "1";
+    let seats = party;
+    if (fresh) {
+      const picked = cleanParty((await request.json().catch(() => ({}))).party);
+      if (!picked) return json({ error: "Pick one to eight characters." }, 400);
+      seats = picked;
+    }
+    const practice = fresh || request.headers.get("x-table-practice") === "1" ? 1 : 0;
+    const opening = fresh ? newGameOpening
+      : practice ? "PRACTICE TABLE: test freely. Nothing from this table is added to the campaign history.\n\n" + recap : recap;
     await db.batch([
       db.prepare("DELETE FROM rooms WHERE last_active < ?").bind(now - roomAge),
-      db.prepare("INSERT INTO rooms (code, host, created, party, last_active, practice) VALUES (?, ?, ?, ?, ?, ?)").bind(code, host, now, JSON.stringify(party), now, practice),
+      db.prepare("INSERT INTO rooms (code, host, created, party, last_active, practice) VALUES (?, ?, ?, ?, ?, ?)").bind(code, host, now, JSON.stringify(seats), now, practice),
       db.prepare("INSERT INTO scenes (code, text, created) VALUES (?, ?, ?)").bind(code, opening, now)
     ]);
     return json({ code, host });
@@ -136,8 +158,11 @@ const endpoints = {
     const here = [...(presence.get(code)?.values() ?? [])].filter(entry => now - entry.at < 120000)
       .map(entry => ({ character: entry.character, seconds: Math.round((now - entry.at) / 1000) }))
       .sort((a, b) => a.character - b.character);
+    // A New game is marked by its opening update (kept even after 30 newer ones).
+    const opening = room.practice ? await db.prepare("SELECT text FROM scenes WHERE code = ? ORDER BY id LIMIT 1").bind(code).first() : null;
     return json({
       party, hp, resources, here, scenes: results.reverse(), ai: Boolean(env.ANTHROPIC_API_KEY), practice: Boolean(room.practice),
+      fresh: Boolean(opening?.text?.startsWith(NEW_GAME_MARK)),
       combat: combat ? { round: combat.round, turn: combat.turn, enemies: JSON.parse(combat.enemies), party: JSON.parse(combat.party_init) } : null
     });
   },
@@ -362,13 +387,8 @@ const endpoints = {
   async party(request, db, code) {
     const body = await request.json();
     if (!Array.isArray(body.party) || body.party.length < 1 || body.party.length > 8) return json({ error: "Enter one to eight characters." }, 400);
-    const updated = body.party.map(entry => ({
-      name: typeof entry?.name === "string" ? entry.name.trim().slice(0, 70) : "",
-      role: typeof entry?.role === "string" ? entry.role.trim().slice(0, 90) : "",
-      moves: typeof entry?.moves === "string" ? entry.moves.trim().slice(0, 5000) : "",
-      historyImported: true
-    }));
-    if (updated.some(entry => !entry.name)) return json({ error: "Each character needs a name." }, 400);
+    const updated = cleanParty(body.party);
+    if (!updated) return json({ error: "Each character needs a name." }, 400);
     await db.prepare("UPDATE rooms SET party = ? WHERE code = ?").bind(JSON.stringify(updated), code).run();
     return json({ ok: true });
   },

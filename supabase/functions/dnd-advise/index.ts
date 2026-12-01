@@ -91,7 +91,7 @@ Deno.serve(async req => {
     const story = await loadStory(code);
     const recap = await currentRecap(code, story);
     const advice = await readAdvice(await fetch(CLAUDE_URL, {
-      ...claudeRequest(ANTHROPIC_API_KEY, plan.character, story.scenes.length ? story.scenes : plan.scenes, plan.history ?? "", story.actions.length ? story.actions : plan.actions ?? [], "", "", recap),
+      ...claudeRequest(ANTHROPIC_API_KEY, plan.character, story.scenes.length ? story.scenes : plan.scenes, story.history, story.actions.length ? story.actions : plan.actions ?? [], "", "", recap),
       signal: AbortSignal.timeout(60000)
     }), tokens.onUsage);
     await fetch(SUPABASE_URL + "/rest/v1/dnd_advice", {
@@ -139,7 +139,7 @@ type Action = { name: string; text: string; created: number };
 type Recap = { text: string; uptoAt: number; sig: string } | null;
 
 // Everything a Claude call reads about a table, with the service role: the
-// campaign history, the whole session (DM updates and player actions), the
+// campaign history (none for a New game), the whole session (DM updates and player actions), the
 // party's names, and the running recap.
 async function loadStory(code: string) {
   const get = (path: string) => fetch(SUPABASE_URL + "/rest/v1/" + path, { headers: service })
@@ -148,12 +148,13 @@ async function loadStory(code: string) {
     get("dnd_campaigns?select=history&name=eq." + encodeURIComponent("The Onyx Jewel")),
     get("dnd_scenes?select=id,text,created_at&code=eq." + code + "&order=id.desc&limit=400"),
     get("dnd_actions?select=character_name,text,created_at&code=eq." + code + "&order=id.desc&limit=400"),
-    get("dnd_rooms?select=party&code=eq." + code),
+    get("dnd_rooms?select=party,fresh&code=eq." + code),
     get("dnd_recaps?select=text,upto_at,sig&code=eq." + code)
   ]);
   const at = (value: string) => Date.parse(value);
   return {
-    history: String(historyRows[0]?.history ?? ""),
+    // A New game (migration 0029) is its own story: no campaign history.
+    history: roomRows[0]?.fresh === true ? "" : String(historyRows[0]?.history ?? ""),
     scenes: (sceneRows as { id: number; text: string; created_at: string }[]).reverse()
       .map(scene => ({ id: scene.id, text: scene.text, created: at(scene.created_at) })) as Scene[],
     actions: (actionRows as { character_name: string; text: string; created_at: string }[]).reverse()
