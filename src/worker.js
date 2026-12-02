@@ -43,15 +43,15 @@ const logTokens = mode => usage => console.log("Claude " + mode + ": " + usage.m
   + " (cache read " + usage.cache_read + ", write " + usage.cache_write + ") · out " + usage.output_tokens);
 
 // The running recap, brought up to date when it's due.
-async function currentRecap(apiKey, code, scenes, party) {
-  const { recap, changed } = await refreshRecap(apiKey, scenes, [], recaps.get(code) ?? null, party, logTokens("recap"));
+async function currentRecap(apiKey, code, scenes, party, actions = []) {
+  const { recap, changed } = await refreshRecap(apiKey, scenes, actions, recaps.get(code) ?? null, party, logTokens("recap"));
   if (changed) recaps.set(code, recap);
   return recap;
 }
 
-async function askClaude(apiKey, code, character, scenes, party, question = "", table = "") {
-  const recap = await currentRecap(apiKey, code, scenes, party);
-  const response = await fetch(CLAUDE_URL, { ...claudeRequest(apiKey, character, scenes, "", [], question, table, recap), signal: AbortSignal.timeout(60000) });
+async function askClaude(apiKey, code, character, scenes, party, question = "", table = "", actions = []) {
+  const recap = await currentRecap(apiKey, code, scenes, party, actions);
+  const response = await fetch(CLAUDE_URL, { ...claudeRequest(apiKey, character, scenes, "", actions, question, table, recap), signal: AbortSignal.timeout(60000) });
   return readAdvice(response, logTokens(question ? "question" : "advice"));
 }
 
@@ -78,16 +78,17 @@ async function dmAsk(request, db, room, code, env, body) {
   const table = typeof body.table === "string" ? body.table.slice(0, 3000) : "";
   try {
     const scenes = results.reverse();
-    const recap = await currentRecap(env.ANTHROPIC_API_KEY, code, scenes, party);
+    const actions = await readActions(db, code, ACTION_LIMIT);
+    const recap = await currentRecap(env.ANTHROPIC_API_KEY, code, scenes, party, actions);
     if (body.mode === "run") {
       const sheets = importHistory(JSON.parse(room.party)).map(member => ({ name: member.name, role: member.role, moves: member.moves }));
       const notes = typeof body.notes === "string" ? body.notes.slice(0, 3000) : "";
-      const response = await fetch(CLAUDE_URL, { ...aiDmRequest(env.ANTHROPIC_API_KEY, { scenes, party: sheets, notes, prompt, table, recap }), signal: AbortSignal.timeout(90000) });
+      const response = await fetch(CLAUDE_URL, { ...aiDmRequest(env.ANTHROPIC_API_KEY, { scenes, actions, party: sheets, notes, prompt, table, recap }), signal: AbortSignal.timeout(90000) });
       return json(await readAiDm(response, sheets, logTokens("run")));
     }
     // A level-up reads the full sheets (dmRequest sends only the one it names).
     const asked = body.mode === "levelup" ? importHistory(JSON.parse(room.party)).map(member => ({ name: member.name, role: member.role, moves: member.moves })) : party;
-    const response = await fetch(CLAUDE_URL, { ...dmRequest(env.ANTHROPIC_API_KEY, body.mode, { scenes, party: asked, prompt, table, recap }), signal: AbortSignal.timeout(60000) });
+    const response = await fetch(CLAUDE_URL, { ...dmRequest(env.ANTHROPIC_API_KEY, body.mode, { scenes, actions, party: asked, prompt, table, recap }), signal: AbortSignal.timeout(60000) });
     const read = { enemies: readEnemies, adventure: readAdventure, character: readCharacter, chapter: readChapter, levelup: readLevelup }[body.mode] ?? readDmHelp;
     return json(await read(response, logTokens(body.mode)));
   } catch (error) {
@@ -112,6 +113,18 @@ function cleanParty(list) {
     historyImported: true
   }));
   return cleaned.some(entry => !entry.name) ? null : cleaned;
+}
+
+// Player actions (story lines from the players' phones, roll requests and
+// their answers), like the hosted dnd_actions: at most 400 a table, 1 to 1,000
+// characters each. The local server has no accounts, so "mine" means posted
+// from this browser (its x-table-phone id).
+const ACTION_LIMIT = 400;
+const phoneOf = request => String(request.headers.get("x-table-phone") ?? "").slice(0, 40);
+async function readActions(db, code, limit, phone = "") {
+  const { results } = await db.prepare("SELECT id, character_index, character_name, phone, text, created FROM actions WHERE code = ? ORDER BY id DESC LIMIT ?").bind(code, limit).all();
+  return results.reverse().map(row => ({ id: row.id, character: row.character_index, name: row.character_name, text: row.text,
+    mine: Boolean(phone) && row.phone === phone, created: row.created }));
 }
 
 const endpoints = {
@@ -139,7 +152,7 @@ const endpoints = {
     ]);
     return json({ code, host });
   },
-  async state(db, room, code, env) {
+  async state(request, db, room, code, env) {
     const { results } = await db.prepare("SELECT id, text, created FROM scenes WHERE code = ? ORDER BY id DESC LIMIT 30").bind(code).all();
     const combat = await db.prepare("SELECT round, turn, enemies, party_init FROM combats WHERE code = ?").bind(code).first();
     const party = importHistory(JSON.parse(room.party));
@@ -160,8 +173,10 @@ const endpoints = {
       .sort((a, b) => a.character - b.character);
     // A New game is marked by its opening update (kept even after 30 newer ones).
     const opening = room.practice ? await db.prepare("SELECT text FROM scenes WHERE code = ? ORDER BY id LIMIT 1").bind(code).first() : null;
+    // The latest 40 player actions, like the hosted room read.
+    const actions = await readActions(db, code, 40, phoneOf(request));
     return json({
-      party, hp, resources, here, scenes: results.reverse(), ai: Boolean(env.ANTHROPIC_API_KEY), practice: Boolean(room.practice),
+      party, hp, resources, here, scenes: results.reverse(), actions, ai: Boolean(env.ANTHROPIC_API_KEY), practice: Boolean(room.practice),
       fresh: Boolean(opening?.text?.startsWith(NEW_GAME_MARK)),
       combat: combat ? { round: combat.round, turn: combat.turn, enemies: JSON.parse(combat.enemies), party: JSON.parse(combat.party_init) } : null
     });
@@ -181,7 +196,11 @@ const endpoints = {
     const spent = Array.isArray(body.spent) ? body.spent.slice(0, 40).map(item => String(item).slice(0, 120)) : [];
     if (spent.length) character.spent = spent;
     const table = typeof body.table === "string" ? body.table.slice(0, 2000) : "";
-    const key = [code, index, scenes.at(-1).id, scenes.at(-1).text, character.moves, question, spent.join("|"), table].join("\u0000");
+    const actions = await readActions(db, code, ACTION_LIMIT);
+    // A new, changed or removed action gets a fresh answer (the hosted cache key
+    // has the latest action, and an edit clears the cache).
+    const key = [code, index, scenes.at(-1).id, scenes.at(-1).text, character.moves, question, spent.join("|"), table,
+      actions.map(action => action.id + ":" + action.text).join("\u0001")].join("\u0000");
     const cached = aiCache.get(key);
     if (cached) return json({ ...(await cached), sceneId: scenes.at(-1).id });
     const usage = aiUsage.get(code) ?? { count: 0, last: new Map() };
@@ -190,7 +209,7 @@ const endpoints = {
     usage.count += 1;
     usage.last.set(index, Date.now());
     aiUsage.set(code, usage);
-    const pending = askClaude(env.ANTHROPIC_API_KEY, code, character, scenes, party, question, table);
+    const pending = askClaude(env.ANTHROPIC_API_KEY, code, character, scenes, party, question, table, actions);
     aiCache.set(key, pending);
     if (aiCache.size > 500) aiCache.delete(aiCache.keys().next().value);
     try {
@@ -352,6 +371,35 @@ const endpoints = {
     await db.prepare("UPDATE map SET tokens = ? WHERE code = ?").bind(JSON.stringify(tokens), code).run();
     return json({ ok: true });
   },
+  // A player action: anyone at the table posts one for a character; the phone
+  // that posted it, or the host, changes or removes it.
+  async action(request, db, room, code) {
+    const body = await request.json();
+    const host = request.headers.get("x-table-host") === room.host;
+    const phone = phoneOf(request);
+    const text = typeof body.text === "string" ? body.text.trim() : "";
+    if (body.id !== undefined) {
+      const id = Number(body.id);
+      if (!Number.isSafeInteger(id) || id < 1) return json({ error: "Invalid request." }, 400);
+      if (!body.delete && (!text || text.length > 1000)) return json({ error: "Use 1 to 1000 characters." }, 400);
+      const row = await db.prepare("SELECT phone FROM actions WHERE code = ? AND id = ?").bind(code, id).first();
+      if (!row || !(host || (phone && row.phone === phone))) {
+        return json({ error: body.delete ? "Only the DM or the player who wrote it can remove this." : "Only the DM or the player who wrote it can change this." }, 403);
+      }
+      if (body.delete) await db.prepare("DELETE FROM actions WHERE code = ? AND id = ?").bind(code, id).run();
+      else await db.prepare("UPDATE actions SET text = ? WHERE code = ? AND id = ?").bind(text, code, id).run();
+      return json({ ok: true });
+    }
+    const index = Number(body.character);
+    const member = Number.isInteger(index) && index >= 0 ? JSON.parse(room.party)[index] : null;
+    if (!member) return json({ error: "Pick a character." }, 400);
+    if (!text || text.length > 1000) return json({ error: "Use 1 to 1000 characters." }, 400);
+    const { count } = await db.prepare("SELECT COUNT(*) AS count FROM actions WHERE code = ?").bind(code).first();
+    if (count >= ACTION_LIMIT) return json({ error: "This table has reached its action limit." }, 400);
+    await db.prepare("INSERT INTO actions (code, character_index, character_name, phone, text, created) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(code, index, member.name, phone, text, Date.now()).run();
+    return json({ ok: true });
+  },
   async resources(request, db, room) {
     const body = await request.json();
     const name = JSON.parse(room.party)[Number(body.character)]?.name;
@@ -408,6 +456,7 @@ const endpoints = {
     aiUsage.delete(code);
     recaps.delete(code);
     presence.delete(code);
+    await db.prepare("DELETE FROM actions WHERE code = ?").bind(code).run();
     await db.prepare("DELETE FROM rooms WHERE code = ?").bind(code).run();
     await db.prepare("DELETE FROM party_hp WHERE name LIKE ?").bind("room:" + code + ":%").run();
     await db.prepare("DELETE FROM party_resources WHERE name LIKE ?").bind("room:" + code + ":%").run();
@@ -440,7 +489,7 @@ export default {
     try {
       if (!env.DB) return json({ error: "Room storage is unavailable." }, 503);
       if (url.pathname === "/api/rooms" && request.method === "POST") return await endpoints.create(request, env.DB);
-      const match = url.pathname.match(/^\/api\/rooms\/([a-f0-9]{24})(?:\/(scene|party|close|advise|combat|initiative|hp|hp-adjust|resources|pass-turn|here|session|journal|map))?$/);
+      const match = url.pathname.match(/^\/api\/rooms\/([a-f0-9]{24})(?:\/(scene|party|close|advise|combat|initiative|hp|hp-adjust|resources|pass-turn|here|session|journal|map|action))?$/);
       if (!match) return json({ error: "Invalid room link." }, 404);
       const [, code, operation] = match;
       // Open until 3 days after the last activity (any change that succeeds).
@@ -448,11 +497,11 @@ export default {
         .bind(code, Date.now() - roomAge).first();
       if (!room) return json({ error: "This room has ended or expired." }, 404);
       room.code = code;
-      if (!operation && request.method === "GET") return await endpoints.state(env.DB, room, code, env);
+      if (!operation && request.method === "GET") return await endpoints.state(request, env.DB, room, code, env);
       // The whole session for "Copy scene + whole party"; reading isn't activity.
       if (operation === "session" && request.method === "GET") {
         const { results } = await env.DB.prepare("SELECT id, text, created FROM scenes WHERE code = ? ORDER BY id DESC LIMIT 2000").bind(code).all();
-        return json({ scenes: results.reverse(), actions: [] });
+        return json({ scenes: results.reverse(), actions: await readActions(env.DB, code, 2000, phoneOf(request)) });
       }
       // The journal (quests and NPCs): anyone at the table reads it; reading isn't activity.
       if (operation === "journal" && request.method === "GET") {
@@ -485,6 +534,7 @@ async function roomChange(request, env, room, code, operation) {
   if ((operation === "hp" || operation === "hp-adjust") && request.method === "POST") return await endpoints.hp(request, env.DB, room, operation === "hp-adjust");
   if (operation === "initiative" && request.method === "POST") return await endpoints.initiative(request, env.DB, room, code);
   if (operation === "map" && request.method === "POST") return await endpoints.map(request, env.DB, room, code);
+  if (operation === "action" && request.method === "POST") return await endpoints.action(request, env.DB, room, code);
   if (request.method !== "POST") return json({ error: "Method unavailable." }, 405);
   if (request.headers.get("x-table-host") !== room.host) return json({ error: "Only the host can make changes." }, 403);
   if (operation === "close") return await endpoints.close(env.DB, code);

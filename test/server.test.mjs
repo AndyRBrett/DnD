@@ -324,3 +324,58 @@ test("a New game starts with the party it picked, its own HP, and no campaign re
   assert.equal((await post(game + "/party", { party: [state.party[1]] }, { "x-table-host": host })).status, 200);
   assert.deepEqual((await call(game)).body.party.map(member => member.name), ["Seraphine Vale"]);
 });
+
+test("player actions on a laptop table: anyone posts one, its phone or the host changes or removes it, and the room and session reads carry them", async () => {
+  const { code, host } = (await call("/api/rooms", { method: "POST", headers: { "x-table-action": "create" } })).body;
+  const room = "/api/rooms/" + code;
+  const action = room + "/action";
+  const phone = id => ({ "x-table-phone": id });
+  assert.deepEqual((await call(room)).body.actions, []);
+
+  assert.equal((await post(action, { character: 2, text: "Logan kicks the door in." }, phone("logan-phone"))).status, 200);
+  assert.equal((await post(action, { character: 1, text: "🎲 Roll: Perception check (DC 14)" }, { ...phone("dm-phone"), "x-table-host": host })).status, 200);
+  assert.equal((await post(action, { character: 99, text: "Nobody" })).status, 400);
+  assert.equal((await post(action, { character: -1, text: "Nobody" })).status, 400);
+  assert.equal((await post(action, { character: 2, text: " " })).status, 400);
+  assert.equal((await post(action, { character: 2, text: "x".repeat(1001) })).status, 400);
+
+  const read = await call(room, { headers: phone("logan-phone") });
+  assert.deepEqual(read.body.actions.map(({ character, name, text, mine }) => ({ character, name, text, mine })), [
+    { character: 2, name: "Logan Ninefingers", text: "Logan kicks the door in.", mine: true },
+    { character: 1, name: "Arcturus", text: "🎲 Roll: Perception check (DC 14)", mine: false }
+  ]);
+  assert.ok(read.body.actions.every(entry => Number.isSafeInteger(entry.id) && Number.isFinite(entry.created)));
+  const [kick, roll] = read.body.actions;
+
+  // Another phone can't change or remove Logan's line; his phone and the host can.
+  assert.equal((await post(action, { id: kick.id, text: "Logan opens the door." }, phone("other-phone"))).status, 403);
+  assert.equal((await post(action, { id: kick.id, delete: true }, phone("other-phone"))).status, 403);
+  assert.equal((await post(action, { id: kick.id, text: "Logan opens the door." })).status, 403, "no phone id, no edits");
+  assert.equal((await post(action, { id: kick.id, text: "Logan shoulders the door open." }, phone("logan-phone"))).status, 200);
+  assert.equal((await post(action, { id: kick.id, text: "" }, phone("logan-phone"))).status, 400);
+  assert.equal((await post(action, { id: roll.id, text: "🎲 Roll: Perception check (DC 12)" }, { "x-table-host": host })).status, 200);
+  assert.deepEqual((await call(room)).body.actions.map(entry => entry.text), ["Logan shoulders the door open.", "🎲 Roll: Perception check (DC 12)"]);
+  assert.equal((await call(room)).body.actions[0].mine, false, "mine only for the phone that wrote it");
+
+  // The room read keeps the latest 40; the session read has them all.
+  for (let index = 0; index < 45; index++) await post(action, { character: 0, text: "Line " + index }, phone("wizard-phone"));
+  const latest = (await call(room)).body.actions;
+  assert.equal(latest.length, 40);
+  assert.equal(latest.at(-1).text, "Line 44");
+  const session = (await call(room + "/session", { headers: phone("logan-phone") })).body;
+  assert.equal(session.actions.length, 47);
+  assert.equal(session.actions[0].text, "Logan shoulders the door open.");
+  assert.equal(session.actions[0].mine, true);
+
+  assert.equal((await post(action, { id: roll.id, delete: true }, { "x-table-host": host })).status, 200);
+  assert.equal((await call(room + "/session")).body.actions.length, 46);
+  assert.equal((await post(action, { id: roll.id, delete: true }, { "x-table-host": host })).status, 403, "already gone");
+
+  // At most 400 a table, like the hosted app.
+  for (let index = 46; index < 400; index++) await post(action, { character: 0, text: "More " + index });
+  assert.equal((await post(action, { character: 0, text: "One too many" })).status, 400);
+
+  // Closing the table removes its actions.
+  assert.equal((await post(room + "/close", {}, { "x-table-host": host })).status, 200);
+  assert.equal(env.DB.prepare("SELECT COUNT(*) AS count FROM actions WHERE code = ?").bind(code).first().count, 0);
+});
