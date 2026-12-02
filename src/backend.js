@@ -32,8 +32,10 @@ function phoneId() {
 
 function localBackend() {
   const hostKey = code => storage.get("host:" + code);
+  // Every request says which browser it comes from, so the server can mark
+  // this phone's own story lines ("mine") and let it change only those.
   async function call(path, options = {}) {
-    const response = await fetch("/api/rooms" + path, { cache: "no-store", ...options });
+    const response = await fetch("/api/rooms" + path, { cache: "no-store", ...options, headers: { ...options.headers, "x-table-phone": phoneId() } });
     const data = await readJson(response);
     if (!response.ok) throw failure(data?.error, response.status);
     return data;
@@ -62,7 +64,8 @@ function localBackend() {
       const state = await call("/" + code);
       return { ...state, isHost: Boolean(hostKey(code)) };
     },
-    // Every DM update this session (the room read keeps only the latest 30).
+    // Every DM update and player action this session (the room read keeps the
+    // latest 30 and 40).
     sessionLog: code => call("/" + code + "/session"),
     // Tables this browser started (it holds their host keys), newest first;
     // keys for tables that have closed are dropped.
@@ -103,6 +106,11 @@ function localBackend() {
     saveTerrain: (code, terrain) => post(code, "map", { terrain }),
     here: (code, character) => post(code, "here", { character, phone: phoneId() }, false),
     deleteScene: (code, id) => post(code, "scene", { id, delete: true }),
+    // Player actions: anyone at the table posts one; the phone that posted it,
+    // or the host, changes or removes it.
+    postAction: (code, character, text) => post(code, "action", { character, text }, false),
+    editAction: (code, id, text) => post(code, "action", { id, text }),
+    deleteAction: (code, id) => post(code, "action", { id, delete: true }),
     setHp: (code, character, { hp, max, temp, ac }) => post(code, "hp", { character, hp, max, temp, ac }, false),
     adjustHp: (code, character, change) => post(code, "hp-adjust", { character, change }, false),
     combatSet: (code, combat) => post(code, "combat", combat),

@@ -715,3 +715,27 @@ test("Claude's bosses can have a lair (effects with a save) and a phase at half 
   assert.equal(boss.phase, "The mirrors shatter.");
   assert.match(aiDmSystem, /lair \(empty for most/);
 });
+
+test("on a laptop table, Claude reads the players' actions, and a new action gets a fresh answer", async () => {
+  const { post } = await room({ DB: openDatabase(), ANTHROPIC_API_KEY: "k" });
+  assert.equal((await post("/action", { character: 2, text: "Logan flips the card table for cover." })).status, 200);
+  assert.equal((await post("/advise", { character: 1 })).status, 200);
+  const prompt = requests[0].body.messages[0].content.map(block => block.text).join("\n");
+  assert.match(prompt, /Logan flips the card table for cover/);
+  // The same ask again is the cached answer…
+  assert.equal((await post("/advise", { character: 1 })).status, 200);
+  assert.equal(requests.length, 1);
+  // …but after a new player action it isn't: the fast repeat reaches the
+  // per-character cooldown (checked only after the cache) instead.
+  await post("/action", { character: 0, text: "The White Wizard ducks behind Logan." });
+  assert.equal((await post("/advise", { character: 1 })).status, 429);
+  assert.equal(requests.length, 1);
+});
+
+test("the AI DM and the DM's tools on a laptop table read the players' actions too", async () => {
+  const { post, host } = await room({ DB: openDatabase(), ANTHROPIC_API_KEY: "k" });
+  await post("/action", { character: 3, text: "Dum Dum asks the bartender about the vault." });
+  await post("/advise", { mode: "dm", prompt: "What does the bartender know?" }, { "x-table-host": host });
+  const prompt = requests.at(-1).body.messages[0].content.map(block => block.text).join("\n");
+  assert.match(prompt, /Dum Dum asks the bartender about the vault/);
+});
