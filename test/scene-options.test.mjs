@@ -75,6 +75,20 @@ test("urgent aid uses only ready sheet entries, including spells on grouped line
   assert.doesNotMatch(none.join(" "), /Healing Word|Spare the Dying|Guidance/);
 });
 
+test("a slotless paladin can use Lay on Hands until its pool is empty", async () => {
+  const { heroes, sheets } = await import("../src/campaign.js");
+  const { spentAbilities } = await import("../src/encounter.js");
+  const paladin = heroes.find(member => member.name === "Seraphine Vale");
+  const slotsUsed = { "slot:1": 4, "slot:2": 3, "slot:3": 2 };
+  const down = scenes(["An ally is unconscious and making death saves."]);
+  const options = used => recommend(withoutSpent(paladin,
+    spentAbilities(paladin, sheets[paladin.name], { used })), down).options;
+  assert.match(options({ ...slotsUsed, "Lay on Hands": 49 })[0], /Lay on Hands/);
+  const none = options({ ...slotsUsed, "Lay on Hands": 50 });
+  assert.match(none[0], /stabilize/);
+  assert.doesNotMatch(none.join(" "), /Lay on Hands|Cure Wounds/);
+});
+
 test("the cleric combat tactic does not add an unavailable cantrip or spell", () => {
   const character = { ...cleric, moves: "combat | Toll the Dead — cantrip." };
   const { options } = recommend(character, scenes(["The guards attack!"]));

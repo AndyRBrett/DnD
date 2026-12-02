@@ -1,6 +1,7 @@
 const downedAlly = /\b(?:unconscious|downed|dying|death saves?|(?:zero|0) (?:hp|hit points))\b/i;
 const emergencyAid = [
   ["Healing Word", "If you can see the ally within range, consider bringing them back up as a bonus action."],
+  ["Lay on Hands", "If you can safely reach the ally, consider spending at least one point from the pool to bring them back up."],
   ["Cure Wounds", "If you can safely reach the ally, consider bringing them back up with a touch."],
   ["Spare the Dying", "If the ally is within range, consider stabilizing them without spending a spell slot."],
   ["Mass Cure Wounds", "If the ally is in the spell's area, consider bringing them back up."]

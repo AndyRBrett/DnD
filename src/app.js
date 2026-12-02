@@ -4714,7 +4714,25 @@ function resourcesWidget(index) {
       const count = document.createElement("span");
       count.className = "slot-count";
       count.textContent = left + "/" + resource.max;
-      row.append(pips(resource.max, left, value => set(resource.name, value), resource.name), count);
+      if (resource.pool) {
+        const input = document.createElement("input");
+        input.type = "number";
+        input.min = "0";
+        input.max = String(resource.max);
+        input.step = "1";
+        input.value = String(left);
+        input.setAttribute("aria-label", resource.name + " points remaining");
+        input.onchange = () => {
+          const value = input.valueAsNumber;
+          const remaining = Number.isFinite(value) ? Math.max(0, Math.min(resource.max, Math.round(value))) : left;
+          input.value = String(remaining);
+          count.textContent = remaining + "/" + resource.max;
+          if (Number.isFinite(value)) set(resource.name, remaining);
+        };
+        row.append(input, count);
+      } else {
+        row.append(pips(resource.max, left, value => set(resource.name, value), resource.name), count);
+      }
       block.append(row);
       if (resource.rage) {
         const rage = document.createElement("div");

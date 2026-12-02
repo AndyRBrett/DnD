@@ -855,6 +855,7 @@ Object.assign(sheets, {
       { name: "Spell slots", slots: { 1: 4, 2: 3, 3: 2 }, per: "long" },
       { name: "Channel Divinity", max: 1, per: "short", note: "Sacred Weapon, or turn fiends and undead." },
       { name: "Divine Sense", max: 4, per: "long", covers: ["Divine Sense"], note: "Action: sense celestials, fiends and undead within 60 ft." },
+      { name: "Lay on Hands", max: 50, pool: true, per: "long", note: "Track points remaining. Spend at least 1 to bring a downed ally back up by touch." },
       { name: "Healing potions", max: 2, per: "never", note: "2d4+2 each. Tap a dot back when you find more." }
     ],
     rolls: [["Longsword", "+8"], ["Damage", "1d8+6"], ["Spell save DC", "15"], ["Spell attack", "+7"], ["Initiative", "+0"], ["Athletics", "+8"], ["Persuasion", "+7"], ["AC", "20"]],
