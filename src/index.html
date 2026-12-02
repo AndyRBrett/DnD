@@ -319,6 +319,8 @@
             <summary>🧱 The room: walls, difficult terrain, a picture</summary>
             <label class="map-tool">Paint <select id="map-brush" aria-label="Terrain brush"><option value="">Off (move tokens)</option><option value="wall">Wall</option><option value="difficult">Difficult terrain</option><option value="erase">Erase</option></select></label>
             <p class="fineprint">With a brush on, tap squares to paint them. Walls block movement; difficult terrain costs double. Every phone and the TV see it, and it stays when a new fight starts.</p>
+            <label class="map-tool"><input id="map-fog" type="checkbox"> 🌫️ Fog of war</label>
+            <p class="fineprint">With fog on, the TV and the players see only what the party can see from where they stand (walls block sight), squares they've seen this fight dimmed, and no enemy out of sight. Your phone still shows everything, with hidden squares shaded.</p>
             <div class="action-row"><input id="map-image" type="url" maxlength="490" placeholder="https:// link to a map picture (optional)" aria-label="Map picture link"><button id="map-image-set" class="ghost" type="button">Use picture</button></div>
           </details>
         </section>

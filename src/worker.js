@@ -352,7 +352,7 @@ const endpoints = {
       if (!terrain || typeof terrain !== "object" || Array.isArray(terrain) || !Array.isArray(terrain.walls ?? []) || !Array.isArray(terrain.difficult ?? [])
         || JSON.stringify(terrain).length > 6000 || (image && !/^https:\/\/\S{1,490}$/.test(image))) return json({ error: "Invalid terrain." }, 400);
       await db.prepare("INSERT OR IGNORE INTO map (code) VALUES (?)").bind(code).run();
-      await db.prepare("UPDATE map SET terrain = ? WHERE code = ?").bind(JSON.stringify({ image, walls: terrain.walls ?? [], difficult: terrain.difficult ?? [] }), code).run();
+      await db.prepare("UPDATE map SET terrain = ? WHERE code = ?").bind(JSON.stringify({ image, walls: terrain.walls ?? [], difficult: terrain.difficult ?? [], fog: terrain.fog === true }), code).run();
       return json({ ok: true });
     }
     const key = String(body?.key ?? "");

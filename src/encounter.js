@@ -1810,7 +1810,40 @@ export function cleanTerrain(raw) {
     .filter(([x, y]) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x < MAP_COLS && y >= 0 && y < MAP_ROWS)
     .filter((spot, index, all) => all.findIndex(other => other[0] === spot[0] && other[1] === spot[1]) === index).slice(0, MAP_COLS * MAP_ROWS);
   const image = /^https:\/\/\S{1,490}$/.test(String(value.image ?? "")) ? String(value.image) : "";
-  return { image, walls: squares(value.walls), difficult: squares(value.difficult) };
+  return { image, walls: squares(value.walls), difficult: squares(value.difficult), fog: value.fog === true };
+}
+// ── Fog of war: what the party can see. A square is in sight when a straight
+// line from a character's square (centre to centre) reaches it without
+// passing through a wall or squeezing between two walls that touch at a
+// corner. Walls themselves can be seen; what's behind them can't. ──
+export function lineOfSight(from, to, walls) {
+  const wall = walls instanceof Set ? walls : new Set(walls.map(([x, y]) => spotKey(x, y)));
+  const [x0, y0] = from, [x1, y1] = to;
+  const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 8;
+  let [cx, cy] = from;
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    // Math.round on the halfway point would favour one side: a hair off centre decides.
+    const nx = Math.round(x0 + (x1 - x0) * t + 1e-9), ny = Math.round(y0 + (y1 - y0) * t + 1e-9);
+    if (nx === cx && ny === cy) continue;
+    if (nx === x1 && ny === y1) {
+      if (nx !== cx && ny !== cy && wall.has(spotKey(nx, cy)) && wall.has(spotKey(cx, ny))) return false;
+      return true;
+    }
+    if (wall.has(spotKey(nx, ny))) return false;
+    if (nx !== cx && ny !== cy && wall.has(spotKey(nx, cy)) && wall.has(spotKey(cx, ny))) return false;
+    cx = nx; cy = ny;
+  }
+  return !(x1 !== cx && y1 !== cy && wall.has(spotKey(x1, cy)) && wall.has(spotKey(cx, y1)));
+}
+// Every square any of the eyes (characters' squares) can see, as "x,y" keys.
+export function visibleSquares(eyes, walls = []) {
+  const wall = new Set(walls.map(([x, y]) => spotKey(x, y)));
+  const seen = new Set();
+  for (let y = 0; y < MAP_ROWS; y++) for (let x = 0; x < MAP_COLS; x++) {
+    if (eyes.some(eye => lineOfSight(eye, [x, y], wall))) seen.add(spotKey(x, y));
+  }
+  return seen;
 }
 const spotKey = (x, y) => x + "," + y;
 // Where a creature can get to this turn from start with feet of movement:

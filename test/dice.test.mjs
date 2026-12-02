@@ -1239,7 +1239,9 @@ test("encounter difficulty: 5e XP by CR, the group multiplier, and the party's t
 
 test("map terrain: clean layouts, movement around walls and through difficult terrain, and areas of effect", async () => {
   const { cleanTerrain, reachable, areaSquares, AREAS, cleanMap } = await import("../src/encounter.js");
-  assert.deepEqual(cleanTerrain({ image: "http://x.png", walls: [[1, 1], [1, 1], [40, 0], "x"], difficult: [[2, 2]] }), { image: "", walls: [[1, 1]], difficult: [[2, 2]] });
+  assert.deepEqual(cleanTerrain({ image: "http://x.png", walls: [[1, 1], [1, 1], [40, 0], "x"], difficult: [[2, 2]] }), { image: "", walls: [[1, 1]], difficult: [[2, 2]], fog: false });
+  assert.equal(cleanTerrain({ fog: true }).fog, true);
+  assert.equal(cleanTerrain({ fog: "true" }).fog, false);
   assert.equal(cleanTerrain({ image: "https://example.com/a.png" }).image, "https://example.com/a.png");
   assert.deepEqual(cleanMap({ "pc:A": [1, 1], _terrain: { walls: [] } }), { "pc:A": [1, 1] }, "the terrain isn't a token");
   const walls = [[2, 0], [2, 1], [2, 2]];
@@ -1290,4 +1292,26 @@ test("level-up numbers: a ⚙️ line on the saved sheet moves the built-in shee
   assert.equal(Object.fromEntries(next.rolls)["Spell attack"], "+9");
   assert.deepEqual(next.resources.find(resource => resource.slots).slots, { 1: 4, 2: 3, 3: 3, 4: 3, 5: 2, 6: 1 }, "a 6th-level slot");
   assert.equal(sheetWithNumbers(wizard, null), wizard, "no numbers: the sheet as shipped");
+});
+
+test("fog of war: walls block sight, corners can't be peeked through, and anyone in the party can be the eyes", async () => {
+  const { lineOfSight, visibleSquares, MAP_COLS, MAP_ROWS } = await import("../src/encounter.js");
+  const wall = [[3, 0], [3, 1], [3, 2], [3, 3], [3, 4], [3, 5], [3, 6], [3, 7]];
+  assert.equal(lineOfSight([0, 0], [11, 7], []), true, "an open room");
+  assert.equal(lineOfSight([1, 3], [6, 3], wall), false, "a wall hides what's behind it");
+  assert.equal(lineOfSight([1, 3], [3, 3], wall), true, "the wall itself can be seen");
+  assert.equal(lineOfSight([2, 2], [2, 2], wall), true, "your own square");
+  // Two walls touching at a corner: no squeezing a look between them.
+  assert.equal(lineOfSight([0, 0], [1, 1], [[1, 0]]), true, "one wall at the corner leaves the diagonal open");
+  assert.equal(lineOfSight([0, 0], [1, 1], [[1, 0], [0, 1]]), false, "between two corner walls is blocked");
+  const seen = visibleSquares([[1, 3]], wall);
+  assert.ok(seen.has("0,0") && seen.has("3,4") && !seen.has("4,4") && !seen.has("11,7"));
+  const both = visibleSquares([[1, 3], [8, 3]], wall);
+  assert.ok(both.has("4,4") && both.has("11,7") && both.has("0,0"), "a character past the wall sees that side");
+  assert.equal(visibleSquares([[5, 5]], []).size, MAP_COLS * MAP_ROWS);
+  // A doorway in the wall lets sight through, in a cone.
+  const door = wall.filter(([, y]) => y !== 3);
+  const peek = visibleSquares([[1, 3]], door);
+  assert.ok(peek.has("6,3") && peek.has("11,3"), "straight through the door");
+  assert.ok(!peek.has("4,0") && !peek.has("4,7"), "not round the corner behind the wall");
 });

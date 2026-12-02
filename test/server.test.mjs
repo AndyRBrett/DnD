@@ -296,7 +296,11 @@ test("the battle map's terrain: walls, difficult terrain and a picture, host onl
   assert.equal((await post(map, { terrain }, { "x-table-host": room.host })).status, 200);
   assert.equal((await post(map, { key: "pc:Roan", x: 1, y: 1 })).status, 200);
   assert.equal((await post(map, { reset: true }, { "x-table-host": room.host })).status, 200);
-  assert.deepEqual((await call(map)).body, { _terrain: terrain }, "the tokens go, the layout stays");
+  assert.deepEqual((await call(map)).body, { _terrain: { ...terrain, fog: false } }, "the tokens go, the layout stays");
+  assert.equal((await post(map, { terrain: { ...terrain, fog: true } }, { "x-table-host": room.host })).status, 200);
+  assert.equal((await call(map)).body._terrain.fog, true, "the fog switch is kept");
+  assert.equal((await post(map, { terrain: { ...terrain, fog: "yes" } }, { "x-table-host": room.host })).status, 200);
+  assert.equal((await call(map)).body._terrain.fog, false, "only true turns the fog on");
 });
 
 test("a New game starts with the party it picked, its own HP, and no campaign recap", async () => {

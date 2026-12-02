@@ -432,8 +432,17 @@ test("the battle map: the hosted move locks the map and refuses a taken square; 
   assert.match(sql, /select tokens into current from public\.dnd_maps where code = r\.code for update;/);
   assert.match(sql, /raise exception 'Someone is already on that square\.'/);
   const app = await read("src/app.js");
-  assert.ok(app.includes("const key = tokenAt(visibleTokens(pieces), ...spot);"), "taps see only who's in the fight");
+  assert.ok(app.includes("const key = tokenAt(sightedTokens(visibleTokens(pieces), isHost ? null : fogView(pieces)), ...spot);"), "taps see only who's in the fight");
   assert.ok(app.includes("backend.moveToken(room, key, null, null)"), "the host's phone clears stale tokens");
+});
+
+test("fog of war stays on when the party can't see, starts over each fight, and hides enemies from area results", async () => {
+  const app = await read("src/app.js");
+  assert.ok(app.includes("const now = eyes.length ? visibleSquares(eyes, mapTerrain.walls) : new Set();"), "all down keeps the fog");
+  assert.ok(!app.includes("if (!eyes.length) return null;"), "no early exit reveals the map");
+  assert.ok(app.includes("saved && saved.fight === fight"), "exploration is kept per fight");
+  assert.ok(app.includes("mapTokens = {};\n        forgetFog();"), "the host forgets at a new fight");
+  assert.ok(app.includes("const shown = sightedTokens(visibleTokens(pieces), isHost ? null : fogView(pieces));\n  return pieces.filter"), "area results honour the fog");
 });
 
 test("massive damage counts a hit's weapon damage and rider together", async () => {
@@ -457,6 +466,16 @@ test("the map's terrain: host only through migration 0028, read with the tokens,
   assert.match(sql, /tokens \|\| jsonb_build_object\('_terrain', terrain\)/);
   assert.match(sql, /function public\.dnd_map_reset[\s\S]*?update public\.dnd_maps set tokens = '\{\}'::jsonb/, "a reset keeps the layout");
   assert.match(sql, /revoke all on function public\.dnd_map_terrain\(text, jsonb\) from public, anon;/);
+});
+
+test("fog of war: the host's switch is kept by migration 0031, and hides enemies only from the TV and players", async () => {
+  const sql = await read("supabase/migrations/0031_dnd_map_fog.sql");
+  assert.match(sql, /function public\.dnd_map_terrain\(p_code text, p_terrain jsonb\)[\s\S]*?public\.dnd_host_room\(p_code\)/, "host only");
+  assert.match(sql, /image !~ '\^https:\/\/\\S\{1,490\}\$'/, "still only an https picture");
+  assert.match(sql, /'fog', coalesce\(p_terrain->'fog', 'false'::jsonb\) = 'true'::jsonb/, "only true turns it on");
+  assert.match(sql, /revoke all on function public\.dnd_map_terrain\(text, jsonb\) from public, anon;/);
+  const app = await read("src/app.js");
+  assert.ok(app.includes("const hiding = Boolean(fog) && !(interactive && isHost);"), "the host's phone sees past the fog");
 });
 
 test("painting the room: a poll never replaces a layout with an unsaved newer edit", async () => {
