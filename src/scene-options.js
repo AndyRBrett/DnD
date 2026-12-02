@@ -1,9 +1,16 @@
+const downedAlly = /\b(?:unconscious|downed|dying|death saves?|(?:zero|0) (?:hp|hit points))\b/i;
+const emergencyAid = [
+  ["Healing Word", "If you can see the ally within range, consider bringing them back up as a bonus action."],
+  ["Cure Wounds", "If you can safely reach the ally, consider bringing them back up with a touch."],
+  ["Spare the Dying", "If the ally is within range, consider stabilizing them without spending a spell slot."],
+  ["Mass Cure Wounds", "If the ally is in the spell's area, consider bringing them back up."]
+];
+
 const situations = [
   {
     name: "An ally needs help", tag: "aid",
     match: /\b(?:unconscious|bleeding|wounded|injured|downed|dying|death saves?|(?:zero|0) (?:hp|hit points))\b/i,
     moves: {
-      cleric: "If Healing Word is prepared, an ally you can see is in range, and you have a slot, consider using your bonus action to bring them back up.",
       ranger: "Use your position to cover the injured ally's approach. Tell the party if reaching them would expose someone else.",
       barbarian: "Move between the injured ally and the threat if you can get there. Ask whether you can move the ally to safety.",
       brawler: "Get beside the injured ally and ask whether you can block an approach or help move them safely."
@@ -16,11 +23,11 @@ const situations = [
     name: "Combat", tag: "combat",
     match: /\b(?:initiative|attack\w*|fight(?:s|ing)?|battle|ambush\w*|combat|enem(?:y|ies)|hostile|firing|fires (?:at|on|a|his|her|their)|opens? fire|shoot(?:s|ing)?|shot at|lunges?|stabs?|slash\w*|bites?|claws? at|swoops? (?:at|down|in|toward)|strikes? (?:at|you|him|her|them|the)|hits? (?:you|him|her|them|the)|damage|draws? (?:\w+ )?(?:swords?|muskets?|weapons?|blades?|bows?)|swings? (?:at|a|his|her|their)|charges? (?:at|you|us|toward)|your turn)\b/i,
     moves: {
-      cleric: "If Sacred Flame is available, pick a visible enemy in range. If allies need support and Bless is prepared, check whether you can spend a slot and concentrate.",
+      cleric: "Look for a visible threat you can reach, or move to a position where you can protect an exposed ally.",
       ranger: "Ask what you can see from your position, then pick a target you can reach with your equipped weapon without exposing yourself to more enemies.",
-      barbarian: "Check whether you can reach the closest threat this turn. If Rage is available, decide whether to spend a use before committing.",
+      barbarian: "Check whether you can reach the closest threat this turn without leaving an ally exposed.",
       brawler: "Approach an enemy you can reach this turn. Ask whether your sheet's attack or a grapple would better protect the closest ally.",
-      rogue: "Look for a target that meets your sheet's Sneak Attack conditions and a place to move afterward."
+      rogue: "Look for a reachable target that an ally is already engaging, and a place to move afterward."
     },
     fallback: "Identify a target your sheet lets you reach this turn, or move to a position that protects an ally.",
     alt: "If nothing good is in reach, take cover or move to shield the most exposed ally, and tell the table what you're doing.",
@@ -216,6 +223,16 @@ export function recommend(character, scenes) {
   const matched = character.role.match(rolePattern)?.[0].toLowerCase();
   const role = roleAlias[matched] ?? matched;
   const moves = parseMoves(character).filter(([tag, move]) => move && tag !== "check");
+  if (rule.tag === "aid" && downedAlly.test(detail)) {
+    // The UI already removes spent abilities; match exact names on the remaining
+    // sheet, including grouped entries, rather than injecting a class spell.
+    const readyNames = new Set(moves.flatMap(([, move]) =>
+      abilityName(move).split(",").map(name => name.trim().toLowerCase())
+    ));
+    const options = emergencyAid.filter(([name]) => readyNames.has(name.toLowerCase()))
+      .map(([name, action]) => "From your sheet, if available: " + name + " — " + action);
+    return { situation: rule.name, detail, options: [...options, rule.fallback, rule.alt].slice(0, 2), question: rule.question };
+  }
   const tagged = moves.filter(([tag]) => tag === rule.tag).map(([, move]) => move);
   const general = moves.filter(([tag]) => tag === "any").map(([, move]) => move);
   const seed = Number(latest?.id) || 0;

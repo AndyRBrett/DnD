@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { recommend, characterAbilities, coachingPrompt, partyPrompt } from "../src/scene-options.js";
+import { recommend, characterAbilities, coachingPrompt, partyPrompt, withoutSpent } from "../src/scene-options.js";
 
 const cleric = { name: "The White Wizard", role: "Half-Elf Light Domain cleric", moves: [
   "combat | Sacred Flame — cantrip.",
@@ -42,6 +42,44 @@ test("an ally down overrides combat", () => {
   const result = recommend(cleric, scenes(["Roll initiative.", "Logan is unconscious."]));
   assert.equal(result.situation, "An ally needs help");
   assert.match(result.options[0], /Healing Word/);
+});
+
+test("a slotless White Wizard stabilizes a downed ally instead of offering Guidance or spent spells", async () => {
+  const { party } = await import("../src/campaign.js");
+  const wizard = party.find(member => member.name === "The White Wizard");
+  const usable = withoutSpent(wizard, [
+    "Healing Word: no slots", "Cure Wounds: no slots", "Lesser Restoration: no slots",
+    "Revivify: no slots", "Greater Restoration: no slots"
+  ]);
+  for (let id = 1; id <= 6; id++) {
+    const { options } = recommend(usable, [{ id, text: "An ally is unconscious and making death saves." }]);
+    assert.match(options[0], /Spare the Dying/);
+    assert.doesNotMatch(options.join(" "), /Guidance|Healing Word|Cure Wounds/);
+  }
+});
+
+test("urgent aid uses only ready sheet entries, including spells on grouped lines", () => {
+  const character = { ...cleric, moves: [
+    "explore | Guidance, Spare the Dying — cantrips.",
+    "aid | Cure Wounds, Lesser Restoration — prepared.",
+    "check | Healing Word — unconfirmed."
+  ].join("\n") };
+  const down = scenes(["An ally is at 0 HP."]);
+  const ready = recommend(character, down).options;
+  assert.match(ready[0], /Cure Wounds/);
+  assert.match(ready[1], /Spare the Dying/);
+  assert.doesNotMatch(ready.join(" "), /Healing Word|Lesser Restoration|Guidance/);
+
+  const none = recommend({ ...character, moves: "aid | Guidance — cantrip.\ncheck | Spare the Dying — unconfirmed." }, down).options;
+  assert.match(none[0], /stabilize/);
+  assert.doesNotMatch(none.join(" "), /Healing Word|Spare the Dying|Guidance/);
+});
+
+test("the cleric combat tactic does not add an unavailable cantrip or spell", () => {
+  const character = { ...cleric, moves: "combat | Toll the Dead — cantrip." };
+  const { options } = recommend(character, scenes(["The guards attack!"]));
+  assert.match(options[0], /Toll the Dead/);
+  assert.doesNotMatch(options.join(" "), /Sacred Flame|Bless/);
 });
 
 test("unconfirmed abilities are listed but never suggested", () => {
