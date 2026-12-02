@@ -436,6 +436,15 @@ test("the battle map: the hosted move locks the map and refuses a taken square; 
   assert.ok(app.includes("backend.moveToken(room, key, null, null)"), "the host's phone clears stale tokens");
 });
 
+test("fog of war stays on when the party can't see, starts over each fight, and hides enemies from area results", async () => {
+  const app = await read("src/app.js");
+  assert.ok(app.includes("const now = eyes.length ? visibleSquares(eyes, mapTerrain.walls) : new Set();"), "all down keeps the fog");
+  assert.ok(!app.includes("if (!eyes.length) return null;"), "no early exit reveals the map");
+  assert.ok(app.includes("saved && saved.fight === fight"), "exploration is kept per fight");
+  assert.ok(app.includes("mapTokens = {};\n        forgetFog();"), "the host forgets at a new fight");
+  assert.ok(app.includes("const shown = sightedTokens(visibleTokens(pieces), isHost ? null : fogView(pieces));\n  return pieces.filter"), "area results honour the fog");
+});
+
 test("massive damage counts a hit's weapon damage and rider together", async () => {
   const app = await read("src/app.js");
   assert.ok(app.includes("if (whole && sameHit && damageAtZero(whole.before, whole.total).dead && readDeath(index).failures < 3) atZero.dead = true;"));

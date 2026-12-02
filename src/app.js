@@ -3211,24 +3211,35 @@ function tokenReach(piece, pieces, shown) {
 // kept per screen until the map is cleared for a new fight.
 const FOG_SEEN = () => "dnd-fog-seen:" + room;
 let fogSeen = null;
+let fogFight = "";
+// Which fight this is, the same on every screen: its enemies' ids (each new
+// encounter rolls new ones). What's been seen belongs to one fight only.
+const fightKey = () => (state?.combat?.enemies ?? []).map(enemy => String(enemy.id)).sort().join("|");
 function fogView(pieces) {
   if (!mapTerrain.fog) return null;
   const shown = visibleTokens(pieces);
+  // With nobody standing to look (not placed yet, or all down) the party sees
+  // nothing new, but the fog stays: no enemy shows itself.
   const eyes = pieces.filter(piece => piece.kind === "pc" && piece.status !== "down" && shown[piece.key]).map(piece => shown[piece.key]);
-  if (!eyes.length) return null; // nobody on the map yet: nothing to hide from
-  const now = visibleSquares(eyes, mapTerrain.walls);
-  if (!fogSeen) { try { fogSeen = new Set(JSON.parse(storage.get(FOG_SEEN()) ?? "[]")); } catch { fogSeen = new Set(); } }
+  const now = eyes.length ? visibleSquares(eyes, mapTerrain.walls) : new Set();
+  const fight = fightKey();
+  if (!fogSeen || fogFight !== fight) {
+    let saved = null;
+    try { saved = JSON.parse(storage.get(FOG_SEEN()) ?? "null"); } catch { saved = null; }
+    fogSeen = new Set(saved && saved.fight === fight && Array.isArray(saved.seen) ? saved.seen : []);
+    fogFight = fight;
+  }
   const before = fogSeen.size;
   for (const key of now) fogSeen.add(key);
-  if (fogSeen.size !== before) storage.set(FOG_SEEN(), JSON.stringify([...fogSeen]));
+  if (fogSeen.size !== before) storage.set(FOG_SEEN(), JSON.stringify({ fight, seen: [...fogSeen] }));
   return { now, seen: fogSeen };
 }
 // Tokens without the enemies the fog hides (fog null: all of them).
 const sightedTokens = (tokens, fog) => fog ? Object.fromEntries(Object.entries(tokens).filter(([key, spot]) => !key.startsWith("en:") || fog.now.has(spot.join(",")))) : tokens;
 function forgetFog() {
   if (!fogSeen?.size && !storage.get(FOG_SEEN())) return;
-  fogSeen = new Set();
-  storage.set(FOG_SEEN(), "[]");
+  fogSeen = null;
+  storage.set(FOG_SEEN(), "null");
 }
 function mapCells(pieces, interactive) {
   const byKey = new Map(pieces.map(piece => [piece.key, piece]));
@@ -3280,12 +3291,15 @@ function areaCaught() {
   const area = AREAS.find(entry => entry.id === mapArea.id);
   if (!area || !mapArea.target) return [];
   const squares = new Set(areaSquares(area, mapArea.origin, mapArea.target).map(([x, y]) => x + "," + y));
-  const shown = visibleTokens();
-  return mapPieces().filter(piece => shown[piece.key] && squares.has(shown[piece.key].join(",")) && piece.status !== "down").map(piece => piece.name.replace(/^The /, ""));
+  // Under fog a player's phone names only the enemies the party can see.
+  const pieces = mapPieces();
+  const shown = sightedTokens(visibleTokens(pieces), isHost ? null : fogView(pieces));
+  return pieces.filter(piece => shown[piece.key] && squares.has(shown[piece.key].join(",")) && piece.status !== "down").map(piece => piece.name.replace(/^The /, ""));
 }
 function drawMap() {
   const combat = state?.combat;
   const card = $("map-card");
+  if (!combat) forgetFog(); // the fight is over: the next one starts in the dark
   card.hidden = !combat || boardMode || !backend.map || mapMissing;
   if (card.hidden) { mapPick = null; return; }
   const pieces = mapPieces();
@@ -6501,6 +6515,7 @@ async function toggleCombat() {
       if (backend.resetMap && !mapMissing) {
         await backend.resetMap(room).catch(() => {});
         mapTokens = {};
+        forgetFog();
         placeEveryone().catch(() => {});
       }
       drawEncounter();
