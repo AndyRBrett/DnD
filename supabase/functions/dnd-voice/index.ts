@@ -14,6 +14,8 @@
 // project's DND_OPENAI_API_KEY secret; without it the function answers 503
 // and the app keeps the browser's own voices.
 
+import { castInstructions } from "./cast.js";
+
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -205,7 +207,9 @@ Deno.serve(async req => {
     const speech = await fetch(SPEECH_URL, {
       method: "POST",
       headers: { Authorization: "Bearer " + OPENAI_KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: MODEL, voice, input: text, instructions: INSTRUCTIONS, response_format: "mp3" }),
+      // Each named NPC in the update gets a voice of their own (cast.js), the same
+      // one every time they speak: still one clip, so no extra cost.
+      body: JSON.stringify({ model: MODEL, voice, input: text, instructions: [INSTRUCTIONS, castInstructions(text)].filter(Boolean).join(" "), response_format: "mp3" }),
       signal: AbortSignal.timeout(60000)
     });
     if (!speech.ok) {

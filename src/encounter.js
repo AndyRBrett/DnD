@@ -2,6 +2,7 @@
 // is kept on the DM's device (localStorage), never sent to players.
 import { roll, parse, critExpression } from "./dice.js";
 import { lookupRule } from "./rules.js";
+import { castParts } from "./cast.js";
 
 // Standard 5e (SRD 5.1) stat lines, summarized. attacks: [name, to-hit,
 // damage, rider?]. A rider is what else a hit does: extra damage, a save the
@@ -1405,22 +1406,24 @@ export function statusChanges(before, after, party = []) {
 // comma or space), each under max characters, keeping who's speaking.
 export function speechChunks(text, max = 180) {
   const chunks = [];
-  for (const part of splitSpeech(text)) {
+  // Quoted lines carry who says them (cast.js), so each NPC keeps a voice.
+  for (const part of castParts(text)) {
+    const chunk = piece => part.quoted ? { text: piece, quoted: true, speaker: part.speaker } : { text: piece, quoted: false };
     let piece = "";
     for (const sentence of part.text.match(/[^.!?…]+[.!?…]+["'”’)]*\s*|[^.!?…]+$/gu) ?? [part.text]) {
       let rest = sentence.trim();
       while (rest.length > max) {
         const cut = Math.max(rest.lastIndexOf(", ", max), rest.lastIndexOf(" ", max));
         const at = cut > max / 3 ? cut + 1 : max;
-        if (piece) { chunks.push({ text: piece, quoted: part.quoted }); piece = ""; }
-        chunks.push({ text: rest.slice(0, at).trim(), quoted: part.quoted });
+        if (piece) { chunks.push(chunk(piece)); piece = ""; }
+        chunks.push(chunk(rest.slice(0, at).trim()));
         rest = rest.slice(at).trim();
       }
       if (!rest) continue;
-      if (piece && piece.length + 1 + rest.length > max) { chunks.push({ text: piece, quoted: part.quoted }); piece = rest; }
+      if (piece && piece.length + 1 + rest.length > max) { chunks.push(chunk(piece)); piece = rest; }
       else piece = piece ? piece + " " + rest : rest;
     }
-    if (piece) chunks.push({ text: piece, quoted: part.quoted });
+    if (piece) chunks.push(chunk(piece));
   }
   return chunks;
 }

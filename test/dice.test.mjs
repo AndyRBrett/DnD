@@ -820,7 +820,7 @@ test("read aloud: quoted speech gets its own voice; spotlight names who has been
   const chunks = speechChunks(long, 60);
   assert.ok(chunks.every(chunk => chunk.text.length <= 60), "every piece fits");
   assert.equal(chunks.filter(chunk => !chunk.quoted).map(chunk => chunk.text).join(" "), ("The hall is cold. ".repeat(20) + "the guard growls.").trim());
-  assert.deepEqual(chunks.filter(chunk => chunk.quoted), [{ text: "Leave now,", quoted: true }]);
+  assert.deepEqual(chunks.filter(chunk => chunk.quoted), [{ text: "Leave now,", quoted: true, speaker: "the guard" }]);
   assert.ok(speechChunks("word ".repeat(100), 50).every(chunk => chunk.text.length <= 50), "a sentence with no stop is cut at spaces");
   assert.deepEqual(speechChunks("Short."), [{ text: "Short.", quoted: false }]);
   assert.deepEqual(splitSpeech("“Halt!” cries the guard."), [{ text: "Halt!", quoted: true }, { text: "cries the guard.", quoted: false }]);

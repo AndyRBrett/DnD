@@ -1,5 +1,6 @@
 import { recommend, coachingPrompt, partyPrompt, characterAbilities, withoutSpent } from "./scene-options.js";
 import { createMusic } from "./music.js";
+import { castVoice, nameHash } from "./cast.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -7845,7 +7846,10 @@ const useAiVoice = () => !aiVoiceOff && pickedVoice().startsWith("ai:");
 function boardVoices() {
   const all = "speechSynthesis" in window ? rankVoices(speechSynthesis.getVoices(), navigator.language || "en-US") : [];
   const narrator = all.find(voice => voice.name === storage.get(VOICE_PICK)) ?? all[0] ?? null;
-  return { narrator, npc: all.find(voice => voice !== narrator && voice.lang === narrator?.lang) ?? all.find(voice => voice !== narrator) ?? narrator };
+  // The NPCs share the next few best voices (same language as the narrator).
+  const same = all.filter(voice => voice !== narrator && voice.lang === narrator?.lang);
+  const pool = (same.length ? same : all.filter(voice => voice !== narrator)).slice(0, 4);
+  return { narrator, npc: pool[0] ?? narrator, pool };
 }
 const voiceLabel = voice => voice.name.replace(/^Microsoft /, "").replace(/ - English.*$/, "").replace(/\s*\(Natural\)/, " · natural");
 function drawVoicePick() {
@@ -7871,12 +7875,15 @@ $("voice-pick").onchange = () => {
   if (useAiVoice()) sayScene({ id: null, text: "" }, "The torches gutter as the vault door groans open.");
   else sayAll("The torches flicker. \"Who goes there?\" growls the guard.");
 };
-function speak(text, quoted = false) {
+// A named speaker (cast.js) always gets the same voice and manner: one of the
+// NPC voices, with their own pitch and pace.
+function speak(text, quoted = false, speaker = "") {
   const voices = boardVoices();
   const line = new SpeechSynthesisUtterance(text);
-  line.voice = quoted ? voices.npc : voices.narrator;
-  line.rate = quoted ? 1 : 0.95;
-  line.pitch = quoted ? (voices.npc === voices.narrator ? 0.7 : 0.9) : 1;
+  const cast = quoted && speaker ? castVoice(speaker) : null;
+  line.voice = !quoted ? voices.narrator : cast && voices.pool.length ? voices.pool[Math.floor(nameHash(speaker) / 8) % voices.pool.length] : voices.npc;
+  line.rate = cast ? cast.rate : quoted ? 1 : 0.95;
+  line.pitch = cast ? cast.pitch : quoted ? (voices.npc === voices.narrator ? 0.7 : 0.9) : 1;
   speechSynthesis.resume(); // Chrome can leave the queue paused
   speechSynthesis.speak(line);
 }
@@ -7931,7 +7938,7 @@ function sayAll(text) {
   stopSpeech();
   if (!("speechSynthesis" in window)) return;
   const chunks = speechChunks(text);
-  speechTimer = setTimeout(() => { speechTimer = null; for (const part of chunks) speak(part.text, part.quoted); }, 80);
+  speechTimer = setTimeout(() => { speechTimer = null; for (const part of chunks) speak(part.text, part.quoted, part.speaker); }, 80);
 }
 const plainSpeech = text => String(text).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").trim();
 function readAloud(scene) {
