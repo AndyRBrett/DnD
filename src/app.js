@@ -9,7 +9,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -1276,7 +1276,7 @@ const TONIGHT_STEPS = [
   { id: "share", text: "Send the players the table link", go: "Share link", run: () => $("copy").click() },
   { id: "tv", text: "Put the TV board up on the big screen", go: "Open board", run: () => $("tv").click() },
   { id: "hp", text: "Check everyone's HP and spell slots from last time", go: "Party HP", run: () => jumpTo("party-hp") },
-  { id: "previously", text: "Open with a \"previously on…\"", go: "Do it", run: () => aiDmEnabled() ? document.querySelector('#ai-dm-moves [data-move="previously"]')?.click() : jumpTo("host") },
+  { id: "previously", text: "Open with a \"previously on…\"", go: "Do it", run: () => aiDmEnabled() ? document.querySelector('#ai-dm-moves [data-move="previously"]')?.click() : openRecap() },
   { id: "chapter", text: "At the end: write tonight's chapter into the history", go: "Chapter", run: () => { $("history-editor").open = true; jumpTo("history-editor"); }, only: () => !isPractice() && backend.saveHistory }
 ];
 function drawTonight() {
@@ -1442,6 +1442,50 @@ $("handout-form").onsubmit = async event => {
     $("handout-status").textContent = error.message;
   } finally {
     button.disabled = false;
+  }
+};
+
+// ── "Previously on…" (host): last time's recap, from the campaign history's
+// last chapter, posted as an update. The TV board shows it as a title card
+// and reads it aloud like any update (no extra voice clips or AI calls). ──
+function openRecap() {
+  $("recap").open = true;
+  jumpTo("recap");
+  if (!$("recap-text").value.trim()) $("recap-write").click();
+}
+$("recap-write").onclick = async () => {
+  $("recap-write").disabled = true;
+  $("recap-status").textContent = "Reading the campaign history…";
+  try {
+    const history = backend.history ? await backend.history(room) ?? "" : "";
+    const recap = previouslyOn(history);
+    if (recap) {
+      $("recap-text").value = recap;
+      $("recap-status").textContent = "From the history's last chapter. Edit anything, then show it to the table.";
+    } else {
+      $("recap-status").textContent = "There's no campaign history to recap yet. Type what happened last time.";
+    }
+  } catch (error) {
+    $("recap-status").textContent = error.message;
+  } finally {
+    $("recap-write").disabled = false;
+  }
+};
+$("recap-post").onclick = async () => {
+  let text = $("recap-text").value.trim();
+  if (!text) { $("recap-status").textContent = "Write the recap first."; return; }
+  // Typed by hand: it still shows as a recap on the TV.
+  if (!text.startsWith(PREVIOUSLY)) text = PREVIOUSLY + "\n\n" + text;
+  $("recap-post").disabled = true;
+  try {
+    await backend.postScene(room, text.slice(0, 1500));
+    $("recap-status").textContent = "Showing on every phone and the TV board.";
+    markTonight("previously", true);
+    sync();
+  } catch (error) {
+    $("recap-status").textContent = error.message;
+  } finally {
+    $("recap-post").disabled = false;
   }
 };
 
@@ -7972,7 +8016,12 @@ function drawBoard() {
     const picture = !ended && latest ? handout(sceneText(latest)) : null;
     $("board-picture").hidden = !picture;
     if (picture) { $("board-picture").src = picture.url; $("board-picture").alt = picture.caption || "Handout"; }
-    board.passages = ended ? ["The session has ended."] : picture ? [picture.caption || "A handout from the DM"] : scenePassages(sceneText(latest) || "Waiting for the DM.");
+    // A "Previously on…" recap gets its title card over the story.
+    const recap = !ended && !picture && latest ? previouslyParts(sceneText(latest)) : null;
+    $("board-recap").hidden = !recap;
+    $("board-recap-title").textContent = recap?.title ?? "";
+    document.body.classList.toggle("board-recap-on", Boolean(recap));
+    board.passages = ended ? ["The session has ended."] : picture ? [picture.caption || "A handout from the DM"] : recap ? scenePassages(recap.body || "…") : scenePassages(sceneText(latest) || "Waiting for the DM.");
     boardPage(0);
   }
   const before = state.scenes.at(-2);

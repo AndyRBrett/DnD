@@ -917,6 +917,47 @@ export function scenePassages(text, max = 320) {
   }
   return passages.length ? passages : [""];
 }
+// "Previously on…": a recap the host posts to open a night, from the last
+// chapter of the campaign history (its title and summary, without the lists
+// of threads and people), or the history's last paragraphs when it has no
+// chapters. Trimmed at a sentence end so the TV and the voice read it whole.
+export const PREVIOUSLY = "🎬 Previously on…";
+export function previouslyOn(history, max = 700) {
+  const text = String(history ?? "").replace(/\r/g, "").trim();
+  if (!text) return "";
+  const chapters = text.split(/^(?=## )/m).map(part => part.trim()).filter(part => part.startsWith("## "));
+  let title = "";
+  let body = "";
+  if (chapters.length) {
+    const [heading, ...rest] = chapters.at(-1).split("\n");
+    title = heading.replace(/^##\s*/, "").split(/\s+[—–-]\s+/).slice(1).join(" — ").trim();
+    body = rest.join("\n").split(/\n\s*\n/).map(part => part.trim())
+      .filter(part => part && !/^(open threads|people and places)\s*:/i.test(part) && !/^[-*] /.test(part)).join(" ");
+  } else {
+    const paragraphs = text.split(/\n\s*\n/).map(part => part.trim()).filter(part => part && !part.startsWith("#"));
+    body = "";
+    for (const paragraph of paragraphs.reverse()) {
+      if (body && (paragraph.length + body.length) > max) break;
+      body = body ? paragraph + " " + body : paragraph;
+    }
+  }
+  body = body.replace(/\s+/g, " ").trim();
+  if (body.length > max) {
+    const cut = body.slice(0, max);
+    const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
+    body = end > max / 3 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, "") + "…";
+  }
+  if (!body) return "";
+  return PREVIOUSLY + (title ? " " + title : "") + "\n\n" + body;
+}
+// A posted recap: its title (may be empty) and the story, or null.
+export function previouslyParts(text) {
+  const raw = String(text ?? "");
+  if (!raw.startsWith(PREVIOUSLY)) return null;
+  const [first, ...rest] = raw.split("\n");
+  return { title: first.slice(PREVIOUSLY.length).trim(), body: rest.join("\n").trim() };
+}
+
 // One story line as a moment on the board: what a spectator wants to see
 // ("Roan · Dexterity check · 24 ✓"), not the bookkeeping behind it.
 export function boardMoment(name, text) {
