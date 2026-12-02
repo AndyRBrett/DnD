@@ -1,4 +1,5 @@
 import { recommend, coachingPrompt, partyPrompt, characterAbilities, withoutSpent } from "./scene-options.js";
+import { createMusic } from "./music.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -7677,6 +7678,38 @@ $("board-sound").onclick = () => {
   if (boardSoundOn()) SOUNDS.gold();
   drawBoardSound();
 };
+// Music (TV board, opt-in per screen): a quiet soundtrack that follows the
+// scene's mood (the same mood that tints the board) and dips while an update
+// is read aloud. Made in the browser (music.js): no files, nothing to pay for.
+const BOARD_MUSIC = "dnd-board-music";
+const boardMusicOn = () => storage.get(BOARD_MUSIC) === "1";
+let music = null;
+let musicMood = null;
+function updateMusic(mood = musicMood) {
+  musicMood = mood;
+  if (!boardMusicOn()) { music?.stop(); return; }
+  const ctx = audioContext();
+  if (!ctx) return;
+  if (!music) {
+    music = createMusic(ctx, { volume: 0.5, ducked: () => speaking() });
+    ctx.addEventListener?.("statechange", () => drawBoardMusic());
+  }
+  music.setMood(mood);
+}
+function drawBoardMusic() {
+  const on = boardMusicOn();
+  const locked = on && audio?.state === "suspended";
+  $("board-music").setAttribute("aria-pressed", String(on));
+  $("board-music").classList.toggle("is-locked", locked);
+  $("board-music").title = locked ? "Tap to start the music" : on ? "Music: on (tap to turn off)" : "Music that follows the scene";
+  $("board-music").setAttribute("aria-label", $("board-music").title);
+  fitBoardHeader();
+}
+$("board-music").onclick = () => {
+  storage.set(BOARD_MUSIC, boardMusicOn() ? "0" : "1");
+  updateMusic();
+  drawBoardMusic();
+};
 const BOARD_VOICE = "dnd-board-voice";
 const boardVoiceOn = () => storage.get(BOARD_VOICE) === "1";
 // Browsers only let a page talk after someone has tapped or pressed a key on
@@ -7875,6 +7908,7 @@ function drawBoard() {
   const latest = state.scenes.at(-1);
   const sceneKey = ended ? "ended" : latest ? latest.id + ":" + latest.text : "none";
   document.body.dataset.mood = sceneMood(latest ? sceneText(latest) : "", Boolean(state.combat) && !ended);
+  updateMusic(ended ? null : document.body.dataset.mood);
   if (sceneKey !== board.sceneId) {
     if (!first && latest && !ended) readAloud(latest);
     board.sceneId = sceneKey;
@@ -8034,8 +8068,10 @@ function enterRoom() {
     $("board-exit").hidden = false;
     $("board-voice").hidden = !("speechSynthesis" in window);
     $("board-sound").hidden = !(window.AudioContext || window.webkitAudioContext);
+    $("board-music").hidden = $("board-sound").hidden;
     drawBoardVoice();
     drawBoardSound();
+    drawBoardMusic();
   }
   setHost(false);
   showCachedRoom();

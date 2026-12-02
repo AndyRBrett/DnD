@@ -7,7 +7,7 @@ const CACHE = "dnd-" + VERSION;
 // Everything the page needs to start, at the exact URLs it asks for (the
 // hosted build rewrites this list with each release's ?v= URLs), so the app
 // opens offline after a single visit.
-const SHELL = ["./", "index.html", "style.css", "theme.js", "app.js", "backend.js", "campaign.js", "config.js", "dice.js", "dice3d.js", "encounter.js", "rules.js", "scene-options.js", "manifest.json", "icons/icon-192.png", "fonts/barlow-400-latin.woff2", "fonts/barlow-500-latin.woff2", "fonts/barlow-600-latin.woff2", "fonts/barlow-700-latin.woff2", "fonts/barlow-condensed-600-latin.woff2", "fonts/barlow-condensed-700-latin.woff2"];
+const SHELL = ["./", "index.html", "style.css", "theme.js", "app.js", "backend.js", "campaign.js", "config.js", "dice.js", "dice3d.js", "encounter.js", "rules.js", "scene-options.js", "music.js", "manifest.json", "icons/icon-192.png", "fonts/barlow-400-latin.woff2", "fonts/barlow-500-latin.woff2", "fonts/barlow-600-latin.woff2", "fonts/barlow-700-latin.woff2", "fonts/barlow-condensed-600-latin.woff2", "fonts/barlow-condensed-700-latin.woff2"];
 
 // The new release's shell is saved in full before it takes over (addAll
 // fails the install if any file is missing, and the old one keeps running).
