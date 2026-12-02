@@ -128,6 +128,7 @@
         <div id="board-map" class="battle-map board-map" hidden aria-label="Battle map"></div>
         <ul id="board-effects" class="board-effects" hidden aria-label="Spells and effects running"></ul>
         <p id="board-previously" class="board-previously" hidden></p>
+        <div id="board-recap" class="board-recap" hidden><p class="board-recap-kicker">Previously on</p><p id="board-recap-title" class="board-recap-title"></p></div>
         <img id="board-picture" class="board-picture" alt="" hidden referrerpolicy="no-referrer">
         <blockquote id="board-scene" class="board-scene" aria-live="polite">Waiting for the DM.</blockquote>
         <div id="board-pages" class="board-pages" aria-hidden="true"></div>
@@ -463,6 +464,13 @@
               <button type="submit" class="ghost">Show it to the table</button>
               <p id="handout-status" class="fineprint" role="status">It shows on every phone and the TV board. Use an image link that starts with https://.</p>
             </form>
+          </details>
+          <details id="recap" class="fold">
+            <summary>🎬 "Previously on…"</summary>
+            <p class="fineprint">Open the night with a recap of last time, written from the campaign history. Edit it, then post it: the TV board shows it as a title card and reads it aloud when its voice is on.</p>
+            <textarea id="recap-text" rows="5" maxlength="1400" aria-label="Previously on recap" placeholder="Tap Write it, or type what happened last time."></textarea>
+            <div class="controls"><button id="recap-write" class="ghost" type="button">Write it from the history</button><button id="recap-post" class="secondary" type="button">Show it to the table</button></div>
+            <p id="recap-status" class="fineprint" role="status"></p>
           </details>
           <details id="manual-controls" class="fold">
             <summary>Transcript and manual updates</summary>
