@@ -7,7 +7,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, zoneFromMap, mapSetup, cleanTerrain, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -3148,6 +3148,7 @@ async function loadMap(force = false) {
     const data = await backend.map(room);
     if (data === null) { mapMissing = true; drawMap(); return; }
     mapTokens = cleanMap(data);
+    if (!Object.keys(mapTokens).length) forgetFog(); // a new fight starts in the dark again
     // Not over an edit still on its way to the table (newest wins).
     if (terrainSaved >= terrainEdit) mapTerrain = cleanTerrain(data._terrain);
   } catch { return; }
@@ -3203,9 +3204,38 @@ function tokenReach(piece, pieces, shown) {
   const ground = { walls: mapTerrain.walls, difficult: mapTerrain.difficult, blocked: opponents, occupied: friends };
   return { speed, walk: reachable(start, speed, ground), dash: reachable(start, speed * 2, ground) };
 }
+// Fog of war (the host turns it on in the room's settings): the TV and the
+// players see only the squares the party can see now, squares they've seen
+// earlier in this fight dimmed, and no enemy outside their sight. The host's
+// phone shows everything, with the hidden squares shaded. What's been seen is
+// kept per screen until the map is cleared for a new fight.
+const FOG_SEEN = () => "dnd-fog-seen:" + room;
+let fogSeen = null;
+function fogView(pieces) {
+  if (!mapTerrain.fog) return null;
+  const shown = visibleTokens(pieces);
+  const eyes = pieces.filter(piece => piece.kind === "pc" && piece.status !== "down" && shown[piece.key]).map(piece => shown[piece.key]);
+  if (!eyes.length) return null; // nobody on the map yet: nothing to hide from
+  const now = visibleSquares(eyes, mapTerrain.walls);
+  if (!fogSeen) { try { fogSeen = new Set(JSON.parse(storage.get(FOG_SEEN()) ?? "[]")); } catch { fogSeen = new Set(); } }
+  const before = fogSeen.size;
+  for (const key of now) fogSeen.add(key);
+  if (fogSeen.size !== before) storage.set(FOG_SEEN(), JSON.stringify([...fogSeen]));
+  return { now, seen: fogSeen };
+}
+// Tokens without the enemies the fog hides (fog null: all of them).
+const sightedTokens = (tokens, fog) => fog ? Object.fromEntries(Object.entries(tokens).filter(([key, spot]) => !key.startsWith("en:") || fog.now.has(spot.join(",")))) : tokens;
+function forgetFog() {
+  if (!fogSeen?.size && !storage.get(FOG_SEEN())) return;
+  fogSeen = new Set();
+  storage.set(FOG_SEEN(), "[]");
+}
 function mapCells(pieces, interactive) {
   const byKey = new Map(pieces.map(piece => [piece.key, piece]));
-  const shown = visibleTokens(pieces);
+  const fog = fogView(pieces);
+  // Only the host's own phone sees past the fog.
+  const hiding = Boolean(fog) && !(interactive && isHost);
+  const shown = sightedTokens(visibleTokens(pieces), hiding ? fog : null);
   const picked = interactive && mapPick && mapTokens[mapPick] ? mapTokens[mapPick] : null;
   const pickedPiece = picked ? pieces.find(piece => piece.key === mapPick) : null;
   const reach = interactive && pickedPiece && !mapArea.id ? tokenReach(pickedPiece, pieces, shown) : null;
@@ -3218,6 +3248,7 @@ function mapCells(pieces, interactive) {
     const cell = element(interactive ? "button" : "div", "map-cell");
     if (interactive) { cell.type = "button"; cell.dataset.x = String(x); cell.dataset.y = String(y); }
     const spotKey = x + "," + y;
+    if (fog && !fog.now.has(spotKey)) cell.classList.add(!hiding ? "is-fog-dm" : fog.seen.has(spotKey) ? "is-remembered" : "is-fog");
     if (walls.has(spotKey)) cell.classList.add("is-wall");
     else if (rough.has(spotKey)) cell.classList.add("is-difficult");
     if (interactive && hit.has(spotKey)) cell.classList.add("is-area");
@@ -3262,6 +3293,7 @@ function drawMap() {
   renderInto($("battle-map"), mapCells(pieces, true));
   mapImage($("battle-map"));
   $("map-terrain").hidden = !isHost;
+  $("map-fog").checked = mapTerrain.fog;
   const unplaced = pieces.filter(piece => !mapTokens[piece.key] && piece.status !== "down" && (isHost || canMoveToken(piece)));
   $("map-tray").hidden = !unplaced.length;
   renderInto($("map-tray"), unplaced.map(piece => {
@@ -3394,7 +3426,7 @@ $("battle-map").onclick = event => {
     return;
   }
   const pieces = mapPieces();
-  const key = tokenAt(visibleTokens(pieces), ...spot);
+  const key = tokenAt(sightedTokens(visibleTokens(pieces), isHost ? null : fogView(pieces)), ...spot);
   if (key) {
     const piece = pieces.find(entry => entry.key === key);
     if (key === mapPick) mapPick = null;
@@ -3431,6 +3463,7 @@ $("map-area-tell").onclick = () => {
   setText("map-status", "Told the table: " + caught.join(", ") + ".");
 };
 $("map-brush").onchange = () => { mapPick = null; drawMap(); };
+$("map-fog").onchange = () => saveTerrain({ ...mapTerrain, fog: $("map-fog").checked });
 $("map-image-set").onclick = () => {
   const url = $("map-image").value.trim();
   if (url && !/^https:\/\/\S+$/.test(url)) { setText("map-status", "Use an https:// link to a picture."); return; }
