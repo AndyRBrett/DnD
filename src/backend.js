@@ -287,6 +287,20 @@ function hostedBackend({ url, anonKey }) {
       if (!response.ok) throw failure(data?.error ?? data?.message, response.status);
       return data;
     },
+    // A chapter's picture for the campaign storybook (the dnd-storybook-art
+    // edge function, host only): { enabled, image } with image a base64 JPEG
+    // or null. paint false only looks for a kept picture (free); paint true
+    // paints a new one, which fails with 503 while pictures are off.
+    async storyArt(code, chapter, paint = false) {
+      const response = await fetch(url + "/functions/v1/dnd-storybook-art", {
+        method: "POST",
+        headers: { apikey: anonKey, Authorization: "Bearer " + await token(), "content-type": "application/json" },
+        body: JSON.stringify({ code, chapter, paint })
+      });
+      const data = await readJson(response);
+      if (!response.ok) throw failure(data?.error ?? data?.message, response.status);
+      return data;
+    },
     // A DM update read aloud in a natural voice (the dnd-voice edge function):
     // an mp3 Blob. scene null: the voice's preview line. Fails with status
     // 503 while the server has no voice key.

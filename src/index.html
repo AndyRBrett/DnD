@@ -730,7 +730,7 @@
           <label class="file-button">Add text files<input id="history-files" type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" multiple></label>
           <textarea id="history-text" rows="14" maxlength="400000" aria-label="Campaign history" placeholder="Loading…"></textarea>
           <p id="history-count" class="fineprint"></p>
-          <div class="controls"><button id="history-save" class="cta" type="button">Save history</button><button id="export-chatgpt" class="ghost" type="button">Export for ChatGPT</button></div>
+          <div class="controls"><button id="history-save" class="cta" type="button">Save history</button><button id="export-chatgpt" class="ghost" type="button">Export for ChatGPT</button><button id="book-open" class="ghost" type="button">📖 Storybook</button></div>
           <div id="chapter" class="char-new" hidden>
             <h3>✨ Write tonight's chapter</h3>
             <p class="fineprint">Claude writes up this session (what happened, open threads, who mattered) from the story so far. Edit it, then add it to the history above.</p>
@@ -752,6 +752,15 @@
       </section>
     </div>
   </main>
+
+  <section id="book" class="book" hidden aria-label="Campaign storybook">
+    <div class="book-bar">
+      <button id="book-close" class="quiet" type="button">✕ Close</button>
+      <span id="book-where" class="book-where"></span>
+      <div class="book-nav"><button id="book-prev" class="ghost" type="button" aria-label="Previous page">‹</button><button id="book-next" class="ghost" type="button" aria-label="Next page">›</button><button id="book-print" class="ghost" type="button">🖨️ Print</button></div>
+    </div>
+    <div id="book-pages" class="book-pages"></div>
+  </section>
 
   <div id="welcome" class="overlay" hidden>
     <div class="sheet welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
