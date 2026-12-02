@@ -13,6 +13,15 @@ test("the edge function ships the same Claude prompt as the local server", async
     "copy src/advice.js to supabase/functions/dnd-advise/advice.js and redeploy dnd-advise");
 });
 
+test("the natural voice ships the same NPC cast as the app", async () => {
+  assert.equal(await read("supabase/functions/dnd-voice/cast.js"), await read("src/cast.js"),
+    "copy src/cast.js to supabase/functions/dnd-voice/cast.js and redeploy dnd-voice");
+  const edge = await read("supabase/functions/dnd-voice/index.ts");
+  assert.match(edge, /import \{ castInstructions \} from "\.\/cast\.js";/);
+  // Still one clip of the stored update: the cast only adds to the instructions.
+  assert.match(edge, /input: text, instructions: \[INSTRUCTIONS, castInstructions\(text\)\]/);
+});
+
 test("the site build contains every browser module the page imports", async () => {
   execFileSync(process.execPath, ["scripts/build-site.mjs"], { cwd: new URL("..", import.meta.url) });
   const files = new Set(await readdir(new URL("../site", import.meta.url)));
