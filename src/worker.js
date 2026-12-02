@@ -16,7 +16,7 @@ function importHistory(currentParty) {
   });
 }
 const roomAge = 3 * 24 * 60 * 60 * 1000; // 3 days idle
-const types = {"index.html":"text/html", "app.js":"text/javascript", "scene-options.js":"text/javascript", "music.js":"text/javascript", "cast.js":"text/javascript", "backend.js":"text/javascript", "campaign.js":"text/javascript", "rules.js":"text/javascript", "dice.js":"text/javascript", "dice3d.js":"text/javascript", "theme.js":"text/javascript", "encounter.js":"text/javascript", "config.js":"text/javascript", "style.css":"text/css", "manifest.json":"application/manifest+json", "sw.js":"text/javascript"};
+const types = {"index.html":"text/html", "app.js":"text/javascript", "scene-options.js":"text/javascript", "music.js":"text/javascript", "cast.js":"text/javascript", "storybook.js":"text/javascript", "backend.js":"text/javascript", "campaign.js":"text/javascript", "rules.js":"text/javascript", "dice.js":"text/javascript", "dice3d.js":"text/javascript", "theme.js":"text/javascript", "encounter.js":"text/javascript", "config.js":"text/javascript", "style.css":"text/css", "manifest.json":"application/manifest+json", "sw.js":"text/javascript"};
 
 function json(body, status = 200) {
   return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });

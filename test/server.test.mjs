@@ -16,7 +16,7 @@ const post = (path, body, headers = {}) => call(path, {
 });
 
 test("serves the app shell and assets", async () => {
-  for (const path of ["/", "/app.js", "/scene-options.js", "/music.js", "/cast.js", "/style.css"]) {
+  for (const path of ["/", "/app.js", "/scene-options.js", "/music.js", "/cast.js", "/storybook.js", "/style.css"]) {
     assert.equal((await call(path)).status, 200, path);
   }
   assert.equal((await call("/secret")).status, 404);

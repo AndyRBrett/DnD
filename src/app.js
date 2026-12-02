@@ -1,6 +1,7 @@
 import { recommend, coachingPrompt, partyPrompt, characterAbilities, withoutSpent } from "./scene-options.js";
 import { createMusic } from "./music.js";
 import { castVoice, nameHash } from "./cast.js";
+import { bookChapters, chapterSign } from "./storybook.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -1243,6 +1244,148 @@ $("history-editor").ontoggle = async () => {
   }
 };
 $("history-text").oninput = countHistory;
+
+// ── The campaign storybook (host): the campaign history as a book, a page a
+// chapter (src/storybook.js), to read back at the table or print as a
+// keepsake. Each chapter shows its mood's emblem. A painted picture comes
+// from the paid dnd-storybook-art service, which is off unless the server
+// turns pictures on (a project secret), and paints only when the host taps Paint
+// (capped per month on the server). Pictures already painted show for free. ──
+const MOOD_EMBLEMS = { calm: "📜", warm: "🍺", wild: "🌲", sea: "🌊", cold: "❄️", fire: "🔥", dark: "💀" };
+const book = { chapters: [], page: 0, art: new Map(), enabled: false, painting: new Set(), status: new Map() };
+async function openBook() {
+  $("book-open").disabled = true;
+  try {
+    // What's in the editor when it's been loaded (it may not be saved yet).
+    const history = historyLoaded ? $("history-text").value : await backend.history(room) ?? "";
+    book.chapters = bookChapters(history);
+    book.page = 0;
+    book.art = new Map();
+    book.status = new Map();
+    book.enabled = false;
+    document.body.classList.add("book-open");
+    $("book").hidden = false;
+    drawBook();
+  } catch (error) {
+    $("history-count").textContent = error.message;
+  } finally {
+    $("book-open").disabled = false;
+  }
+}
+function closeBook() {
+  $("book").hidden = true;
+  document.body.classList.remove("book-open");
+}
+function bookPageOf(chapter, index) {
+  const page = element("article", "book-page");
+  page.dataset.page = String(index + 1);
+  page.append(element("p", "book-kicker", "Chapter " + (index + 1) + (chapter.date ? " · " + chapter.date : "")),
+    element("h2", "book-title", chapter.title || "Untitled"));
+  const figure = element("figure", "book-art");
+  const image = book.art.get(index);
+  if (image) {
+    const picture = document.createElement("img");
+    picture.src = "data:image/jpeg;base64," + image;
+    picture.alt = "A painting of " + (chapter.title || "this chapter");
+    figure.append(picture);
+  } else {
+    figure.classList.add("is-emblem");
+    figure.append(element("span", "book-emblem", MOOD_EMBLEMS[sceneMood(chapter.story.join(" "))] ?? MOOD_EMBLEMS.calm));
+    if (book.enabled && chapter.story.length && !book.status.get(index)?.startsWith("Save the history")) {
+      const paint = element("button", "ghost book-paint", book.painting.has(index) ? "Painting…" : "✨ Paint this chapter");
+      paint.type = "button";
+      paint.disabled = book.painting.has(index);
+      paint.onclick = () => paintChapter(index);
+      figure.append(paint, element("figcaption", "fineprint", "A paid picture (a few cents), kept for next time. The server caps how many a month."));
+    }
+  }
+  if (book.status.get(index)) figure.append(element("figcaption", "fineprint", book.status.get(index)));
+  page.append(figure);
+  const story = element("div", "book-story");
+  for (const paragraph of chapter.story) story.append(element("p", "", paragraph));
+  page.append(story);
+  for (const [label, items] of [["Open threads", chapter.threads], ["Who we met", chapter.people]]) {
+    if (!items.length) continue;
+    const aside = element("aside", "book-aside");
+    aside.append(element("h3", "", label));
+    const list = document.createElement("ul");
+    list.append(...items.map(item => element("li", "", item)));
+    aside.append(list);
+    page.append(aside);
+  }
+  return page;
+}
+function drawBook() {
+  const cover = element("article", "book-page book-cover");
+  cover.dataset.page = "0";
+  const party = (state?.party ?? []).map(member => member.name.replace(/^The /, ""));
+  cover.append(element("p", "book-kicker", "The chronicle of"), element("h1", "book-title", $("table-title").textContent || "Our Campaign"),
+    ...(party.length ? [element("p", "book-party", party.join(" · "))] : []),
+    element("p", "book-count", book.chapters.length ? book.chapters.length + (book.chapters.length === 1 ? " chapter" : " chapters")
+      : "No chapters yet. Use \"Write tonight's chapter\" (or add \"## date — title\" headings to the history) and they'll appear here."));
+  renderInto($("book-pages"), [cover, ...book.chapters.map(bookPageOf)]);
+  showBookPage(book.page, false);
+}
+function showBookPage(page, scroll = true) {
+  const last = book.chapters.length;
+  book.page = Math.max(0, Math.min(last, page));
+  $("book-where").textContent = book.page ? "Chapter " + book.page + " of " + last : "Cover";
+  $("book-prev").disabled = book.page === 0;
+  $("book-next").disabled = book.page >= last;
+  for (const node of $("book-pages").children) node.classList.toggle("is-shown", node.dataset.page === String(book.page));
+  if (scroll) $("book-pages").scrollTop = 0;
+  if (book.page) lookForArt(book.page - 1);
+}
+// A kept picture for this chapter (free), and whether the server paints new ones.
+async function lookForArt(index) {
+  if (!backend.storyArt || book.art.has(index) || book.status.has(index)) return;
+  book.status.set(index, "");
+  try {
+    const found = await backend.storyArt(room, index, chapterSign(book.chapters[index]), false);
+    book.enabled = Boolean(found?.enabled);
+    if (found?.image) book.art.set(index, found.image);
+  } catch (error) {
+    // An unsaved edit: no picture until the history is saved. No picture
+    // service (not deployed, or not reachable): the emblem stays.
+    if (error.status === 404 || error.status === 409) book.status.set(index, "Save the history to see or paint this chapter's picture.");
+  }
+  if (!$("book").hidden) redrawBookPage(index);
+}
+async function paintChapter(index) {
+  if (book.painting.has(index)) return;
+  book.painting.add(index);
+  book.status.set(index, "Painting (up to a minute)…");
+  redrawBookPage(index);
+  try {
+    const made = await backend.storyArt(room, index, chapterSign(book.chapters[index]), true);
+    if (made?.image) { book.art.set(index, made.image); book.status.set(index, ""); }
+  } catch (error) {
+    if (error.status === 503) book.enabled = false;
+    book.status.set(index, error.message);
+  } finally {
+    book.painting.delete(index);
+    if (!$("book").hidden) redrawBookPage(index);
+  }
+}
+function redrawBookPage(index) {
+  const old = $("book-pages").querySelector('[data-page="' + (index + 1) + '"]');
+  if (!old || !book.chapters[index]) return;
+  const page = bookPageOf(book.chapters[index], index);
+  page.classList.toggle("is-shown", old.classList.contains("is-shown"));
+  old.replaceWith(page);
+}
+$("book-open").onclick = () => openBook();
+$("book-close").onclick = closeBook;
+$("book-prev").onclick = () => showBookPage(book.page - 1);
+$("book-next").onclick = () => showBookPage(book.page + 1);
+$("book-print").onclick = () => window.print();
+document.addEventListener("keydown", event => {
+  if ($("book").hidden) return;
+  if (event.key === "Escape") closeBook();
+  else if (event.key === "ArrowRight") showBookPage(book.page + 1);
+  else if (event.key === "ArrowLeft") showBookPage(book.page - 1);
+});
+
 $("history-files").onchange = async event => {
   const parts = await Promise.all([...event.target.files].map(async file => "## " + file.name + "\n" + (await file.text()).trim()));
   $("history-text").value = [$("history-text").value.trim(), ...parts].filter(Boolean).join("\n\n");

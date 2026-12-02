@@ -5,7 +5,7 @@
 import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 
-const files = ["index.html", "app.js", "backend.js", "campaign.js", "config.js", "dice.js", "dice3d.js", "encounter.js", "rules.js", "scene-options.js", "music.js", "cast.js", "style.css", "theme.js"];
+const files = ["index.html", "app.js", "backend.js", "campaign.js", "config.js", "dice.js", "dice3d.js", "encounter.js", "rules.js", "scene-options.js", "music.js", "cast.js", "storybook.js", "style.css", "theme.js"];
 let version = process.env.GITHUB_SHA?.slice(0, 10);
 if (!version) {
   try { version = execFileSync("git", ["rev-parse", "--short=10", "HEAD"], { encoding: "utf8" }).trim(); } catch {}
