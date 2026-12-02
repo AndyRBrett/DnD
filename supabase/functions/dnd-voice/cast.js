@@ -21,8 +21,10 @@ export const CAST_VOICES = [
 
 const VERBS = "says|said|asks|asked|growls|growled|whispers|whispered|shouts|shouted|yells|yelled|replies|replied|rasps|rasped|mutters|muttered|calls|called|snaps|snapped|hisses|hissed|laughs|laughed|booms|boomed|cries|cried|murmurs|murmured|barks|barked|sneers|sneered|purrs|purred|croaks|croaked|grumbles|grumbled|bellows|bellowed|answers|answered|adds|added|continues|continued|declares|declared|wheezes|wheezed|chuckles|chuckled|sighs|sighed|intones|intoned|warns|warned|pleads|pleaded|demands|demanded|roars|roared|sings|sang";
 const PRONOUN = /^(he|she|they|it|him|her|them)$/i;
-// "Name", "Two Names", "the guard", "the old woman" (a lowercase noun after an article).
-const WHO = "((?:[Tt]he|[Aa]n?) (?:[a-z][\\w'’-]+ ){0,2}[a-z][\\w'’-]+|(?:[A-Z][\\w'’-]+)(?: (?:of |the |de |von )?[A-Z][\\w'’-]+){0,2}|he|she|they|it)";
+// "Name", "Two Names", "the guard", "the old woman" (a lowercase noun after an
+// article, stopping before a clause: "the guard as he raises his spear").
+const STOP = "(?!(?:as|and|while|then|who|whose|with|before|after|but|so|he|she|they|it|his|her|their|its|to|in|at|on|from|of|by|for|into|over|under)\\b)";
+const WHO = "((?:[Tt]he|[Aa]n?) (?:" + STOP + "[a-z][\\w'’-]+ ){0,2}" + STOP + "[a-z][\\w'’-]+|(?:[A-Z][\\w'’-]+)(?: (?:of |the |de |von )?[A-Z][\\w'’-]+){0,2}|he|she|they|it)";
 // After the quote: ", growls the guard" / "Mira says".
 const AFTER = [new RegExp("^[,.!?…]?\\s*(?:" + VERBS + ")\\s+" + WHO), new RegExp("^[,.!?…]?\\s*" + WHO + "\\s+(?:\\w+ly\\s+)?(?:" + VERBS + ")\\b")];
 // Before the quote: "Mira leans in and whispers:" / "The innkeeper:" / "Grak growls,".
@@ -62,9 +64,11 @@ export function castParts(text) {
     for (const pattern of BEFORE) { const found = before.match(pattern); if (found) { who = found[1]; break; } }
     if (!who) for (const pattern of AFTER) { const found = after.match(pattern); if (found) { who = found[1]; break; } }
     who = speakerName(who);
+    const pronoun = PRONOUN.test(who) || (!who && PRONOUN.test(speakerName(found(after) ?? "")));
     if (PRONOUN.test(who)) who = speakerName(before.match(SUBJECT)?.[1] ?? "");
     if (PRONOUN.test(who)) who = "";
-    if (!who && PRONOUN.test(speakerName(found(after) ?? ""))) who = previous;
+    // "She whispers:" or "…," she says: whoever spoke last.
+    if (!who && pronoun) who = previous;
     // Back-to-back quotes with nothing between them: the same speaker going on.
     if (!who && parts[index - 1]?.quoted) who = previous;
     part.speaker = who;

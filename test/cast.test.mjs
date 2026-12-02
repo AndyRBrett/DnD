@@ -56,3 +56,14 @@ test("read-aloud pieces carry the speaker of quoted lines", () => {
   ]);
   assert.ok(chunks.filter(chunk => !chunk.quoted).every(chunk => !("speaker" in chunk)));
 });
+
+test("a pronoun leading into a quote keeps the last speaker", () => {
+  const speakers = castParts('Mira says: "Come in." She whispers: "Quickly."').filter(part => part.quoted).map(part => part.speaker);
+  assert.deepEqual(speakers, ["Mira", "Mira"]);
+});
+
+test("a trailing action clause isn't part of the speaker", () => {
+  const [line] = castParts('"Halt," says the guard as he raises his spear.').filter(part => part.quoted);
+  assert.equal(line.speaker, "the guard");
+  assert.equal(castVoice(line.speaker), castVoice(castParts('"Halt," says the guard.').find(part => part.quoted).speaker));
+});
