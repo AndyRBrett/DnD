@@ -47,12 +47,12 @@ test("the same seed plays the same bar; fights are faster than a calm scene", ()
 // Just enough of Web Audio to run the player and see what it does.
 function fakeContext() {
   const param = value => ({ value, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime(v) { this.target = v; }, cancelScheduledValues() {} });
-  const made = { oscillators: 0, buses: [] };
+  const made = { oscillators: 0, buses: [], starts: [] };
   const node = extra => ({ connect: target => target ?? {}, disconnect() { this.disconnected = true; }, ...extra });
   const ctx = {
     currentTime: 0, sampleRate: 8000, destination: node(),
     createGain() { const gain = node({ gain: param(1) }); made.buses.push(gain); return gain; },
-    createOscillator() { made.oscillators++; return node({ type: "sine", frequency: param(440), start() {}, stop() {} }); },
+    createOscillator() { made.oscillators++; return node({ type: "sine", frequency: param(440), start(at) { made.starts.push(at); }, stop() {} }); },
     createBiquadFilter: () => node({ type: "", frequency: param(0), Q: param(1) }),
     createDelay: () => node({ delayTime: param(0) }),
     createBuffer: (channels, length) => ({ getChannelData: () => new Float32Array(length) }),
@@ -90,4 +90,31 @@ test("the player books bars ahead, crossfades moods, dips while reading aloud an
   ctx.currentTime = 20;
   t.mock.timers.tick(3000);
   assert.equal(made.oscillators, after, "stopped music books nothing more");
+});
+
+test("after a long pause (a hidden tab) the missed bars are skipped, not piled up", t => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  const { ctx, made } = fakeContext();
+  const music = createMusic(ctx, { random: seeded(5) });
+  music.setMood("combat");
+  ctx.currentTime = 60;
+  made.starts.length = 0;
+  t.mock.timers.tick(250);
+  assert.ok(made.starts.length > 0);
+  assert.ok(made.starts.every(at => at >= 60), "nothing is booked in the past");
+  assert.ok(made.starts.every(at => at < 60 + 1.5 + barSeconds(MOOD_MUSIC.combat)), "only the next bar or two");
+  music.stop();
+});
+
+test("a mood's echo lives inside its own bus, so its fade silences it", t => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  const { ctx, made } = fakeContext();
+  const music = createMusic(ctx, { random: seeded(9) });
+  music.setMood("dark");
+  const bus = made.buses.find(gain => gain.echo);
+  assert.ok(bus, "the mood's bus carries its echo");
+  music.setMood("calm");
+  t.mock.timers.tick(3000);
+  assert.equal(bus.disconnected, true, "the old mood's bus (and its echo) is let go");
+  music.stop();
 });

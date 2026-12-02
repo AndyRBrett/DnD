@@ -73,15 +73,20 @@ export function createMusic(context, { volume = 0.5, ducked = () => false, rando
   const master = ctx.createGain();
   master.gain.value = volume;
   master.connect(ctx.destination);
-  // A soft echo, for a sense of space.
-  const echo = ctx.createDelay(1);
-  echo.delayTime.value = 0.33;
-  const feedback = ctx.createGain();
-  feedback.gain.value = 0.25;
-  const wet = ctx.createGain();
-  wet.gain.value = 0.25;
-  echo.connect(feedback).connect(echo);
-  echo.connect(wet).connect(master);
+  // A soft echo, for a sense of space. Each mood has its own, inside its bus,
+  // so a fade takes the echoes (and any echoed note still booked) with it.
+  const withEcho = bus => {
+    const echo = ctx.createDelay(1);
+    echo.delayTime.value = 0.33;
+    const feedback = ctx.createGain();
+    feedback.gain.value = 0.25;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.25;
+    echo.connect(feedback).connect(echo);
+    echo.connect(wet).connect(bus);
+    bus.echo = echo;
+    return bus;
+  };
   let noise = null;
   const noiseBuffer = () => {
     if (noise) return noise;
@@ -110,7 +115,7 @@ export function createMusic(context, { volume = 0.5, ducked = () => false, rando
       out = osc.connect(filter);
     }
     out.connect(gain).connect(bus);
-    if (echoed) gain.connect(echo);
+    if (echoed && bus.echo) gain.connect(bus.echo);
     osc.start(at);
     osc.stop(at + length + 0.05);
   };
@@ -210,8 +215,13 @@ export function createMusic(context, { volume = 0.5, ducked = () => false, rando
       master.gain.cancelScheduledValues(ctx.currentTime);
       master.gain.setTargetAtTime(volume * want, ctx.currentTime, 0.4);
     }
-    // Bars are booked a little ahead, so a busy page never leaves a gap.
-    while (current.next < ctx.currentTime + 1.5) current.next += schedule(current, Math.max(current.next, ctx.currentTime + 0.05));
+    // Bars are booked a little ahead, so a busy page never leaves a gap. After
+    // a long pause (a hidden tab), the bars it missed are skipped, not piled up.
+    if (current.next < ctx.currentTime) {
+      const bar = barSeconds(current.score);
+      current.next += Math.ceil((ctx.currentTime - current.next) / bar) * bar;
+    }
+    while (current.next < ctx.currentTime + 1.5) current.next += schedule(current, current.next);
   }
 
   function fadeOut(entry) {
@@ -235,7 +245,7 @@ export function createMusic(context, { volume = 0.5, ducked = () => false, rando
       fadeOut(current);
       current = null;
       if (!score) { clearInterval(timer); timer = null; return; }
-      const bus = ctx.createGain();
+      const bus = withEcho(ctx.createGain());
       const now = ctx.currentTime;
       bus.gain.setValueAtTime(0, now);
       bus.gain.linearRampToValueAtTime(1, now + 2.5);
