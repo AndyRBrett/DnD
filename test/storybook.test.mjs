@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { bookChapters, artPrompt } from "../src/storybook.js";
+import { bookChapters, artPrompt, chapterSign } from "../src/storybook.js";
 
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
 const history = [
@@ -39,6 +39,12 @@ test("storybook pictures: off unless the server turns them on, host only, capped
   assert.match(edge, /const ENABLED = Deno\.env\.get\("DND_STORYBOOK_ART"\) === "on" && Boolean\(OPENAI_KEY\);/);
   assert.match(edge, /if \(!ENABLED\) return reply\(\{ error: "Storybook pictures are off on this server\.", enabled: false \}, 503\);/);
   assert.match(edge, /const MONTH_LIMIT = 20;/);
+  assert.match(edge, /if \(month >= MONTH_LIMIT\)/);
+  // Paid pictures are counted in their own log, before OpenAI is called, so
+  // reclaiming a stale cache row can't erase one.
+  assert.match(edge, /rest\/v1\/dnd_story_art_usage\?select=id&created_at=gte\./);
+  assert.ok(edge.indexOf('"/rest/v1/dnd_story_art_usage", {') < edge.indexOf("IMAGES_URL, {"));
+  assert.match(edge, /if \(chapterSign\(chapter\) !== sign\) return reply/, "an unsaved edit is never painted as another chapter");
   assert.match(edge, /if \(month === null\) return refuse\(unavailable\(\)\);/);
   assert.match(edge, /rpc\/dnd_history/, "the host's own token reads the history");
   assert.match(edge, /const chapter = bookChapters\(typeof history === "string" \? history : ""\)\[index\];/, "only a chapter of the history");
@@ -48,11 +54,12 @@ test("storybook pictures: off unless the server turns them on, host only, capped
   const sql = await read("supabase/migrations/0032_dnd_story_art.sql");
   assert.match(sql, /enable row level security/);
   assert.match(sql, /revoke all on public\.dnd_story_art from anon, authenticated;/);
+  assert.match(sql, /revoke all on public\.dnd_story_art_usage from anon, authenticated;/);
   const client = await read("src/app.js") + await read("src/backend.js");
   assert.doesNotMatch(client, /DND_STORYBOOK_ART|api\.openai\.com/);
-  assert.match(client, /backend\.storyArt\(room, index, false\)/, "opening a page only looks for a kept picture");
-  assert.match(client, /backend\.storyArt\(room, index, true\)/, "painting needs the host's tap");
-  assert.match(client, /if \(book\.enabled && chapter\.story\.length\)/, "no Paint button while pictures are off");
+  assert.match(client, /backend\.storyArt\(room, index, chapterSign\(book\.chapters\[index\]\), false\)/, "opening a page only looks for a kept picture");
+  assert.match(client, /backend\.storyArt\(room, index, chapterSign\(book\.chapters\[index\]\), true\)/, "painting needs the host's tap");
+  assert.match(client, /if \(book\.enabled && chapter\.story\.length && !book\.status/, "no Paint button while pictures are off");
 });
 
 test("the storybook opens from the campaign history and prints a page per chapter", async () => {
@@ -61,4 +68,11 @@ test("the storybook opens from the campaign history and prints a page per chapte
   const css = await read("src/style.css");
   assert.match(css, /@media print\{\n  body\.book-open>\*:not\(#book\)\{display:none!important\}/);
   assert.match(css, /\.book-page\{display:block!important;color:#111;break-after:page;animation:none\}/);
+});
+
+test("the storybook: a chapter's sign changes with its words, so an unsaved edit doesn't match", () => {
+  const [, vault] = bookChapters(history);
+  assert.equal(chapterSign(vault), chapterSign({ ...vault }));
+  assert.notEqual(chapterSign(vault), chapterSign({ ...vault, story: ["The party fled the vault."] }));
+  assert.notEqual(chapterSign(vault), chapterSign({ ...vault, title: "Another Vault" }));
 });

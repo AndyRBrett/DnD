@@ -3,16 +3,19 @@
 // secret is "on" (and DND_OPENAI_API_KEY is set); while off, kept pictures
 // still show and nothing new is painted.
 //
-// POST { code, chapter, paint } with the host's Supabase access token. The
-// token reads the campaign history through dnd_history, which only a table's
-// host can call; only a chapter of that history is painted (by its number,
-// never text the caller sends). paint false only looks for a kept picture
-// (free). Every picture is kept in dnd_story_art (service role, migration
-// 0032) and served again, so a chapter is painted once; an edited chapter is
-// a new picture. New pictures are capped at MONTH_LIMIT in 30 days for the
-// whole app, and a count that can't be read refuses (fail closed).
+// POST { code, chapter, sign, paint } with the host's Supabase access token.
+// The token reads the campaign history through dnd_history, which only a
+// table's host can call; only a chapter of that history is painted (by its
+// number, never text the caller sends), and only when sign matches that
+// chapter (chapterSign), so an unsaved edit on the host's phone is never
+// shown or painted as another chapter. paint false only looks for a kept
+// picture (free). Every picture is kept in dnd_story_art and served again, so
+// a chapter is painted once; an edited chapter is a new picture. Each paid
+// picture is counted in dnd_story_art_usage before OpenAI is called (both
+// service role only, migration 0032), capped at MONTH_LIMIT in 30 days for
+// the whole app; a count that can't be read or written refuses (fail closed).
 
-import { bookChapters, artPrompt } from "./storybook.js";
+import { bookChapters, artPrompt, chapterSign } from "./storybook.js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -50,10 +53,11 @@ async function claimArt(key: string, user: string | null): Promise<boolean> {
   return Array.isArray(rows) && rows.length > 0;
 }
 const dropArt = (key: string) => fetch(artUrl(key), { method: "DELETE", headers: service }).catch(() => null);
-// Pictures made (or being made) in the last 30 days; null if unreadable.
+// Paid pictures asked for in the last 30 days (the usage log, which a
+// reclaimed cache row never touches); null if unreadable.
 async function countMonth(): Promise<number | null> {
   const since = encodeURIComponent(new Date(Date.now() - 30 * 86400000).toISOString());
-  const response = await fetch(SUPABASE_URL + "/rest/v1/dnd_story_art?select=key&created_at=gte." + since, {
+  const response = await fetch(SUPABASE_URL + "/rest/v1/dnd_story_art_usage?select=id&created_at=gte." + since, {
     headers: { ...service, Prefer: "count=exact", Range: "0-0" }
   }).catch(() => null);
   if (!response?.ok) return null;
@@ -86,7 +90,7 @@ Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(req) });
   if (req.method !== "POST") return reply({ error: "Method unavailable." }, 405);
 
-  let input: { code?: unknown; chapter?: unknown; paint?: unknown };
+  let input: { code?: unknown; chapter?: unknown; sign?: unknown; paint?: unknown };
   try {
     input = await req.json();
   } catch {
@@ -95,7 +99,8 @@ Deno.serve(async req => {
   const code = typeof input.code === "string" && /^[a-f0-9]{24}$/.test(input.code) ? input.code : "";
   const index = Number(input.chapter);
   const paint = input.paint === true;
-  if (!code || !Number.isInteger(index) || index < 0 || index > 1000) return reply({ error: "Invalid request." }, 400);
+  const sign = typeof input.sign === "string" ? input.sign : "";
+  if (!code || !sign || !Number.isInteger(index) || index < 0 || index > 1000) return reply({ error: "Invalid request." }, 400);
 
   // The caller's own token: only the table's host can read the history.
   const historyResponse = await fetch(SUPABASE_URL + "/rest/v1/rpc/dnd_history", {
@@ -106,7 +111,8 @@ Deno.serve(async req => {
   const history = await historyResponse.json().catch(() => null);
   if (!historyResponse.ok) return reply({ error: history?.message ?? "Could not read the campaign history." }, historyResponse.status === 401 ? 401 : 403);
   const chapter = bookChapters(typeof history === "string" ? history : "")[index];
-  if (!chapter || !chapter.story.length) return reply({ error: "That chapter isn't in the history." }, 404);
+  if (!chapter || !chapter.story.length) return reply({ error: "That chapter isn't in the saved history. Save the history first.", enabled: ENABLED, stale: true }, 404);
+  if (chapterSign(chapter) !== sign) return reply({ error: "This chapter has changed since the history was saved. Save the history first.", enabled: ENABLED, stale: true }, 409);
   const prompt = artPrompt(chapter);
   const key = await fingerprint(prompt);
 
@@ -121,12 +127,21 @@ Deno.serve(async req => {
   if (art && Date.now() - Date.parse(art.created_at) > CLAIM_SECONDS * 1000) { await dropArt(key); art = null; }
   if (art || !await claimArt(key, tokenSubject(req))) return reply({ error: "This chapter is being painted. Try again in a minute.", enabled: true, painting: true }, 409);
 
-  // A new picture. Fail closed: nothing is painted unless the cap was read.
+  // A new picture. Fail closed: nothing is painted unless the cap was read
+  // and this picture counted first (a failed attempt still counts).
   const refuse = async (response: Response) => { await dropArt(key); return response; };
   const month = await countMonth();
   if (month === null) return refuse(unavailable());
-  // The claim just made is counted too, so the cap is MONTH_LIMIT pictures.
-  if (month > MONTH_LIMIT) return refuse(reply({ error: "The storybook has used this month's " + MONTH_LIMIT + " pictures.", enabled: true }, 429));
+  if (month >= MONTH_LIMIT) return refuse(reply({ error: "The storybook has used this month's " + MONTH_LIMIT + " pictures.", enabled: true }, 429));
+  const recorded = await fetch(SUPABASE_URL + "/rest/v1/dnd_story_art_usage", {
+    method: "POST",
+    headers: { ...service, "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify({ key, user_id: tokenSubject(req) })
+  }).catch(() => null);
+  if (!recorded?.ok) {
+    console.error("usage write failed", recorded?.status);
+    return refuse(unavailable());
+  }
 
   try {
     const made = await fetch(IMAGES_URL, {
@@ -147,7 +162,7 @@ Deno.serve(async req => {
       body: JSON.stringify({ image })
     }).catch(() => null);
     // Not kept: the picture still shows this once; the empty claim runs out
-    // and the chapter can be painted again later (counted again).
+    // and the chapter can be painted again later, counted again in the log.
     if (!saved?.ok) console.error("art save failed", saved?.status);
     return reply({ enabled: true, image });
   } catch (error) {

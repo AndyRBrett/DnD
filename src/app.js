@@ -1,7 +1,7 @@
 import { recommend, coachingPrompt, partyPrompt, characterAbilities, withoutSpent } from "./scene-options.js";
 import { createMusic } from "./music.js";
 import { castVoice, nameHash } from "./cast.js";
-import { bookChapters } from "./storybook.js";
+import { bookChapters, chapterSign } from "./storybook.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -1291,7 +1291,7 @@ function bookPageOf(chapter, index) {
   } else {
     figure.classList.add("is-emblem");
     figure.append(element("span", "book-emblem", MOOD_EMBLEMS[sceneMood(chapter.story.join(" "))] ?? MOOD_EMBLEMS.calm));
-    if (book.enabled && chapter.story.length) {
+    if (book.enabled && chapter.story.length && !book.status.get(index)?.startsWith("Save the history")) {
       const paint = element("button", "ghost book-paint", book.painting.has(index) ? "Painting…" : "✨ Paint this chapter");
       paint.type = "button";
       paint.disabled = book.painting.has(index);
@@ -1341,11 +1341,13 @@ async function lookForArt(index) {
   if (!backend.storyArt || book.art.has(index) || book.status.has(index)) return;
   book.status.set(index, "");
   try {
-    const found = await backend.storyArt(room, index, false);
+    const found = await backend.storyArt(room, index, chapterSign(book.chapters[index]), false);
     book.enabled = Boolean(found?.enabled);
     if (found?.image) book.art.set(index, found.image);
-  } catch {
-    // No picture service (not deployed, or not reachable): the emblem stays.
+  } catch (error) {
+    // An unsaved edit: no picture until the history is saved. No picture
+    // service (not deployed, or not reachable): the emblem stays.
+    if (error.status === 404 || error.status === 409) book.status.set(index, "Save the history to see or paint this chapter's picture.");
   }
   if (!$("book").hidden) redrawBookPage(index);
 }
@@ -1355,7 +1357,7 @@ async function paintChapter(index) {
   book.status.set(index, "Painting (up to a minute)…");
   redrawBookPage(index);
   try {
-    const made = await backend.storyArt(room, index, true);
+    const made = await backend.storyArt(room, index, chapterSign(book.chapters[index]), true);
     if (made?.image) { book.art.set(index, made.image); book.status.set(index, ""); }
   } catch (error) {
     if (error.status === 503) book.enabled = false;

@@ -43,3 +43,13 @@ export function artPrompt(chapter) {
     + "\". The scene: " + scene + " Rich watercolour and ink, like a classic illustrated fantasy novel, dramatic light, "
     + "no text, no letters, no words, no captions.";
 }
+
+// A short fingerprint of what a chapter's picture would paint (FNV-1a of
+// artPrompt). The app sends it with a picture request, and the picture
+// service answers only when the saved history's chapter matches, so an
+// edited, unsaved chapter is never shown or painted as another one.
+export function chapterSign(chapter) {
+  let hash = 0x811c9dc5;
+  for (const char of artPrompt(chapter)) hash = Math.imul(hash ^ char.codePointAt(0), 0x01000193) >>> 0;
+  return hash.toString(36);
+}
