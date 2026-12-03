@@ -138,11 +138,18 @@ const rolePattern = /cleric|ranger|barbarian|brawler|fighter|gladiator|rogue/i;
 const roleAlias = { fighter: "brawler", gladiator: "brawler" };
 const ending = /\b(?:fight (?:is |has )?(?:over|ended)|combat (?:is |has )?(?:over|ended)|end of combat|no enemies remain|last enemy (?:falls|is down)|out of combat)\b/i;
 
+// Strip explicit non-events without dropping a later positive action in the
+// same sentence. Only combat detection uses this text; keep the scene intact.
+const negatedCombat = /\b(?:(?:nobody|no\s+one|no\s+enemy)\s+|(?:do(?:es)?|did)\s+not\s+|(?:don|doesn|didn)['’]t\s+)(?:attack\w*|fight\w*|charg\w*|shoot\w*|fire\w*)\b|\bavoid(?:s|ed|ing)?\s+(?:(?:a|the)\s+)?(?:combat|fight(?:ing)?|battle)\b/gi;
+function combatMention(sentence) {
+  return situations[1].match.test(sentence.replace(negatedCombat, " "));
+}
+
 function latestSituation(text) {
   const sentences = text.split(/(?<=[.!?])\s+|\n+/).filter(Boolean);
   for (const sentence of sentences.reverse()) {
     if (ending.test(sentence)) return { rule: exploration, detail: sentence };
-    const rule = situations.find(item => item.match.test(sentence));
+    const rule = situations.find(item => item.tag === "combat" ? combatMention(sentence) : item.match.test(sentence));
     if (rule) return { rule, detail: sentence };
   }
   return null;
@@ -195,7 +202,7 @@ function combatActive(scenes) {
     const sentences = scene.text.split(/(?<=[.!?])\s+|\n+/).filter(Boolean).reverse();
     for (const sentence of sentences) {
       if (ending.test(sentence)) return false;
-      if (situations[1].match.test(sentence)) return true;
+      if (combatMention(sentence)) return true;
     }
   }
   return false;

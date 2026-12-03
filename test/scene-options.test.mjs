@@ -204,3 +204,16 @@ test("a single shared word doesn't pin the same sheet ability every update", asy
   }
   assert.ok(seen.size > 1);
 });
+
+test("negated action does not invent combat before a social scene", () => {
+  for (const line of ["Nobody attacks.", "No one fights.", "The guard doesn’t attack.", "We avoid combat and walk away."]) {
+    const result = recommend(cleric, scenes([line, "The bartender says the guide left a note."]));
+    assert.equal(result.situation, "Someone can be questioned", line);
+    assert.doesNotMatch(result.options.join(" "), /Toll the Dead|Sacred Flame/);
+  }
+});
+
+test("negation does not cancel an ongoing fight or hide a real attack in the same sentence", () => {
+  assert.equal(recommend(cleric, scenes(["Roll initiative.", "Nobody attacks. The bartender says nothing."])).situation, "Combat");
+  assert.equal(recommend(cleric, scenes(["Nobody attacks yet, but the guard draws a sword."])).situation, "Combat");
+});
