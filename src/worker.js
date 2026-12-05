@@ -33,6 +33,10 @@ function randomToken(bytes) {
 const aiCache = new Map();
 const aiUsage = new Map();
 const presence = new Map(); // room code → phone id → { character, at }
+const whispers = new Map(); // room code → [{ id, character, text, created }] (the DM's secret notes, latest 30)
+const moods = new Map(); // room code → [{ id, kind, at, phone }] (cheers and groans, the last two minutes)
+const MOOD_KINDS = ["cheer", "groan", "gasp", "laugh"];
+let nextQuickId = 1;
 const AI_ROOM_LIMIT = 150;
 const AI_DM_ROOM_LIMIT = 250; // AI DM turns: their own allowance per table
 const recaps = new Map(); // room code → { text, uptoAt }: the running recap (src/advice.js)
@@ -185,8 +189,15 @@ const endpoints = {
     const opening = room.practice ? await db.prepare("SELECT text FROM scenes WHERE code = ? ORDER BY id LIMIT 1").bind(code).first() : null;
     // The latest 40 player actions, like the hosted room read.
     const actions = await readActions(db, code, 40, phoneOf(request));
+    // Whispers: every one for the DM, otherwise only those to the character this phone plays.
+    const isDm = request.headers.get("x-table-host") === room.host;
+    // Matched by name, so removing a character never passes their whispers to whoever moves into their place.
+    const mine = party[presence.get(code)?.get(phoneOf(request))?.character]?.name;
+    const secret = (whispers.get(code) ?? []).filter(whisper => isDm || (mine !== undefined && whisper.name === mine));
+    const mood = (moods.get(code) ?? []).filter(tap => now - tap.at < 60000).slice(-80)
+      .map(tap => ({ id: tap.id, kind: tap.kind, seconds: Math.round((now - tap.at) / 1000) }));
     return json({
-      party, hp, resources, here, scenes: results.reverse(), actions, ai: Boolean(env.ANTHROPIC_API_KEY), practice: Boolean(room.practice),
+      party, hp, resources, here, whispers: secret, mood, scenes: results.reverse(), actions, ai: Boolean(env.ANTHROPIC_API_KEY), practice: Boolean(room.practice),
       fresh: Boolean(opening?.text?.startsWith(NEW_GAME_MARK)),
       combat: combat ? { round: combat.round, turn: combat.turn, enemies: JSON.parse(combat.enemies), party: JSON.parse(combat.party_init) } : null
     });
@@ -462,10 +473,42 @@ const endpoints = {
     if (phones.size > 30) phones.delete(phones.keys().next().value);
     return json({ ok: true });
   },
+  // The DM's secret note to one character (host only; kept in memory).
+  async whisper(request, room, code) {
+    const body = await request.json();
+    const character = Number(body.character);
+    const text = typeof body.text === "string" ? body.text.trim().slice(0, 600) : "";
+    const member = Number.isInteger(character) ? JSON.parse(room.party)[character] : null;
+    if (!member) return json({ error: "Pick a character." }, 400);
+    if (!text) return json({ error: "Write the whisper first." }, 400);
+    const list = whispers.get(code) ?? [];
+    const id = nextQuickId++;
+    list.push({ id, character, name: member.name, text, created: Date.now() });
+    whispers.set(code, list.slice(-30));
+    return json(id);
+  },
+  // A cheer or groan from a phone: one a second and 40 a minute per phone; more are dropped quietly.
+  async mood(request, room, code) {
+    const body = await request.json();
+    if (!MOOD_KINDS.includes(body.kind)) return json({ error: "Pick a reaction." }, 400);
+    const phone = phoneOf(request);
+    const now = Date.now();
+    const list = (moods.get(code) ?? []).filter(tap => now - tap.at < 120000);
+    const recent = list.filter(tap => tap.phone === phone);
+    if (recent.some(tap => now - tap.at < 1000) || recent.filter(tap => now - tap.at < 60000).length >= 40) {
+      moods.set(code, list);
+      return json(false);
+    }
+    list.push({ id: nextQuickId++, kind: body.kind, at: now, phone });
+    moods.set(code, list.slice(-200));
+    return json(true);
+  },
   async close(db, code) {
     aiUsage.delete(code);
     recaps.delete(code);
     presence.delete(code);
+    whispers.delete(code);
+    moods.delete(code);
     await db.prepare("DELETE FROM actions WHERE code = ?").bind(code).run();
     await db.prepare("DELETE FROM rooms WHERE code = ?").bind(code).run();
     await db.prepare("DELETE FROM party_hp WHERE name LIKE ?").bind("room:" + code + ":%").run();
@@ -499,7 +542,7 @@ export default {
     try {
       if (!env.DB) return json({ error: "Room storage is unavailable." }, 503);
       if (url.pathname === "/api/rooms" && request.method === "POST") return await endpoints.create(request, env.DB);
-      const match = url.pathname.match(/^\/api\/rooms\/([a-f0-9]{24})(?:\/(scene|party|close|advise|combat|initiative|hp|hp-adjust|resources|pass-turn|here|session|journal|map|action))?$/);
+      const match = url.pathname.match(/^\/api\/rooms\/([a-f0-9]{24})(?:\/(scene|party|close|advise|combat|initiative|hp|hp-adjust|resources|pass-turn|here|session|journal|map|action|whisper|mood))?$/);
       if (!match) return json({ error: "Invalid room link." }, 404);
       const [, code, operation] = match;
       // Open until 3 days after the last activity (any change that succeeds).
@@ -525,6 +568,8 @@ export default {
       }
       // A phone saying who it's playing isn't table activity: it doesn't keep the table open.
       if (operation === "here" && request.method === "POST") return await endpoints.here(request, room, code);
+      // Nor is a cheer or a groan.
+      if (operation === "mood" && request.method === "POST") return await endpoints.mood(request, room, code);
       const response = await roomChange(request, env, room, code, operation);
       if (response.ok) await env.DB.prepare("UPDATE rooms SET last_active = ? WHERE code = ?").bind(Date.now(), code).run();
       return response;
@@ -548,6 +593,7 @@ async function roomChange(request, env, room, code, operation) {
   if (request.method !== "POST") return json({ error: "Method unavailable." }, 405);
   if (request.headers.get("x-table-host") !== room.host) return json({ error: "Only the host can make changes." }, 403);
   if (operation === "close") return await endpoints.close(env.DB, code);
+  if (operation === "whisper") return await endpoints.whisper(request, room, code);
   if (operation === "journal") return await endpoints.journal(request, env.DB, room);
   if (operation === "combat") return await endpoints.combat(request, env.DB, room, code);
   if (operation === "scene" || operation === "party") return await endpoints[operation](request, env.DB, code);

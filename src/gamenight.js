@@ -197,3 +197,59 @@ export function parseAwards(text) {
 }
 // Which awards this character won (short names match: "Roan" or "The Roan").
 export const awardsFor = (awards, name) => (awards ?? []).filter(award => short(award.name).toLowerCase() === short(name).toLowerCase());
+
+// ── The party mood meter ────────────────────────────────────────────────
+// Phones tap a cheer, laugh, gasp or groan; the room read returns the last
+// minute's taps ({ id, kind, seconds }) and the TV shows the reaction live.
+export const MOODS = [
+  { kind: "cheer", icon: "🎉", label: "Cheer" },
+  { kind: "laugh", icon: "😂", label: "Laugh" },
+  { kind: "gasp", icon: "😱", label: "Gasp" },
+  { kind: "groan", icon: "😩", label: "Groan" }
+];
+export const moodIcon = kind => MOODS.find(mood => mood.kind === kind)?.icon ?? "";
+// The room's reaction in the last `window` seconds: counts by kind, how many,
+// a score from -1 (all groans) to 1 (all cheers), and the loudest reaction.
+export function moodSummary(taps, window = 20) {
+  const counts = Object.fromEntries(MOODS.map(mood => [mood.kind, 0]));
+  for (const tap of Array.isArray(taps) ? taps : []) {
+    if (Object.hasOwn(counts, tap?.kind) && Number(tap.seconds) <= window) counts[tap.kind] += 1;
+  }
+  const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+  const score = total ? (counts.cheer + counts.laugh / 2 - counts.gasp / 2 - counts.groan) / total : 0;
+  const top = total ? MOODS.reduce((best, mood) => counts[mood.kind] > counts[best.kind] ? mood : best) : null;
+  return { counts, total, score: Math.round(score * 100) / 100, top };
+}
+// What the meter reads, in words.
+export function moodWord(summary) {
+  if (!summary?.total) return "";
+  if (summary.total >= 6 && summary.score >= 0.6) return "The table is ROARING";
+  if (summary.score >= 0.25) return "The table loves it";
+  if (summary.score <= -0.6 && summary.total >= 4) return "Collective agony";
+  if (summary.score <= -0.25) return "The table groans";
+  return summary.top ? summary.top.label + "s all round" : "";
+}
+
+// ── Secret whispers ─────────────────────────────────────────────────────
+// The DM's private notes ({ id, character, name, text, created }), matched
+// by the character's name (an index shifts when the roster changes).
+export const whisperFor = (whisper, name) => Boolean(name) && (whisper?.name ?? null) === name;
+// The ones for this character newer than the last one it opened, oldest first.
+export function newWhispers(whispers, name, seen = 0) {
+  if (!name) return [];
+  return (Array.isArray(whispers) ? whispers : [])
+    .filter(whisper => whisperFor(whisper, name) && Number(whisper.id) > (Number(seen) || 0))
+    .sort((a, b) => a.id - b.id);
+}
+// What the DM assistant is asked when the DM wants Claude to draft one.
+export function whisperPrompt(name, idea = "") {
+  const plain = String(idea ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+  return ("Write a secret whisper for " + String(name ?? "").replace(/^The /, "") + " only, to show on their phone and nobody else's: "
+    + "two or three vivid sentences in the second person, a private vision, sensation or clue that fits the current scene. "
+    + "No dice, numbers or rules, no heading, just the whisper itself." + (plain ? " The DM's idea: " + plain : "")).slice(0, 600);
+}
+// The assistant's answer, cleaned to send as a whisper.
+export function whisperFromAnswer(answer) {
+  return String(answer ?? "").replace(/\*\*?|__/g, "").replace(/\s+/g, " ").trim()
+    .replace(/^(?:whisper|secret|vision)\s*:\s*/i, "").replace(/^["“]\s*|\s*["”]$/g, "").trim().slice(0, 600);
+}

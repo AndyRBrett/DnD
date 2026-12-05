@@ -524,7 +524,7 @@ test("a New game: marked by its opening, kept apart from the campaign, and Claud
   assert.match(sql, /function public\.dnd_room_v7[\s\S]*?public\.dnd_room_v6\(p_code\) \|\| jsonb_build_object\('practice', r\.practice, 'fresh', r\.fresh\)/, "every phone hears it, not just the one that saw the opening");
   assert.match(sql, /revoke all on function public\.dnd_room_v7\(text\) from public, anon;/);
   assert.match(sql, /if p_save_history and not r\.practice and public\.dnd_default_campaign\(\) is not null then/, "ending one never writes the campaign history");
-  assert.ok((await read("src/backend.js")).includes("let roomVersion = 7;"));
+  assert.ok((await read("src/backend.js")).includes("let roomVersion = 8;"));
   const edge = await read("supabase/functions/dnd-advise/index.ts");
   assert.ok(edge.includes('history: roomRows[0]?.fresh === true ? "" : String(historyRows[0]?.history ?? ""),'));
   assert.ok(!edge.includes("plan.history"), "the cached path reads the same story");
@@ -546,4 +546,16 @@ test("keep a table open: the host takes it off the 3-day limit, and every expiry
   assert.ok((await read("src/backend.js")).includes('keepOpen: (code, keep) => rpc("dnd_room_keep", { p_code: code, p_keep: keep }),'));
   const app = await read("src/app.js");
   assert.ok(app.includes('$("keep-wrap").hidden = !isHost || !backend.keepOpen || typeof state?.keep !== "boolean";'), "host only, and only where the server says");
+});
+
+test("migration 0033: whispers only to the caller's own character or the host, mood taps rate-limited and anonymous", async () => {
+  const sql = await read("supabase/migrations/0033_dnd_whispers_mood.sql");
+  assert.match(sql, /create or replace function public\.dnd_whisper_send[\s\S]*?dnd_host_room\(p_code\)/);
+  assert.match(sql, /r\.host_id = uid or \(mine is not null and w\.name = r\.party -> mine ->> 'name'\)/, "by name, so a roster change can't pass one on");
+  assert.match(sql, /select character into mine from public\.dnd_presence where code = r\.code and account = uid/);
+  assert.match(sql, /interval '1 second'/);
+  assert.doesNotMatch(sql.slice(sql.indexOf("'mood', coalesce"), sql.lastIndexOf("end $$")), /account/, "taps never say who");
+  for (const table of ["dnd_whispers", "dnd_mood"]) assert.match(sql, new RegExp("revoke all on public\\." + table + " from anon, authenticated"));
+  assert.match(sql, /revoke all on function public\.dnd_whisper_send\(text, int, text\), public\.dnd_mood_tap\(text, text\), public\.dnd_room_v8\(text\) from public, anon/);
+  assert.doesNotMatch(sql, /ufc_|grant (select|insert|update|delete)/i);
 });
