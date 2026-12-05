@@ -169,3 +169,119 @@ test("death saves read back from the story, and the dying are found", async () =
   assert.deepEqual(dyingNow(party, {}, {}), [], "untracked HP is never dying");
   assert.ok(heartRate(2) > heartRate(0), "the heart races with failures");
 });
+
+// ── The haggling merchant, riddle doors and the bard's ballad ──
+import { MERCHANT_MOODS, merchantMood, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "../src/gamenight.js";
+import { MERCHANT_MODE, merchantRequest, readMerchant, readRiddle, readBallad } from "../src/advice.js";
+import { speechChunks } from "../src/encounter.js";
+
+test("haggling: the roll against the merchant moves the price, inside 60% to 125% of list", () => {
+  const dc = merchantMood("gruff").dc;
+  assert.equal(dc, 15);
+  assert.equal(merchantMood("nope").key, MERCHANT_MOODS[0].key);
+  const deal = newDeal(100);
+  assert.deepEqual(deal, { list: 100, price: 100, patience: 3 });
+  assert.deepEqual(haggle(deal, 22, 14, dc), { deal: { list: 100, price: 85, patience: 3 }, step: "big" });
+  assert.deepEqual(haggle(deal, 16, 10, dc), { deal: { list: 100, price: 92, patience: 3 }, step: "small" });
+  assert.deepEqual(haggle(deal, 12, 9, dc), { deal: { list: 100, price: 100, patience: 3 }, step: "hold" });
+  assert.deepEqual(haggle(deal, 6, 4, dc), { deal: { list: 100, price: 105, patience: 2 }, step: "up" });
+  assert.deepEqual(haggle(deal, 25, 20, dc).deal.price, 75);
+  assert.deepEqual(haggle(deal, 3, 1, dc), { deal: { list: 100, price: 110, patience: 2 }, step: "up" });
+  // The floor and the ceiling.
+  let low = deal;
+  for (let n = 0; n < 6; n++) low = haggle(low, 30, 20, dc).deal;
+  assert.equal(low.price, 60);
+  let high = { list: 100, price: 120, patience: 3 };
+  high = haggle(high, 1, 1, dc).deal;
+  assert.equal(high.price, 125);
+  // Three bad pitches and the price is final.
+  let sour = deal;
+  const steps = [];
+  for (let n = 0; n < 4; n++) { const next = haggle(sour, 2, 2, dc); sour = next.deal; steps.push(next.step); }
+  assert.deepEqual(steps, ["up", "up", "final", "final"]);
+  assert.equal(sour.patience, 0);
+  assert.equal(gp(1200), "1,200 gp");
+});
+
+test("the merchant's update: their words in quotes, the price tag, read back the same", () => {
+  const line = merchantLine("big", "Flame Tongue", 850, "x");
+  assert.match(line, /850 gp/);
+  const scene = merchantScene("Grimble Featherwick", "“Fine! 850 gp, and not a copper less.”", "Flame (Tongue)", 850);
+  assert.equal(scene, "🛒 Grimble Featherwick: \"Fine! 850 gp, and not a copper less.\" (Flame Tongue: 850 gp)");
+  assert.deepEqual(parseMerchant(scene), { kind: "offer", name: "Grimble Featherwick", line: "Fine! 850 gp, and not a copper less.", item: "Flame Tongue", price: 850 });
+  assert.deepEqual(parseMerchant(dealScene("The Roan", "Flame Tongue", "Grimble", 1200)), { kind: "deal", who: "Roan", item: "Flame Tongue", name: "Grimble", price: 1200 });
+  assert.equal(parseMerchant("The market bustles."), null);
+  // The NPC voice speaks the merchant's words.
+  assert.equal(speechChunks(scene).find(part => part.quoted)?.speaker, "Grimble Featherwick");
+  const prompt = merchantPrompt({ name: "Grimble", mood: "sly", item: "Flame Tongue", before: 1000, after: 850, step: "big", who: "The Roan", said: "We saved your village!" });
+  assert.match(prompt, /THE OLD PRICE: 1,000 gp\nTHE NEW PRICE: 850 gp/);
+  assert.match(prompt, /Roan, who says: We saved your village!/);
+  assert.ok(prompt.length <= 600);
+  assert.doesNotMatch(merchantPrompt({ name: "G", item: "x", after: 5, step: "open" }), /OLD PRICE/);
+});
+
+test("the haggler's roll comes from their newest Charisma roll", () => {
+  const now = 1_000_000;
+  const actions = [
+    { name: "Roan", created: now - 5000, text: "🎲 Persuasion: 18 (d20: 13 + 5)" },
+    { name: "Mira", created: now - 4000, text: "🎲 Deception: 9 (d20: 7 + 2)" },
+    { name: "Roan", created: now - 3000, text: "🎲 Stealth: 22 (d20: 19 + 3)" },
+    { name: "Roan", created: now - 900000, text: "🎲 Intimidation: 25 (d20: 20 + 5)" }
+  ];
+  assert.deepEqual(haggleRoll(actions, "Roan", now), { total: 18, natural: 13 });
+  assert.deepEqual(haggleRoll(actions, "Mira", now), { total: 9, natural: 7 });
+  assert.equal(haggleRoll(actions, "Dum Dum", now), null);
+});
+
+test("riddle doors: the riddle, its hints on a timer and the end, read from the updates", () => {
+  const text = riddleScene("I have a mouth\nbut never eat.", 2);
+  assert.equal(text, "🚪 Riddle: I have a mouth\nbut never eat.\n(A hint every 2 minutes)");
+  assert.equal(riddleScene("", 2), "");
+  assert.match(riddleScene("What?", 0), /\(Hints from the DM\)$/);
+  const scenes = [
+    { id: 1, created: 100, text: "The vault door has no handle." },
+    { id: 2, created: 200, text },
+    { id: 3, created: 320, text: hintScene(1, "You'd cross me with a bridge.") }
+  ];
+  assert.deepEqual(riddleNow(scenes), { id: 2, riddle: "I have a mouth\nbut never eat.", every: 2, created: 200, hints: ["You'd cross me with a bridge."], lastAt: 320, solved: null, answer: "" });
+  const solved = riddleNow([...scenes, { id: 4, created: 400, text: solvedScene("A river") }]);
+  assert.equal(solved.solved, true);
+  assert.equal(solved.answer, "A river");
+  assert.equal(riddleNow([...scenes, { id: 4, created: 400, text: solvedScene("A river", false) }]).solved, false);
+  assert.equal(riddleNow(scenes.slice(0, 1)), null);
+  // An old riddle, a dozen updates back, doesn't come back.
+  assert.equal(riddleNow([...scenes, ...Array.from({ length: 12 }, (_, n) => ({ id: 10 + n, created: 500 + n, text: "Later." }))]), null);
+  for (const riddle of RIDDLES) { assert.ok(riddle.riddle && riddle.answer); assert.equal(riddle.hints.length, 3); }
+  assert.equal(builtInRiddle(RIDDLES.length + 1), RIDDLES[1]);
+  assert.match(riddlePrompt("a dwarven vault"), /The DM adds: a dwarven vault$/);
+});
+
+test("the bard's ballad: posted as a title and lines, built from the awards when Claude is off", () => {
+  const song = builtInBallad("", ["The Roan", "Mira"], [{ text: "⚔️ Heavy Hitter: Roan (31 damage dealt)" }]);
+  assert.equal(song.title, "The Ballad of Tonight");
+  assert.match(song.lines.join("\n"), /Of Roan and Mira/);
+  assert.match(song.lines.join("\n"), /Sing of Roan, crowned Heavy Hitter for 31 damage dealt/);
+  const text = balladScene(song.title, song.lines);
+  assert.deepEqual(parseBallad(text), song);
+  assert.equal(balladScene("x", []), "");
+  assert.equal(parseBallad("🎶 Just a title"), null);
+  assert.match(balladPrompt([{ text: "🎯 Sharpshooter: Mira (3 crits)" }], "the bridge"), /awards from the app: 🎯 Sharpshooter: Mira \(3 crits\)\. The DM adds: the bridge$/);
+});
+
+test("Claude for the merchant, riddles and ballads (stubbed: never calls the API)", async () => {
+  assert.ok(DM_TOOL_MODES.includes("riddle") && DM_TOOL_MODES.includes("ballad"), "full-session DM tools, counted like the others");
+  assert.ok(!DM_TOOL_MODES.includes(MERCHANT_MODE), "the merchant never gets the session");
+  const request = JSON.parse(merchantRequest("key", "x".repeat(900)).body);
+  assert.equal(request.model, "claude-haiku-5-5");
+  assert.ok(request.max_tokens <= 300);
+  assert.equal(request.messages[0].content.length, 600);
+  const reply = body => new Response(JSON.stringify(body), { status: 200 });
+  const text = value => reply({ stop_reason: "end_turn", model: "m", usage: { input_tokens: 50, output_tokens: 20 }, content: [{ type: "text", text: value }] });
+  assert.equal((await readMerchant(text("\"Fine!\n850 gp, thief.\""))).line, "Fine! 850 gp, thief.");
+  const riddle = await readRiddle(text(JSON.stringify({ riddle: "What  has keys?", answer: " A  piano ", hints: ["one", "two", "three", "four"] })));
+  assert.deepEqual(riddle, { riddle: "What has keys?", answer: "A piano", hints: ["one", "two", "three"] });
+  await assert.rejects(readRiddle(text(JSON.stringify({ riddle: "What?", answer: "" }))));
+  const ballad = await readBallad(text(JSON.stringify({ title: "", lines: [" Sing  of Roan ", "", "and Mira"] })));
+  assert.deepEqual(ballad, { title: "The Ballad of Tonight", lines: ["Sing of Roan", "and Mira"] });
+  await assert.rejects(readBallad(text(JSON.stringify({ title: "x", lines: [] }))));
+});

@@ -163,6 +163,28 @@
         <p id="board-boss-title" class="boss-title"></p>
         <p id="board-boss-line" class="boss-line"></p>
       </div>
+      <div id="board-shop" class="board-shop" hidden aria-live="polite">
+        <p class="shop-kicker">🛒 <span id="board-shop-name"></span></p>
+        <p id="board-shop-item" class="shop-item"></p>
+        <p class="shop-prices"><s id="board-shop-was"></s> <b id="board-shop-price"></b></p>
+        <p id="board-shop-sold" class="shop-sold" hidden>SOLD</p>
+      </div>
+      <div id="board-riddle" class="board-riddle" hidden aria-live="polite">
+        <p class="riddle-kicker">🚪 A riddle bars the way</p>
+        <p id="board-riddle-text" class="riddle-text"></p>
+        <ol id="board-riddle-hints" class="riddle-hints"></ol>
+        <p id="board-riddle-clock" class="riddle-clock"></p>
+      </div>
+      <div id="board-door" class="board-door" hidden aria-live="assertive">
+        <div class="door-leaf is-left" aria-hidden="true"></div><div class="door-leaf is-right" aria-hidden="true"></div>
+        <p id="board-door-word" class="door-word"></p>
+        <p id="board-door-answer" class="door-answer"></p>
+      </div>
+      <div id="board-ballad" class="board-ballad" hidden aria-live="polite">
+        <p class="ballad-kicker">🎶 The bard sings</p>
+        <p id="board-ballad-title" class="ballad-title"></p>
+        <div id="board-ballad-lines" class="ballad-lines"></div>
+      </div>
       <div id="board-death" class="board-death" hidden aria-live="assertive">
         <p class="death-kicker">💀 Death save</p>
         <p id="board-death-who" class="death-who"></p>
@@ -561,6 +583,63 @@
               <button type="submit" class="cta">👑 Play the entrance on the TV</button>
               <p id="boss-status" class="fineprint" role="status"></p>
             </form>
+          </details>
+          <details id="shop" class="fold">
+            <summary>🛒 Haggling merchant</summary>
+            <p class="fineprint">Open a stall and let the players haggle out loud. Each pitch is a Charisma roll (Persuasion, Deception or Intimidation): a good roll knocks the price down, a bad one pushes it up, and after three bad pitches the price is final. The merchant answers in their own voice, and the price tag shows on the TV.</p>
+            <form id="shop-form" class="handout-form">
+              <div class="boss-title-row"><input id="shop-name" maxlength="60" placeholder="Merchant (Grimble Featherwick)" aria-label="The merchant"><button type="button" id="shop-name-pick" class="ghost" aria-label="Pick a name">🎲 Name</button></div>
+              <select id="shop-mood" aria-label="The merchant's mood"></select>
+              <div class="boss-title-row"><input id="shop-item" maxlength="60" placeholder="Item (Flame Tongue)" aria-label="The item" required><input id="shop-price" type="number" min="1" max="1000000" inputmode="numeric" placeholder="List price (gp)" aria-label="List price in gold" required></div>
+              <button type="submit" class="cta">🛒 Open the stall</button>
+            </form>
+            <div id="shop-haggle" class="handout-form" hidden>
+              <p id="shop-deal" class="shop-deal"></p>
+              <select id="shop-who" aria-label="Who's haggling"></select>
+              <input id="shop-pitch" maxlength="200" placeholder="Their pitch (optional): we're heroes of the realm!" aria-label="Their pitch">
+              <div class="boss-title-row"><input id="shop-roll" type="number" min="-10" max="60" inputmode="numeric" placeholder="Roll total" aria-label="Their Charisma roll total"><input id="shop-nat" type="number" min="1" max="20" inputmode="numeric" placeholder="d20" aria-label="The d20 they rolled"></div>
+              <p class="fineprint">The roll fills in from their newest Persuasion, Deception or Intimidation roll.</p>
+              <div class="controls"><button id="shop-go" type="button" class="cta">💬 Haggle</button><button id="shop-sold" type="button" class="ghost">🤝 Deal</button><button id="shop-close" type="button" class="quiet">Close the stall</button></div>
+            </div>
+            <label class="check"><input type="checkbox" id="shop-ai" checked> Let Claude voice the merchant (built-in lines when off)</label>
+            <p id="shop-status" class="fineprint" role="status"></p>
+          </details>
+          <details id="riddle" class="fold">
+            <summary>🚪 Riddle door</summary>
+            <p class="fineprint">A riddle on the TV that fits the scene, with hints that drop on a timer and a countdown to the next one. Say "they solved it" and the door swings open.</p>
+            <form id="riddle-form" class="handout-form">
+              <input id="riddle-idea" maxlength="300" placeholder="What it guards (optional): a dwarven vault door, the answer should be 'forge'" aria-label="What the riddle is about">
+              <select id="riddle-every" aria-label="How often a hint comes">
+                <option value="1">A hint every minute</option>
+                <option value="2" selected>A hint every 2 minutes</option>
+                <option value="3">A hint every 3 minutes</option>
+                <option value="0">I'll give the hints</option>
+              </select>
+              <div class="controls"><button type="submit" class="cta">🚪 Make a riddle</button><button type="button" id="riddle-builtin" class="ghost">📜 Use a classic</button></div>
+            </form>
+            <div id="riddle-draft" class="handout-form" hidden>
+              <textarea id="riddle-text" rows="4" maxlength="500" aria-label="The riddle"></textarea>
+              <input id="riddle-answer" maxlength="60" aria-label="The answer (only on your phone)" placeholder="Answer">
+              <textarea id="riddle-hints" rows="3" maxlength="600" aria-label="Hints, one per line" placeholder="Hints, one per line"></textarea>
+              <button id="riddle-post" type="button" class="cta">🚪 Put it on the TV</button>
+            </div>
+            <div id="riddle-live" class="handout-form" hidden>
+              <p id="riddle-now" class="shop-deal"></p>
+              <div class="controls"><button id="riddle-hint" type="button" class="ghost">💡 Give a hint now</button><button id="riddle-solved" type="button" class="cta">🎉 They solved it</button><button id="riddle-reveal" type="button" class="quiet">Reveal the answer</button></div>
+            </div>
+            <p id="riddle-status" class="fineprint" role="status"></p>
+          </details>
+          <details id="ballad" class="fold">
+            <summary>🎶 The bard's ballad</summary>
+            <p class="fineprint">At the end of the night: a short song about the session's best moments, shown line by line on the TV and read aloud in the narrator's voice. Read it over and change anything before it plays.</p>
+            <input id="ballad-idea" maxlength="300" placeholder="Anything to sing about (optional): Mira's leap off the bridge" aria-label="What to sing about">
+            <div class="controls"><button id="ballad-write" type="button" class="cta">🎶 Write the ballad</button></div>
+            <div id="ballad-draft" class="handout-form" hidden>
+              <input id="ballad-title" maxlength="80" aria-label="The ballad's title">
+              <textarea id="ballad-lines" rows="10" maxlength="1400" aria-label="The ballad, one line per line"></textarea>
+              <button id="ballad-post" type="button" class="cta">🎶 Sing it on the TV</button>
+            </div>
+            <p id="ballad-status" class="fineprint" role="status"></p>
           </details>
           <details id="manual-controls" class="fold">
             <summary>Transcript and manual updates</summary>

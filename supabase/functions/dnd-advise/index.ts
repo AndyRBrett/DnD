@@ -5,7 +5,7 @@
 // the room is live, and the limits allow it (or returns a cached answer). The
 // Claude call uses this project's ANTHROPIC_API_KEY secret; the answer is cached
 // with the service role. advice.js is a copy of src/advice.js (npm test checks).
-import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish } from "./advice.js";
+import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish, MERCHANT_MODE, merchantRequest, readMerchant, readRiddle, readBallad } from "./advice.js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -54,7 +54,8 @@ Deno.serve(async req => {
   // adventure or character, or an AI DM turn ("run": the host's turn for
   // Claude as DM). The prompt is optional for a turn and an adventure.
   // A flourish (one line for a natural 20 or 1) is a DM tool too, counted the same way.
-  if (DM_TOOL_MODES.includes(input.mode as string) || input.mode === "run" || input.mode === FLOURISH_MODE) {
+  // So is a merchant's line (one haggling reply, the price set by the app).
+  if (DM_TOOL_MODES.includes(input.mode as string) || input.mode === "run" || input.mode === FLOURISH_MODE || input.mode === MERCHANT_MODE) {
     if (!code) return reply({ error: "Invalid request." }, 400);
     const prompt = typeof input.prompt === "string" ? input.prompt.trim().slice(0, 600) : "";
     if (!prompt && !["run", "adventure", "chapter"].includes(input.mode as string)) {
@@ -291,6 +292,11 @@ async function answerDm(req: Request, reply: (body: unknown, status?: number) =>
       await tokens.flush();
       return reply(flourish);
     }
+    if (mode === MERCHANT_MODE) {
+      const said = await readMerchant(await fetch(CLAUDE_URL, { ...merchantRequest(ANTHROPIC_API_KEY, prompt), signal: AbortSignal.timeout(30000) }), tokens.onUsage);
+      await tokens.flush();
+      return reply(said);
+    }
     const story = await loadStory(code);
     const recap = await currentRecap(code, story);
     // A level-up reads the full sheets (dmRequest sends only the one it names).
@@ -312,7 +318,7 @@ async function answerDm(req: Request, reply: (body: unknown, status?: number) =>
       ...dmRequest(ANTHROPIC_API_KEY, mode, { scenes, history: story.history, actions, party, prompt, table, recap }),
       signal: AbortSignal.timeout(60000)
     });
-    const read = { enemies: readEnemies, adventure: readAdventure, character: readCharacter, chapter: readChapter, levelup: readLevelup }[mode] ?? readDmHelp;
+    const read = { enemies: readEnemies, adventure: readAdventure, character: readCharacter, chapter: readChapter, levelup: readLevelup, riddle: readRiddle, ballad: readBallad }[mode] ?? readDmHelp;
     const answer = await read(response, tokens.onUsage);
     await tokens.flush();
     return reply(answer);

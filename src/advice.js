@@ -446,6 +446,36 @@ export function sessionChunks(header, lines) {
   return blocks;
 }
 
+// ── Riddle doors and the bard's ballad: DM tools that read the session ──
+// A riddle that fits the scene, with its answer and three hints the TV shows
+// on a timer; and, at the end of the night, a short song about the session's
+// best moments, read aloud on the TV in the narrator's voice.
+export const riddleSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["riddle", "answer", "hints"],
+  properties: { riddle: { type: "string" }, answer: { type: "string" }, hints: { type: "array", items: { type: "string" } } }
+};
+export const riddleSystem = [
+  "You write a riddle or word puzzle for the DM of an in-person Dungeons & Dragons 5th edition game: a sealed door, a sphinx, a talking statue or a magic lock the players must answer out loud.",
+  "Read the campaign history and the whole session first, and fit the riddle to the place and the story right now (its imagery, a name, a secret the party knows). The DM may say what it guards or how hard it should be.",
+  "riddle is the riddle as spoken by whatever guards it: two to six short lines, rhyming if it helps, under 400 characters, with no heading and no answer in it. It must have one clear answer a table of players could reach in a few minutes; prefer a classic riddle structure (I have…, what am I?) over trivia. Write it in your own words: no well-known published riddle word for word.",
+  "answer is the answer in one to four words. hints are exactly three hints, from a gentle nudge to nearly giving it away, each one sentence under 140 characters, none containing the answer word.",
+  "The DM updates are speech-to-text transcripts and may contain recognition errors; read them charitably. A long session may begin with a recap of its earlier part; treat it as what happened."
+].join("\n");
+export const balladSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["title", "lines"],
+  properties: { title: { type: "string" }, lines: { type: "array", items: { type: "string" } } }
+};
+export const balladSystem = [
+  "You are the party's bard at the end of a night of in-person Dungeons & Dragons 5th edition. Write a short, rousing ballad about tonight's session, to be read aloud on the table's TV.",
+  "Read the whole session and pick its best moments: the big hits and natural 20s, the near-deaths, the clever or ridiculous ideas, the loot, the villain. Name the characters, and give every character at the table at least a line. Gentle teasing about fumbles is welcome; never mock a player.",
+  "title is a song title, two to seven words (The Ballad of …, The Song of …). lines are eight to sixteen short lines of verse, in four-line stanzas, with a strong rhythm and rhymes, each line under 80 characters. Plain words that read well aloud: no stage directions, no chords, no emoji.",
+  "Only sing what happened in the session: invent no events, deaths or treasure. The DM updates are speech-to-text transcripts and may contain recognition errors; read them charitably. A long session may begin with a recap of its earlier part; treat it as what happened."
+].join("\n");
+
 // mode: "enemies" (stat blocks from a description) or "dm" (the assistant).
 // party: [{ name, role }] from the roster. table: the DM's TABLE STATE.
 const DM_MODES = {
@@ -454,7 +484,9 @@ const DM_MODES = {
   adventure: { schema: adventureSchema, system: adventureSystem, ask: "THE ADVENTURE THE DM WANTS:\n" },
   character: { schema: characterSchema, system: characterSystem, ask: "THE CHARACTER THE DM WANTS:\n" },
   chapter: { schema: chapterSchema, system: chapterSystem, ask: "WRITE UP THIS SESSION. THE DM ADDS:\n" },
-  levelup: { schema: levelupSchema, system: levelupSystem, ask: "THE DM ASKS:\n" }
+  levelup: { schema: levelupSchema, system: levelupSystem, ask: "THE DM ASKS:\n" },
+  riddle: { schema: riddleSchema, system: riddleSystem, ask: "THE RIDDLE THE DM WANTS:\n" },
+  ballad: { schema: balladSchema, system: balladSystem, ask: "SING OF TONIGHT. THE DM ADDS:\n" }
 };
 export const DM_TOOL_MODES = Object.keys(DM_MODES);
 
@@ -691,6 +723,62 @@ export async function readFlourish(response, onUsage = () => {}) {
     .replace(/[\n\r]+/g, " ").replace(/^["'“”]+|["'“”]+$/g, "").replace(/\s+/g, " ").trim();
   if (message.stop_reason === "refusal" || !text) throw new AdviceError("Claude declined this one.");
   return { line: text.length > 200 ? text.slice(0, 200).replace(/\s+\S*$/, "") + "…" : text };
+}
+
+// Returns { riddle, answer, hints: [three] }.
+export async function readRiddle(response, onUsage) {
+  const answer = await readJsonAnswer(response, onUsage);
+  const line = (value, max) => String(value ?? "").replace(/[ \t]+/g, " ").trim().slice(0, max);
+  const riddle = { riddle: line(answer.riddle, 500), answer: line(answer.answer, 60).replace(/\s+/g, " "),
+    hints: (Array.isArray(answer.hints) ? answer.hints : []).map(hint => line(hint, 160).replace(/\s+/g, " ")).filter(Boolean).slice(0, 3) };
+  if (!riddle.riddle || !riddle.answer) throw new AdviceError("Claude didn't finish the riddle. Try again.");
+  return riddle;
+}
+// Returns { title, lines: [up to 16] }.
+export async function readBallad(response, onUsage) {
+  const answer = await readJsonAnswer(response, onUsage);
+  const lines = (Array.isArray(answer.lines) ? answer.lines : []).map(line => String(line ?? "").replace(/\s+/g, " ").trim().slice(0, 100)).filter(Boolean).slice(0, 16);
+  if (!lines.length) throw new AdviceError("The bard lost the tune. Try again.");
+  return { title: String(answer.title ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || "The Ballad of Tonight", lines };
+}
+
+// ── The haggling merchant: one spoken line from the shopkeeper ──
+// Host only and counted with the DM's tools, like the flourish: it sends only
+// what the host's phone gives it (the merchant, the item, the player's pitch
+// and the new price the app worked out), never the session, on the cheap model.
+// The price is the app's, from the Charisma roll; Claude only says it.
+export const MERCHANT_MODE = "merchant";
+export const merchantSystem = [
+  "You voice a shopkeeper NPC at a live Dungeons & Dragons table; your words are read aloud on the table's TV in the merchant's own voice.",
+  "Reply in character to the player's haggling with one or two short sentences of spoken dialogue, at most 40 words, matching the merchant's personality.",
+  "THE NEW PRICE is final and decided by the dice: say that exact price (with its unit) and never offer another number, discount or deal. React to how the haggle went: a big drop is grudging admiration, no change is a firm refusal, a higher price is offense, a final price means no more haggling.",
+  "Only the merchant's words: no quotation marks, no narration, no stage directions, no emoji."
+].join(" ");
+export function merchantRequest(apiKey, prompt) {
+  return {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2026-10-21" },
+    body: JSON.stringify({
+      model: RECAP_MODEL,
+      max_tokens: 300,
+      output_config: { effort: "low" },
+      system: merchantSystem,
+      messages: [{ role: "user", content: String(prompt ?? "").slice(0, 600) }]
+    })
+  };
+}
+// Returns { line } (at most 260 characters) or throws AdviceError.
+export async function readMerchant(response, onUsage = () => {}) {
+  if (!response.ok) {
+    console.error("Claude request failed", response.status, (await response.text()).slice(0, 300));
+    throw new AdviceError(response.status === 429 ? "Claude is busy. Try again in a moment." : "Claude could not answer. Try again.");
+  }
+  const message = await response.json();
+  onUsage(usageOf(message));
+  const text = (message.content ?? []).filter(block => block.type === "text").map(block => block.text).join(" ")
+    .replace(/[\n\r]+/g, " ").replace(/["“”]/g, "").replace(/\s+/g, " ").trim();
+  if (message.stop_reason === "refusal" || !text) throw new AdviceError("Claude declined this one.");
+  return { line: text.length > 260 ? text.slice(0, 260).replace(/\s+\S*$/, "") + "…" : text };
 }
 
 // ── Cost: what each call used, and the running recap ──
