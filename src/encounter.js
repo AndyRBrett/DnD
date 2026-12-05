@@ -1507,14 +1507,17 @@ export function sceneMood(text, combat = false) {
 const d20Label = label => /\b(save|check|initiative|attack|to hit)\b|\((DC|AC) \d+\)/i.test(label)
   || SKILLS.some(([skill]) => new RegExp("^" + skill + "\\b", "i").test(String(label).trim()));
 export function sessionStats(actions = [], names = []) {
-  const stats = new Map(names.map(name => [name, { name, dealt: 0, taken: 0, hits: 0, crits: 0, d20: [], nat20: 0, nat1: 0 }]));
+  const stats = new Map(names.map(name => [name, { name, dealt: 0, taken: 0, hits: 0, crits: 0, d20: [], nat20: 0, nat1: 0, healed: 0, biggest: 0 }]));
   for (const { name, text } of actions) {
     const entry = stats.get(name);
     if (!entry) continue;
     const raw = String(text ?? "");
     const hit = raw.match(/^🎯 hit .+? for (\d+) damage/u);
     // The attack card marks a crit ", critical"; typed hit reports say "critical hit".
-    if (hit) { entry.dealt += Number(hit[1]); entry.hits++; if (/\bcritical\b/i.test(raw)) entry.crits++; continue; }
+    if (hit) { entry.dealt += Number(hit[1]); entry.hits++; entry.biggest = Math.max(entry.biggest, Number(hit[1])); if (/\bcritical\b/i.test(raw)) entry.crits++; continue; }
+    // Healing someone else ("💚 heals Logan for 7 HP (Cure Wounds)"); a character's own regain isn't medic work.
+    const healed = raw.match(/^💚 heals .+? for (\d+) HP/u);
+    if (healed) { entry.healed += Number(healed[1]); continue; }
     const hurt = raw.match(/^🩸 takes (\d+)(?: more)? damage/u);
     if (hurt) { entry.taken += Number(hurt[1]); continue; }
     // A d20 from the app's dice ("(d20: 15 + 10)"), a death save, or one rolled
@@ -1536,13 +1539,23 @@ export function sessionStats(actions = [], names = []) {
     return rows.filter(row => score(row) >= minimum).sort((a, b) => score(b) - score(a))[0] ?? null;
   };
   const short = name => String(name).replace(/^The /, "");
+  // Most valuable player: damage dealt and healing done count in full, damage
+  // soaked for the party counts half, and the dice's best moments add a bonus.
+  const mvp = row => row.dealt + row.healed + Math.round(row.taken / 2) + 5 * row.crits + 5 * row.nat20;
+  const mvpWhy = row => [row.dealt && row.dealt + " dealt", row.healed && row.healed + " healed", row.taken && row.taken + " taken", row.nat20 && row.nat20 + " nat 20" + (row.nat20 > 1 ? "s" : "")].filter(Boolean).join(", ");
+  // Worst luck: the lowest d20 average over three or more rolls, if it's below the die's 10.5.
+  const unlucky = rows.filter(row => row.rolls >= 3 && row.average < 10.5).sort((a, b) => a.average - b.average)[0] ?? null;
   const awards = [
+    ["🌟 MVP", best(mvp), mvpWhy],
     ["⚔️ Heavy Hitter", best(row => row.dealt), row => row.dealt + " damage dealt"],
+    ["💥 Biggest Hit", best(row => row.biggest), row => row.biggest + " damage in one blow"],
     ["🍀 Lucky Dice", best(row => row.nat20), row => row.nat20 + " natural 20" + (row.nat20 > 1 ? "s" : "")],
     ["🎯 Crit Machine", best(row => row.crits), row => row.crits + " critical hit" + (row.crits > 1 ? "s" : "")],
     ["🛡️ Iron Wall", best(row => row.taken), row => row.taken + " damage taken"],
     ["🔥 Hot Hand", best(row => row.rolls >= 3 ? row.average : 0, 1), row => "averaged " + row.average + " on the d20"],
-    ["💀 Cursed Dice", best(row => row.nat1), row => row.nat1 + " natural 1" + (row.nat1 > 1 ? "s" : "")]
+    ["🩹 Field Medic", best(row => row.healed), row => row.healed + " HP healed"],
+    ["💀 Cursed Dice", best(row => row.nat1), row => row.nat1 + " natural 1" + (row.nat1 > 1 ? "s" : "")],
+    ["😬 Worst Luck", unlucky, row => "averaged " + row.average + " on the d20"]
   ].filter(([, winner]) => winner).map(([title, winner, why]) => ({ title, name: winner.name, text: title + ": " + short(winner.name) + " (" + why(winner) + ")" }));
   return { rows: rows.map(({ d20, ...row }) => row), awards };
 }

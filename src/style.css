@@ -1016,3 +1016,62 @@ body.in-combat .card-link{display:block}
   .book-kicker,.book-story p:first-child::first-letter{color:#7a5a12}
   .book-aside{background:none;border-left-color:#7a5a12}
 }
+
+/* ── Game night: crit and fumble cinematics, loot reveals, the awards ── */
+.board-cine,.board-loot,.board-awards{position:absolute;inset:0;z-index:11;display:grid;place-content:center;justify-items:center;gap:1.2vh;padding:4vh 6vw;text-align:center;background:radial-gradient(circle at 50% 45%,color-mix(in srgb,var(--bg) 55%,transparent),color-mix(in srgb,var(--bg) 92%,transparent));backdrop-filter:blur(8px);overflow:hidden}
+.board-cine p,.board-loot p,.board-awards p{margin:0}
+.board-cine{animation:cine-in 7.5s ease forwards}
+.cine-burst{position:absolute;inset:-30%;z-index:-1;background:repeating-conic-gradient(from 0deg,color-mix(in srgb,var(--gold) 26%,transparent) 0 6deg,transparent 6deg 18deg);animation:cine-spin 14s linear infinite;-webkit-mask-image:radial-gradient(circle,#000 10%,transparent 60%);mask-image:radial-gradient(circle,#000 10%,transparent 60%)}
+.cine-title{font:700 clamp(3.4rem,12vw,12rem)/.9 var(--font-display);letter-spacing:.04em;color:var(--gold);text-shadow:0 0 80px color-mix(in srgb,var(--gold) 70%,transparent);animation:cine-slam .7s cubic-bezier(.2,1.6,.4,1) both}
+.cine-who{font:700 clamp(1.8rem,4.5vw,4.4rem)/1.05 var(--font-display);letter-spacing:.06em;text-transform:uppercase;color:var(--text);animation:cine-rise .6s .35s ease-out both}
+.cine-label{font-size:clamp(1rem,2vw,1.8rem);color:var(--muted);animation:cine-rise .6s .5s ease-out both}
+.cine-line{max-width:28ch;margin-top:2vh!important;font:italic 500 clamp(1.4rem,3.2vw,3.2rem)/1.25 var(--font-body,inherit);color:var(--text);animation:cine-rise .8s 1s ease-out both}
+.cine-line.is-swap{animation:cine-rise .6s ease-out both}
+.board-cine.is-fumble .cine-burst{background:repeating-conic-gradient(from 0deg,color-mix(in srgb,var(--red) 22%,transparent) 0 4deg,transparent 4deg 30deg);animation-duration:40s}
+.board-cine.is-fumble .cine-title{color:var(--red);text-shadow:0 0 70px var(--red-glow);animation:cine-crack .9s ease-out both}
+@keyframes cine-in{0%{opacity:0}6%{opacity:1}88%{opacity:1}100%{opacity:0}}
+@keyframes cine-spin{to{transform:rotate(360deg)}}
+@keyframes cine-slam{from{transform:scale(2.6);opacity:0;filter:blur(8px)}to{transform:none;opacity:1;filter:none}}
+@keyframes cine-crack{0%{transform:translateY(-30vh) rotate(-8deg);opacity:0}55%{transform:translateY(2vh) rotate(3deg);opacity:1}70%{transform:translateY(-1vh) rotate(-2deg)}100%{transform:rotate(-3deg)}}
+@keyframes cine-rise{from{transform:translateY(3vh);opacity:0}to{transform:none;opacity:1}}
+
+.board-loot{--glow:#c9c9c9;animation:cine-in 8.5s ease forwards}
+.board-loot.is-coins{--glow:#f2c94c}.board-loot.is-common{--glow:#d8d8d8}.board-loot.is-uncommon{--glow:#4cd97b}.board-loot.is-rare{--glow:#4c9df2}.board-loot.is-veryrare{--glow:#b46cf2}.board-loot.is-legendary{--glow:#ff9f2e}
+.loot-chest{position:relative;width:clamp(140px,18vw,260px);height:clamp(110px,14vw,200px);animation:loot-shake .9s ease-in-out 2}
+.loot-box{position:absolute;inset:38% 0 0;border-radius:8% 8% 14% 14%;background:linear-gradient(180deg,#8a5a2b,#5b3716);border:4px solid #c89b3c;box-shadow:inset 0 0 0 6px #6d4320}
+.loot-lid{position:absolute;inset:0 0 58%;border-radius:50% 50% 8% 8%/80% 80% 8% 8%;background:linear-gradient(180deg,#a06a34,#6d4320);border:4px solid #c89b3c;transform-origin:50% 100%;animation:loot-open .6s 1.8s cubic-bezier(.3,1.6,.5,1) both}
+.loot-chest::after{content:"";position:absolute;left:50%;top:40%;width:10%;height:10%;transform:translate(-50%,-50%);border-radius:50%;background:var(--glow);box-shadow:0 0 0 0 var(--glow);animation:loot-beam 1.2s 1.9s ease-out both}
+.loot-rarity{font:700 clamp(1rem,2.2vw,2rem)/1 var(--font-display);letter-spacing:.3em;text-transform:uppercase;color:var(--glow);animation:cine-rise .6s 2.2s ease-out both}
+.loot-item{font:700 clamp(2.4rem,7vw,7rem)/1 var(--font-display);letter-spacing:.03em;color:var(--text);text-shadow:0 0 50px var(--glow),0 0 12px var(--glow);animation:cine-slam .7s 2.3s cubic-bezier(.2,1.6,.4,1) both}
+.loot-detail{max-width:36ch;font-size:clamp(1rem,2.2vw,2rem);color:var(--muted);animation:cine-rise .6s 2.8s ease-out both}
+.loot-who{font:700 clamp(1.2rem,2.8vw,2.6rem)/1 var(--font-display);letter-spacing:.08em;text-transform:uppercase;color:var(--text);animation:cine-rise .6s 3.1s ease-out both}
+@keyframes loot-shake{0%,100%{transform:none}20%{transform:rotate(-4deg)}40%{transform:rotate(4deg)}60%{transform:rotate(-3deg)}80%{transform:rotate(2deg)}}
+@keyframes loot-open{to{transform:translateY(-12%) rotate(-28deg)}}
+@keyframes loot-beam{0%{box-shadow:0 0 0 0 var(--glow);opacity:1}100%{box-shadow:0 0 120px 80px transparent;opacity:.9}}
+
+.board-awards{z-index:9;background:radial-gradient(circle at 50% 30%,color-mix(in srgb,var(--gold) 14%,var(--bg)),var(--bg) 70%)}
+.awards-kicker{font:700 clamp(1.2rem,2.6vw,2.4rem)/1 var(--font-display);letter-spacing:.3em;text-transform:uppercase;color:var(--gold)}
+.board-award{display:grid;justify-items:center;gap:1vh;animation:cine-rise .6s ease-out both}
+.award-icon{font-size:clamp(4rem,12vw,11rem);line-height:1;animation:cine-slam .7s cubic-bezier(.2,1.6,.4,1) both}
+.award-title{font:700 clamp(2.2rem,6vw,6rem)/1 var(--font-display);letter-spacing:.05em;text-transform:uppercase;color:var(--text)}
+.award-name{min-height:1em;font:700 clamp(2.6rem,8vw,8rem)/1 var(--font-display);letter-spacing:.04em;text-transform:uppercase;color:var(--gold);text-shadow:0 0 60px color-mix(in srgb,var(--gold) 60%,transparent)}
+.award-name.is-drum{color:var(--muted);text-shadow:none;animation:drum .25s ease-in-out infinite alternate}
+.award-name.is-in{animation:cine-slam .6s cubic-bezier(.2,1.6,.4,1) both}
+.award-why{font-size:clamp(1rem,2.4vw,2.2rem);color:var(--muted)}
+@keyframes drum{from{transform:scale(.96)}to{transform:scale(1.04)}}
+.award-grid{list-style:none;margin:2vh 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(30vw,320px),1fr));gap:1.6vh 2vw;width:min(92vw,1500px)}
+.award-grid li{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:.2vh 1vw;text-align:left;background:var(--card);border:1px solid var(--border2);border-radius:16px;padding:1.4vh 1.4vw;animation:cine-rise .5s ease-out both}
+.award-grid b{grid-row:span 2;font-size:clamp(2rem,4vw,3.6rem)}
+.award-grid strong{font:700 clamp(1rem,1.8vw,1.7rem)/1.1 var(--font-display);letter-spacing:.04em;text-transform:uppercase}
+.award-grid span{font-size:clamp(.9rem,1.5vw,1.4rem);color:var(--muted)}
+.award-grid em{font-style:normal;color:var(--gold)}
+
+.loot-reveal{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:24px;background:rgba(0,0,0,.7);backdrop-filter:blur(4px)}
+.loot-reveal-card{--glow:#d8d8d8;display:grid;justify-items:center;gap:8px;width:min(360px,100%);padding:28px 20px;border-radius:20px;background:var(--card);border:2px solid var(--glow);box-shadow:0 0 50px color-mix(in srgb,var(--glow) 55%,transparent);color:var(--text);text-align:center;animation:pop-in .3s ease-out}
+.loot-reveal-card.is-coins{--glow:#f2c94c}.loot-reveal-card.is-uncommon{--glow:#4cd97b}.loot-reveal-card.is-rare{--glow:#4c9df2}.loot-reveal-card.is-veryrare{--glow:#b46cf2}.loot-reveal-card.is-legendary{--glow:#ff9f2e}
+.loot-reveal-chest{font-size:4.5rem;line-height:1;animation:loot-shake .9s ease-in-out infinite}
+.loot-reveal-card.is-open .loot-reveal-chest{animation:cine-slam .5s ease-out both}
+.loot-reveal-rarity{font:700 .85rem/1 var(--font-display);letter-spacing:.25em;text-transform:uppercase;color:var(--glow)}
+.loot-reveal-item{font:700 1.8rem/1.1 var(--font-display);letter-spacing:.03em}
+.loot-reveal-detail{color:var(--muted)}
+@media (prefers-reduced-motion:reduce){.board-cine,.board-loot,.cine-burst,.cine-title,.cine-who,.cine-label,.cine-line,.loot-chest,.loot-lid,.loot-chest::after,.loot-rarity,.loot-item,.loot-detail,.loot-who,.board-award,.award-icon,.award-name,.award-grid li,.loot-reveal-chest{animation:none!important}.loot-lid{transform:translateY(-12%) rotate(-28deg)}}

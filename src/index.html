@@ -136,6 +136,25 @@
       <ol id="board-moments" class="board-moments" aria-label="What's happened since"></ol>
       <ul id="board-party" class="board-party" aria-label="The party"></ul>
       <div id="board-flash" class="board-flash" hidden aria-live="assertive"><p id="board-flash-text"></p></div>
+      <div id="board-cine" class="board-cine" hidden aria-live="assertive">
+        <div class="cine-burst" aria-hidden="true"></div>
+        <p id="board-cine-title" class="cine-title"></p>
+        <p id="board-cine-who" class="cine-who"></p>
+        <p id="board-cine-label" class="cine-label"></p>
+        <p id="board-cine-line" class="cine-line"></p>
+      </div>
+      <div id="board-loot" class="board-loot" hidden aria-live="assertive">
+        <div class="loot-chest" aria-hidden="true"><span class="loot-lid"></span><span class="loot-box"></span></div>
+        <p id="board-loot-rarity" class="loot-rarity"></p>
+        <p id="board-loot-item" class="loot-item"></p>
+        <p id="board-loot-detail" class="loot-detail"></p>
+        <p id="board-loot-who" class="loot-who"></p>
+      </div>
+      <div id="board-awards" class="board-awards" hidden aria-live="polite">
+        <p class="awards-kicker">🏆 Tonight's awards</p>
+        <div id="board-award" class="board-award" hidden><p id="board-award-icon" class="award-icon"></p><p id="board-award-title" class="award-title"></p><p id="board-award-name" class="award-name"></p><p id="board-award-why" class="award-why"></p></div>
+        <ul id="board-award-grid" class="award-grid" hidden></ul>
+      </div>
     </section>
 
     <div id="table" hidden>
@@ -435,7 +454,7 @@
           <summary class="card-summary">🏆 Tonight's stats</summary>
           <p class="fineprint">From tonight's story: damage dealt, damage taken as posted to the story (from enemies and the DM; not damage a player types on their own HP card), crits, and the d20s each character rolled.</p>
           <div id="stats-body" class="stats-body"></div>
-          <div class="controls"><button id="stats-refresh" class="ghost" type="button">Refresh</button><button id="stats-post" class="cta" type="button">Post the awards to the table</button></div>
+          <div class="controls"><button id="stats-refresh" class="ghost" type="button">Refresh</button><button id="stats-post" class="cta" type="button">🏆 Start the awards on the TV</button></div>
           <p id="stats-status" class="fineprint" role="status"></p>
         </details>
         <nav id="dm-jump" class="dm-jump" aria-label="Jump to a DM card">
@@ -471,6 +490,24 @@
             <textarea id="recap-text" rows="5" maxlength="1400" aria-label="Previously on recap" placeholder="Tap Write it, or type what happened last time."></textarea>
             <div class="controls"><button id="recap-write" class="ghost" type="button">Write it from the history</button><button id="recap-post" class="secondary" type="button">Show it to the table</button></div>
             <p id="recap-status" class="fineprint" role="status"></p>
+          </details>
+          <details id="loot" class="fold">
+            <summary>🎁 Give loot</summary>
+            <p class="fineprint">It goes on the character's sheet, and the TV board opens it like a chest, with a glow for how rare it is.</p>
+            <form id="loot-form" class="handout-form">
+              <select id="loot-to" aria-label="Who gets it" required></select>
+              <input id="loot-item" maxlength="60" placeholder="Item (Flame Tongue, 38 gold pieces)" aria-label="Item" required>
+              <input id="loot-detail" maxlength="180" placeholder="What it does (optional)" aria-label="What it does">
+              <select id="loot-rarity" aria-label="How rare"></select>
+              <button type="submit" class="ghost">Give it</button>
+              <p id="loot-status" class="fineprint" role="status"></p>
+            </form>
+          </details>
+          <details id="cinematics" class="fold">
+            <summary>🎲 Natural 20s and 1s</summary>
+            <p class="fineprint">The TV board plays a big moment for every natural 20, critical hit and natural 1, with a line of narration.</p>
+            <label class="check"><input type="checkbox" id="flourish-on"> Claude writes the line (one short call each, up to 12 a table, counted with your DM tools)</label>
+            <p id="flourish-status" class="fineprint" role="status"></p>
           </details>
           <details id="manual-controls" class="fold">
             <summary>Transcript and manual updates</summary>
@@ -777,6 +814,15 @@
     </div>
   </div>
   <div id="status-pops" class="status-pops" aria-live="polite"></div>
+  <div id="loot-reveal" class="loot-reveal" hidden role="dialog" aria-modal="true" aria-labelledby="loot-reveal-item">
+    <button id="loot-reveal-open" class="loot-reveal-card" type="button">
+      <span class="loot-reveal-chest" aria-hidden="true">🎁</span>
+      <span id="loot-reveal-rarity" class="loot-reveal-rarity">You found something!</span>
+      <strong id="loot-reveal-item" class="loot-reveal-item">Tap to open</strong>
+      <span id="loot-reveal-detail" class="loot-reveal-detail"></span>
+      <span id="loot-reveal-hint" class="fineprint">Tap to open</span>
+    </button>
+  </div>
   <div id="undo-toast" class="undo-toast" role="status" hidden><span id="undo-text"></span><button id="undo-hp" type="button">Undo</button></div>
   <button id="dice-fab" class="fab" type="button" aria-label="Roll dice" hidden>
     <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 29 9.5v13L16 30 3 22.5v-13z"/><path class="d20-lines" d="M16 2 9 13h14zM9 13 3 22.5M23 13l6 9.5M9 13l7 11 7-11M16 24v6M3 9.5 9 13M29 9.5 23 13"/></svg>

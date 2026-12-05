@@ -878,7 +878,9 @@ test("tonight's stats: damage, crits, d20s and awards from the story lines", asy
   assert.deepEqual([roan.dealt, roan.hits, roan.crits, roan.rolls, roan.average, roan.nat20, roan.nat1], [31, 2, 1, 3, 12.3, 1, 0]);
   assert.deepEqual([rows[2].taken, rows[2].nat1], [20, 1]);
   assert.deepEqual(awards.map(award => award.text), [
+    "🌟 MVP: Roan (31 dealt, 1 nat 20)",
     "⚔️ Heavy Hitter: Roan (31 damage dealt)",
+    "💥 Biggest Hit: White Wizard (28 damage in one blow)",
     "🍀 Lucky Dice: Roan (1 natural 20)",
     "🎯 Crit Machine: Roan (1 critical hit)",
     "🛡️ Iron Wall: Dum Dum (20 damage taken)",
@@ -886,6 +888,17 @@ test("tonight's stats: damage, crits, d20s and awards from the story lines", asy
     "💀 Cursed Dice: Dum Dum (1 natural 1)"
   ]);
   assert.deepEqual(sessionStats([], names).awards, [], "no awards from an empty night");
+  // Healing someone else makes a medic; a cold night of dice earns Worst Luck.
+  const medic = sessionStats([
+    { name: "The White Wizard", text: "💚 heals Roan for 9 HP (Cure Wounds)" },
+    { name: "The White Wizard", text: "💚 regains 5 HP (Potion of Healing)" },
+    { name: "Dum Dum", text: "🎲 Athletics: 7 (d20: 2 + 5)" },
+    { name: "Dum Dum", text: "🎲 Perception: 4 (d20: 3 + 1)" },
+    { name: "Dum Dum", text: "🎲 Stealth: 9 (d20: 8 + 1)" }
+  ], names).awards.map(award => award.text);
+  assert.ok(medic.includes("🩹 Field Medic: White Wizard (9 HP healed)"), medic.join(" | "));
+  assert.ok(medic.includes("😬 Worst Luck: Dum Dum (averaged 4.3 on the d20)"), medic.join(" | "));
+  assert.equal(medic[0], "🌟 MVP: White Wizard (9 healed)");
 });
 
 test("inventory and gold live on the sheet, and players' requests apply to it", async () => {

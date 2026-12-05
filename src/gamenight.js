@@ -1,0 +1,181 @@
+// Game-night moments for the TV board and the phones: crit and fumble
+// cinematics, loot reveals and the awards ceremony. Pure helpers (no DOM), so
+// tests can check them; app.js draws them.
+import { boardMoment, parseHitReport } from "./encounter.js";
+
+const short = name => String(name ?? "").replace(/^The /, "").trim();
+// A small stable hash, so every screen picks the same line for the same roll.
+function hash(value) {
+  let h = 2166136261;
+  for (const char of String(value)) h = Math.imul(h ^ char.codePointAt(0), 16777619);
+  return h >>> 0;
+}
+
+// ── Crit and fumble cinematics ──────────────────────────────────────────
+// A natural 20 or natural 1 on a d20 from the app's dice (or a death save).
+// Returns { face, who, label, kind } or null. kind: attack, save, death,
+// initiative or check.
+export function naturalRoll(name, text) {
+  const raw = String(text ?? "");
+  const death = raw.match(/^💀 death save (\d+)\b/u);
+  if (death && (death[1] === "20" || death[1] === "1")) return { face: Number(death[1]), who: short(name), label: "Death save", kind: "death" };
+  // The attack card's own lines: a critical hit's damage, or a miss on a 1.
+  const hit = parseHitReport(raw);
+  if (hit?.crit) {
+    const weapon = hit.detail.match(/^with ([^,]+)/)?.[1] ?? "";
+    return { face: 20, who: short(name), label: (weapon ? weapon + " · " : "") + hit.amount + " damage to " + hit.enemy, kind: "attack" };
+  }
+  const missed = raw.match(/^🎯 missed (.+?) with (.+?) \(natural 1\)$/u);
+  if (missed) return { face: 1, who: short(name), label: missed[2] + " vs " + missed[1], kind: "attack" };
+  const moment = boardMoment(name, raw);
+  if (moment?.kind !== "roll" || (moment.natural !== 20 && moment.natural !== 1)) return null;
+  // Only a single d20's own face counts, not "1d20: 20" on a damage roll.
+  if (!new RegExp("\\((?:[^)]*, )?d20: " + moment.natural + "\\b").test(raw)) return null;
+  const label = String(moment.text ?? "").trim() || "Roll";
+  if (/\bdamage\b/i.test(label)) return null;
+  const kind = /\b(attack|to hit)\b/i.test(raw) || /^🎲 Attack roll/u.test(raw) ? "attack"
+    : /\bsave\b/i.test(label) ? "save" : /initiative/i.test(label) ? "initiative" : "check";
+  return { face: moment.natural, who: short(name), label, kind };
+}
+
+// Our own lines, one picked per roll. {who} is the character's short name.
+const LINES = {
+  20: {
+    attack: [
+      "{who} finds the gap in the armor as if it had been waiting all night.",
+      "Time slows. {who} strikes, and the whole table hears it land.",
+      "{who} moves like a legend told twice: one perfect blow.",
+      "Steel sings. {who} hits exactly where it hurts most.",
+      "{who} doesn't aim. {who} just knows."
+    ],
+    save: [
+      "{who} shrugs it off like it was never there.",
+      "Whatever tried to take hold of {who} finds nothing to grip.",
+      "{who} stands firm. Not today.",
+      "The magic breaks against {who} like a wave on rock."
+    ],
+    death: [
+      "{who} gasps awake, back on their feet against all odds!",
+      "The darkness lets go. {who} rises with 1 HP and a grudge.",
+      "Death blinks first. {who} is back!"
+    ],
+    initiative: [
+      "{who} is moving before anyone else has drawn breath.",
+      "{who} saw this coming a mile away.",
+      "Before the first shout, {who} is already in motion."
+    ],
+    check: [
+      "{who} makes it look effortless.",
+      "Everything clicks. {who} nails it.",
+      "Bards will exaggerate this one, and they won't need to.",
+      "{who} pulls it off so cleanly the room goes quiet."
+    ]
+  },
+  1: {
+    attack: [
+      "{who} swings with total conviction, and hits mostly air.",
+      "{who}'s weapon has other plans tonight.",
+      "A heroic lunge. A less heroic stumble. {who} recovers, barely.",
+      "{who} misses so badly the enemy almost feels sorry for them.",
+      "Somewhere, a bard starts writing a very unflattering song about {who}."
+    ],
+    save: [
+      "{who} braces for it, and braces wrong.",
+      "It hits {who} full on. That's going to sting.",
+      "{who} had one job. The magic had a better one.",
+      "{who} doesn't so much resist it as welcome it in."
+    ],
+    death: [
+      "The cold creeps closer. {who} slips further away.",
+      "{who}'s breathing falters. Someone, help!",
+      "A bad moment for {who}. The table holds its breath."
+    ],
+    initiative: [
+      "{who} is still tying a bootlace when the fight starts.",
+      "Everyone moves. {who} is still finding their weapon.",
+      "{who} blinks, and the fight has already begun."
+    ],
+    check: [
+      "{who} tries. The dice laugh.",
+      "That did not go the way {who} pictured it.",
+      "{who} commits fully to the wrong idea.",
+      "Well. {who} will be hearing about this one."
+    ]
+  }
+};
+// seed: something every screen shares (the roll's story line id).
+export function cinematicLine(roll, seed = "") {
+  const bank = LINES[roll?.face]?.[roll?.kind] ?? LINES[roll?.face]?.check;
+  if (!bank) return "";
+  return bank[hash(seed + ":" + roll.face + ":" + roll.kind) % bank.length].replaceAll("{who}", roll.who || "Someone");
+}
+export const cinematicTitle = roll => roll?.face === 20 ? (roll.kind === "attack" ? "CRITICAL!" : "NATURAL 20!") : roll?.face === 1 ? "NATURAL 1" : "";
+
+// The DM's one-line narration of the moment, from Claude when the host lets
+// it write them (counted with the DM's tools, under the table's limits). The
+// host's phone posts it as a story line under that character: "🎬 …".
+export const FLOURISH = "🎬 ";
+export const isFlourish = text => String(text ?? "").startsWith(FLOURISH);
+export const flourishText = text => isFlourish(text) ? String(text).slice(FLOURISH.length).trim() : "";
+// What Claude is told: the moment, and the scene it happens in.
+export function flourishPrompt(roll, scene = "") {
+  const what = roll.face === 20 ? "a natural 20" : "a natural 1";
+  const plain = String(scene ?? "").replace(/^🔒 To: [^\n]*\n/u, "").replace(/\s+/g, " ").trim();
+  return ("THE MOMENT: " + roll.who + " rolled " + what + " on " + roll.label + "."
+    + (plain ? "\nTHE SCENE RIGHT NOW: " + (plain.length > 420 ? plain.slice(0, 420).replace(/\s+\S*$/, "") + "…" : plain) : "")).slice(0, 600);
+}
+// At most this many Claude lines a table, and one every 30 seconds, so a hot
+// night of dice can't run up the allowance; the built-in lines fill the rest.
+export const FLOURISH_TABLE_LIMIT = 12;
+export const FLOURISH_GAP = 30000;
+
+// ── Loot reveals ────────────────────────────────────────────────────────
+// A find ("🎒 found Flame Tongue: Rare. Bonus action: …"), posted under the
+// character who got it by the AI DM or the DM's Give loot tool.
+export function lootFound(text) {
+  const match = String(text ?? "").match(/^🎒 found (.+?)(?:: (.*))?$/su);
+  return match ? { item: match[1].trim(), detail: (match[2] ?? "").trim() } : null;
+}
+export const RARITIES = [
+  { key: "coins", label: "Coins" },
+  { key: "common", label: "Common" },
+  { key: "uncommon", label: "Uncommon" },
+  { key: "rare", label: "Rare" },
+  { key: "veryrare", label: "Very rare" },
+  { key: "legendary", label: "Legendary" }
+];
+const rarity = key => RARITIES.find(entry => entry.key === key);
+// How rare a find looks: a rarity the DM wrote first ("Rare."), else a
+// guess from the item (coins, a +2 weapon, a potion).
+export function lootRarity(item, detail = "") {
+  const said = String(detail ?? "").match(/^(legendary|very rare|rare|uncommon|common)\b/i)?.[1].toLowerCase();
+  if (said) return rarity(said.replace(" ", ""));
+  const text = String(item ?? "") + " " + String(detail ?? "");
+  if (/^\s*[\d,]+\s*(?:gp|sp|cp|pp|gold|silver|copper|platinum)\b/i.test(String(item ?? "")) || /^(gold|silver|copper) (coins|pieces)$/i.test(String(item ?? "").trim())) return rarity("coins");
+  if (/\blegendary\b|\bvorpal\b|\bholy avenger\b|(?:^|\s)\+3\b/i.test(text)) return rarity("legendary");
+  if (/\bvery rare\b/i.test(text)) return rarity("veryrare");
+  if (/\brare\b|(?:^|\s)\+2\b|\bflame tongue\b|\bfrost brand\b|\bbelt of .* strength\b/i.test(text)) return rarity("rare");
+  if (/\buncommon\b|(?:^|\s)\+1\b|\bmagic(al)?\b|\benchanted\b|\bwand\b|\bring of\b|\bcloak of\b|\bboots of\b|\bbag of holding\b|\bamulet\b/i.test(text)) return rarity("uncommon");
+  return rarity("common");
+}
+// The detail the Give loot tool saves: the rarity said first, so the TV and
+// the sheet both show it.
+export function lootDetail(key, detail = "") {
+  const plain = String(detail ?? "").replace(/\s+/g, " ").trim();
+  const chosen = rarity(key);
+  if (!chosen || chosen.key === "coins") return plain;
+  return (chosen.label + "." + (plain ? " " + plain : "")).slice(0, 200);
+}
+
+// ── The awards ceremony ─────────────────────────────────────────────────
+// The awards post ("🏆 Tonight's awards" and one line each, as sessionStats
+// writes them: "⚔️ Heavy Hitter: Roan (31 damage dealt)").
+export const AWARDS_HEAD = "🏆 Tonight's awards";
+export function parseAwards(text) {
+  const lines = String(text ?? "").split("\n");
+  if (lines[0]?.trim() !== AWARDS_HEAD) return null;
+  return lines.slice(1).map(line => line.trim().match(/^(\S+)\s+(.+?): (.+?)(?: \((.+)\))?$/u)).filter(Boolean)
+    .map(([, icon, title, name, why]) => ({ icon, title, name, why: why ?? "" }));
+}
+// Which awards this character won (short names match: "Roan" or "The Roan").
+export const awardsFor = (awards, name) => (awards ?? []).filter(award => short(award.name).toLowerCase() === short(name).toLowerCase());
