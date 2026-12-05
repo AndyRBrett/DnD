@@ -334,3 +334,191 @@ export function deathBefore(save) {
     ? { successes: Math.max(0, save.successes - 1), failures: save.failures }
     : { successes: save.successes, failures: Math.max(0, save.failures - (save.roll === 1 ? 2 : 1)) };
 }
+
+// ── The haggling merchant ───────────────────────────────────────────────
+// The DM opens a stall; a player makes their pitch and rolls Charisma
+// (Persuasion, Deception, Intimidation); the app moves the price by the roll
+// against the merchant's stubbornness, and the merchant answers in their own
+// voice (Claude when the host lets it, else a built-in line). Each line is a
+// DM update ("🛒 Name: "…" (Item: 95 gp)") so the TV shows the price tag
+// and reads it aloud, the NPC voice picked from the merchant's name.
+export const MERCHANT = "🛒 ";
+export const MERCHANT_MOODS = [
+  { key: "gruff", label: "Gruff and stubborn", dc: 15 },
+  { key: "sly", label: "Sly and silver-tongued", dc: 14 },
+  { key: "grand", label: "Grand and haughty", dc: 16 },
+  { key: "jolly", label: "Jolly and chatty", dc: 12 },
+  { key: "nervous", label: "Nervous and eager to sell", dc: 10 }
+];
+export const merchantMood = key => MERCHANT_MOODS.find(mood => mood.key === key) ?? MERCHANT_MOODS[0];
+const MERCHANT_NAMES = ["Grimble Featherwick", "Old Mother Hesk", "Tobias Quill", "Zara of the Nine Bazaars", "Brundle Ironpurse", "Madame Ossory", "Pip Copperkettle", "Vasko the Fair"];
+export const merchantName = (salt = 0) => MERCHANT_NAMES[((Number(salt) || 0) % MERCHANT_NAMES.length + MERCHANT_NAMES.length) % MERCHANT_NAMES.length];
+// A deal: { list, price, patience }. A merchant puts up with three bad
+// pitches; after that the price is final.
+export const PATIENCE = 3;
+export const newDeal = list => ({ list: Math.max(1, Math.round(Number(list) || 1)), price: Math.max(1, Math.round(Number(list) || 1)), patience: PATIENCE });
+// One round of haggling. total: the Charisma roll's total; natural: its d20.
+// Returns the new deal and step: big, small, hold, up or final. The price
+// never goes under 60% of the list price or over 125% of it.
+export function haggle(deal, total, natural, dc) {
+  const list = Math.max(1, Number(deal?.list) || 1);
+  const price = Math.max(1, Number(deal?.price) || list);
+  const patience = Number.isFinite(Number(deal?.patience)) ? Number(deal.patience) : PATIENCE;
+  if (patience <= 0) return { deal: { list, price, patience: 0 }, step: "final" };
+  const floor = Math.ceil(list * 0.6);
+  const ceiling = Math.ceil(list * 1.25);
+  const roll = Number(total) || 0;
+  const target = Number(dc) || 15;
+  let change = 0;
+  let lost = 0;
+  if (natural === 20) change = -0.25;
+  else if (natural === 1) { change = 0.1; lost = 1; }
+  else if (roll >= target + 5) change = -0.15;
+  else if (roll >= target) change = -0.08;
+  else if (roll >= target - 4) change = 0;
+  else { change = 0.05; lost = 1; }
+  const moved = Math.max(floor, Math.min(ceiling, Math.round(price + change * list)));
+  const left = patience - lost;
+  const step = left <= 0 ? "final" : moved < price ? (price - moved >= list * 0.12 ? "big" : "small") : moved > price ? "up" : "hold";
+  return { deal: { list, price: moved, patience: Math.max(0, left) }, step };
+}
+export const gp = amount => Math.round(Number(amount) || 0).toLocaleString("en-US") + " gp";
+// Our own lines, one picked per round. {price} and {item}.
+const MERCHANT_LINES = {
+  open: ["Ah, a discerning eye! The {item}, yours for {price}.", "You won't find another {item} this side of the mountains. {price}, and I'm robbing myself.", "Looking at the {item}? {price}. A bargain, truly."],
+  big: ["You drive a hard bargain, friend. Fine! {price}, and not a copper less.", "Gods above, you'll ruin me. {price} for the {item}.", "I like you, so I'll pretend I didn't hear that. {price}."],
+  small: ["Hmm. For you, {price}. But only because I'm in a good mood.", "Very well, very well. {price}.", "A little off, then. {price}."],
+  hold: ["Nice try. Still {price}.", "I've heard better pitches from a goat. {price}.", "The price is the price: {price}."],
+  up: ["Insulting! Now it's {price}.", "Was that meant to charm me? {price}, and mind your manners.", "For that, the price goes up. {price}."],
+  final: ["Enough haggling. {price}, take it or leave it.", "My final word: {price}.", "No more of this. {price}, or be on your way."]
+};
+export function merchantLine(step, item, price, seed = "") {
+  const bank = MERCHANT_LINES[step] ?? MERCHANT_LINES.hold;
+  return bank[hash(seed + ":" + step) % bank.length].replaceAll("{price}", gp(price)).replaceAll("{item}", String(item ?? "wares"));
+}
+// What Claude is told for the merchant's line.
+export function merchantPrompt({ name, mood, item, before, after, step, who = "", said = "" }) {
+  const how = { open: "The stall has just opened: greet the customer and name the price.", big: "The haggle went very well for the player.", small: "The haggle went a little well for the player.", hold: "The haggle didn't move the merchant.", up: "The player's pitch offended the merchant.", final: "The merchant has had enough: this is the final price." }[step] ?? "";
+  const plain = String(said ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+  return ("THE MERCHANT: " + String(name ?? "").slice(0, 60) + ", " + merchantMood(mood).label.toLowerCase() + ".\nTHE ITEM: " + String(item ?? "").slice(0, 60)
+    + (step === "open" ? "" : "\nTHE OLD PRICE: " + gp(before)) + "\nTHE NEW PRICE: " + gp(after)
+    + (who ? "\nTHE CUSTOMER: " + String(who).replace(/^The /, "").slice(0, 40) + (plain ? ", who says: " + plain : "") : "") + "\n" + how).slice(0, 600);
+}
+// The update: the merchant's words and the price tag.
+export function merchantScene(name, line, item, price) {
+  const said = String(line ?? "").replace(/["“”]/g, "").replace(/\s+/g, " ").trim().slice(0, 300);
+  return MERCHANT + String(name ?? "").replace(/\s+/g, " ").trim().slice(0, 60) + ": \"" + said + "\" (" + String(item ?? "").replace(/[():]/g, "").trim().slice(0, 60) + ": " + gp(price) + ")";
+}
+export const dealScene = (who, item, name, price) => MERCHANT + "Deal! " + String(who ?? "").replace(/^The /, "") + " buys the " + String(item ?? "").replace(/[():]/g, "").trim().slice(0, 60) + " from " + String(name ?? "").trim().slice(0, 60) + " for " + gp(price) + ".";
+// A merchant's update read back: { kind: "offer", name, line, item, price }
+// or { kind: "deal", who, item, name, price }.
+export function parseMerchant(text) {
+  const raw = String(text ?? "");
+  if (!raw.startsWith(MERCHANT)) return null;
+  const amount = value => Number(String(value).replace(/,/g, ""));
+  const deal = raw.match(/^🛒 Deal! (.+?) buys the (.+?) from (.+?) for ([\d,]+) gp\.$/u);
+  if (deal) return { kind: "deal", who: deal[1], item: deal[2], name: deal[3], price: amount(deal[4]) };
+  const offer = raw.match(/^🛒 (.+?): "(.*)" \((.+): ([\d,]+) gp\)$/su);
+  return offer ? { kind: "offer", name: offer[1], line: offer[2], item: offer[3], price: amount(offer[4]) } : null;
+}
+// The haggler's Charisma roll from the story: the newest Persuasion,
+// Deception, Intimidation or Charisma roll by that character within `window`.
+// Returns { total, natural } or null.
+export function haggleRoll(actions, name, now = Date.now(), window = 180000) {
+  const rolls = (Array.isArray(actions) ? actions : [])
+    .filter(action => action?.name === name && now - Number(action.created) <= window)
+    .map(action => String(action.text).match(/^🎲 (?:[^:]*\b(?:Persuasion|Deception|Intimidation|Charisma|Cha)\b[^:]*): (-?\d+) \(d20: (\d+)/iu))
+    .filter(Boolean);
+  const last = rolls.at(-1);
+  return last ? { total: Number(last[1]), natural: Number(last[2]) } : null;
+}
+// At most this many Claude lines a table; the built-in lines cover the rest.
+export const MERCHANT_TABLE_LIMIT = 30;
+
+// ── Riddle doors ────────────────────────────────────────────────────────
+// The DM posts a riddle ("🚪 Riddle: …", with how often a hint comes); the
+// host's phone posts each hint when it's due ("🚪 Hint 2: …"), and the end
+// ("🚪 Solved: answer" or "🚪 The answer was: answer"). The TV shows the
+// riddle, the hints so far and a countdown, and opens the door when it's solved.
+export const RIDDLE = "🚪 Riddle: ";
+export const HINT_GAPS = [0, 1, 2, 3]; // minutes between hints (0: the DM gives them)
+export function riddleScene(riddle, every = 2) {
+  const text = String(riddle ?? "").replace(/[ \t]+/g, " ").trim().slice(0, 500);
+  const minutes = HINT_GAPS.includes(Number(every)) ? Number(every) : 2;
+  return text ? RIDDLE + text + "\n(" + (minutes ? "A hint every " + minutes + " minute" + (minutes > 1 ? "s" : "") : "Hints from the DM") + ")" : "";
+}
+export const hintScene = (number, hint) => "🚪 Hint " + number + ": " + String(hint ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+export const solvedScene = (answer, solved = true) => (solved ? "🚪 Solved: " : "🚪 The answer was: ") + String(answer ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+// The riddle in play from the scenes (oldest first): { id, riddle, every,
+// created, hints: [..], lastAt, solved: true|false|null, answer }. null when
+// the newest riddle-door update isn't among the latest few, so an old riddle
+// doesn't come back.
+export function riddleNow(scenes, text = scene => scene.text) {
+  const list = Array.isArray(scenes) ? scenes : [];
+  let start = -1;
+  for (let index = list.length - 1; index >= 0 && index >= list.length - 12; index--) {
+    if (String(text(list[index])).startsWith(RIDDLE)) { start = index; break; }
+  }
+  if (start < 0) return null;
+  const first = String(text(list[start]));
+  const body = first.slice(RIDDLE.length);
+  const every = Number(body.match(/\n\(A hint every (\d) minutes?\)$/)?.[1] ?? 0);
+  const riddle = { id: list[start].id, riddle: body.replace(/\n\((?:A hint every \d minutes?|Hints from the DM)\)$/, "").trim(), every, created: Number(list[start].created) || 0, hints: [], lastAt: Number(list[start].created) || 0, solved: null, answer: "" };
+  for (const scene of list.slice(start + 1)) {
+    const line = String(text(scene));
+    const hint = line.match(/^🚪 Hint \d+: (.+)$/su);
+    const end = line.match(/^🚪 (Solved|The answer was): (.+)$/u);
+    if (hint) { riddle.hints.push(hint[1].trim()); riddle.lastAt = Number(scene.created) || riddle.lastAt; }
+    else if (end) { riddle.solved = end[1] === "Solved"; riddle.answer = end[2].trim(); }
+  }
+  return riddle;
+}
+// Our own riddles for when Claude is off, each with three hints.
+export const RIDDLES = [
+  { riddle: "I have a mouth but never eat,\nI have a bed but never sleep,\nI run for leagues but have no feet.\nWhat am I?", answer: "A river", hints: ["You'd cross me with a bridge or a boat.", "I start in the mountains and end in the sea.", "Fish call me home."] },
+  { riddle: "The more of me you take,\nthe more you leave behind.\nWhat am I?", answer: "Footsteps", hints: ["You're making them right now, walking to this door.", "Trackers follow them.", "Mud and snow show them best."] },
+  { riddle: "I am always ahead of you,\nbut you will never catch me.\nWhat am I?", answer: "Tomorrow", hints: ["Wait a little and I'll still be waiting.", "Every night you think you'll reach me.", "Yesterday was once me."] },
+  { riddle: "Feed me and I live,\ngive me drink and I die.\nWhat am I?", answer: "Fire", hints: ["Wizards are fond of throwing me.", "I am hungriest for dry wood.", "A bucket of water is my end."] },
+  { riddle: "I have keys but open no locks,\nI have space but hold no room,\nyou can enter, but never go inside.\nWhat am I?", answer: "A keyboard", hints: ["The gnomes of the artificers' guild tap at me all day.", "Letters live on my back.", "Press me and words appear."] },
+  { riddle: "I speak without a mouth\nand hear without ears.\nI have no body, but I come alive in caves.\nWhat am I?", answer: "An echo", hints: ["Shout into this hall and you'll meet me.", "I only ever repeat you.", "Mountains give me back to you."] },
+  { riddle: "I can be cracked, made, told and played.\nWhat am I?", answer: "A joke", hints: ["Bards and jesters keep me ready.", "When I'm good, you laugh.", "A pun is my smallest cousin."] },
+  { riddle: "I fall but never break,\nI break but never fall.\nWe are two. Name us both.", answer: "Night and day", hints: ["Look to the sky.", "One of us falls each evening.", "The other breaks each morning, at dawn."] },
+  { riddle: "The one who makes me sells me.\nThe one who buys me never uses me.\nThe one who uses me never knows.\nWhat am I?", answer: "A coffin", hints: ["A gloomy trade, but someone must do it.", "Gravediggers know me well.", "The undead climb out of me."] },
+  { riddle: "What has roots no one sees,\nis taller than trees,\nup, up it goes,\nand yet never grows?", answer: "A mountain", hints: ["Dwarves carve their halls inside me.", "Snow sits on my head all year.", "You'd climb me, not chop me."] }
+];
+export const builtInRiddle = (salt = 0) => RIDDLES[((Number(salt) || 0) % RIDDLES.length + RIDDLES.length) % RIDDLES.length];
+// What Claude is told when the DM asks for a riddle.
+export const riddlePrompt = (idea = "") => ("A riddle the party must answer now, fitting the current scene." + (String(idea ?? "").trim() ? " The DM adds: " + String(idea).replace(/\s+/g, " ").trim().slice(0, 400) : "")).slice(0, 600);
+
+// ── The bard's ballad ───────────────────────────────────────────────────
+// A short song about the night, posted as "🎶 Title" and its lines; the TV
+// shows it line by line while it's read aloud in the narrator's voice.
+export const BALLAD = "🎶 ";
+export function balladScene(title, lines) {
+  const verse = (Array.isArray(lines) ? lines : String(lines ?? "").split("\n")).map(line => String(line).replace(/[ \t]+/g, " ").trim()).filter(Boolean).slice(0, 20);
+  if (!verse.length) return "";
+  return (BALLAD + (String(title ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || "The Ballad of Tonight") + "\n" + verse.join("\n")).slice(0, 1500);
+}
+export function parseBallad(text) {
+  const raw = String(text ?? "");
+  if (!raw.startsWith(BALLAD)) return null;
+  const [first, ...rest] = raw.split("\n");
+  const lines = rest.map(line => line.trim()).filter(Boolean);
+  return lines.length ? { title: first.slice(BALLAD.length).trim(), lines } : null;
+}
+// What Claude is told: the awards the app counted, as a nudge.
+export function balladPrompt(awards = [], idea = "") {
+  const list = (Array.isArray(awards) ? awards : []).map(award => String(award?.text ?? award ?? "").replace(/\s+/g, " ").trim()).filter(Boolean).join("; ");
+  return ("Write tonight's ballad." + (list ? " Tonight's awards from the app: " + list + "." : "") + (String(idea ?? "").trim() ? " The DM adds: " + String(idea).trim() : "")).slice(0, 600);
+}
+// A ballad from the night's awards, for when Claude is off. awards: the
+// stats' awards ({ text } lines like "⚔️ Heavy Hitter: Roan (31 damage dealt)").
+export function builtInBallad(title, names, awards = []) {
+  const heroes = (Array.isArray(names) ? names : []).map(name => String(name).replace(/^The /, "")).filter(Boolean);
+  const parsed = parseAwards(AWARDS_HEAD + "\n" + (Array.isArray(awards) ? awards : []).map(award => award?.text ?? award).join("\n")) ?? [];
+  const lines = ["Gather round and hear the tale the dice told us tonight,", "Of " + (heroes.length > 1 ? heroes.slice(0, -1).join(", ") + " and " + heroes.at(-1) : heroes[0] ?? "our heroes") + ", who stood up to the fight."];
+  for (const award of parsed.slice(0, 6)) lines.push("Sing of " + award.name + ", crowned " + award.title + (award.why ? " for " + award.why : "") + ",");
+  if (parsed.length) lines.push("And let the bards argue which deed shone the most.");
+  lines.push("So raise your cups and roll once more, the night is nearly through,", "The story isn't over yet: next time, it's up to you.");
+  return { title: "The Ballad of " + (String(title ?? "").trim() || "Tonight"), lines };
+}

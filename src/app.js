@@ -3,6 +3,7 @@ import { createMusic } from "./music.js";
 import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
+import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
 import { naturalRoll, cinematicLine, cinematicTitle, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
@@ -764,6 +765,8 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   if (!cached && asHost) writeFlourishes(fresh);
   if (!cached && asHost) checkBosses();
   if (asHost && $("boss").open) drawBossForm();
+  if (asHost && $("shop").open) drawShop();
+  if (asHost && $("riddle").open) drawRiddle();
   if (asHost) { drawFlourish(); if ($("loot").open) drawLootForm(); if ($("whisper").open) drawWhisperForm(); }
   if (boardMode) drawBoardMood(cached); else { drawMoodBar(); drawSecrets(cached); }
   drawInventory();
@@ -4299,6 +4302,283 @@ function checkBosses() {
   if (!$("boss-title").value.trim()) $("boss-title").value = bossTitle(boss.name);
   statusPop("👑 " + boss.name + " looks like a boss. Open 👑 Boss entrance to give them a walkout on the TV.", "gold", true);
 }
+
+// ── The haggling merchant (DM): a stall the players haggle at out loud. The
+// app moves the price by each Charisma roll; the merchant answers in their
+// own voice (Claude's line when allowed, inside its own cap, else ours). ──
+const SHOP_KEY = () => "dnd-shop:" + room;
+const shopAiOn = () => storage.get(SHOP_KEY() + ":ai") !== "0";
+const shopUsed = () => Number(storage.get(SHOP_KEY() + ":count") ?? 0);
+let shopSalt = Math.floor(Math.random() * 100);
+const shopStall = () => readJson(SHOP_KEY(), null);
+let shopBusy = false;
+function drawShop() {
+  const mood = $("shop-mood");
+  if (!mood.options.length) mood.replaceChildren(...MERCHANT_MOODS.map(entry => new Option(entry.label + " (DC " + entry.dc + ")", entry.key)));
+  const claude = Boolean(state?.ai) && Boolean(backend.dmAsk);
+  $("shop-ai").checked = shopAiOn();
+  $("shop-ai").disabled = !claude;
+  const names = (state?.party ?? []).map(member => member.name);
+  if ($("shop-who").dataset.names !== JSON.stringify(names)) {
+    const kept = $("shop-who").value;
+    $("shop-who").dataset.names = JSON.stringify(names);
+    $("shop-who").replaceChildren(...names.map(name => new Option(name.replace(/^The /, ""), name)));
+    if (names.includes(kept)) $("shop-who").value = kept;
+  }
+  const stall = shopStall();
+  $("shop-form").hidden = Boolean(stall);
+  $("shop-haggle").hidden = !stall;
+  if (stall) {
+    $("shop-deal").textContent = "🛒 " + stall.name + ": " + stall.item + " at " + gp(stall.price) + " (list " + gp(stall.list) + ")" + (stall.patience <= 0 ? ", final price" : ", patience " + "●".repeat(stall.patience) + "○".repeat(PATIENCE - stall.patience));
+    $("shop-go").disabled = stall.patience <= 0 || shopBusy;
+    $("shop-sold").disabled = $("shop-close").disabled = shopBusy;
+    fillShopRoll();
+  }
+  if (!$("shop-status").dataset.busy) setText("shop-status", !claude ? "Claude is off at this table, so the merchant uses built-in lines." : shopUsed() ? shopUsed() + " of " + MERCHANT_TABLE_LIMIT + " Claude merchant lines used at this table." : "");
+}
+// The haggler's newest Charisma roll fills the boxes (once per roll).
+function fillShopRoll() {
+  const found = haggleRoll(state?.actions, $("shop-who").value);
+  const key = found ? $("shop-who").value + ":" + found.total + ":" + found.natural : "";
+  if (!found || $("shop-roll").dataset.filled === key) return;
+  $("shop-roll").dataset.filled = key;
+  $("shop-roll").value = found.total;
+  $("shop-nat").value = found.natural;
+}
+$("shop").ontoggle = () => { if ($("shop").open) drawShop(); };
+$("shop-ai").onchange = () => storage.set(SHOP_KEY() + ":ai", $("shop-ai").checked ? "1" : "0");
+$("shop-who").onchange = () => { $("shop-roll").dataset.filled = ""; $("shop-roll").value = $("shop-nat").value = ""; fillShopRoll(); };
+$("shop-name-pick").onclick = () => { $("shop-name").value = merchantName(shopSalt++); };
+// The merchant's words: Claude's (one short line, on the cheap model, under
+// its own cap) when the host lets it, else one of ours.
+async function merchantSays(stall, step, before, who = "", said = "") {
+  const ours = merchantLine(step, stall.item, stall.price, stall.name + stall.price + who + Date.now());
+  if (!shopAiOn() || !state?.ai || !backend.dmAsk || shopUsed() >= MERCHANT_TABLE_LIMIT) return ours;
+  try {
+    const { line } = await backend.dmAsk(room, "merchant", merchantPrompt({ name: stall.name, mood: stall.mood, item: stall.item, before, after: stall.price, step, who, said }));
+    if (!line) return ours;
+    storage.set(SHOP_KEY() + ":count", String(shopUsed() + 1));
+    return line;
+  } catch {
+    return ours;
+  }
+}
+// One merchant request at a time: a second tap waits for the first to post.
+async function shopPost(work) {
+  if (shopBusy) return;
+  shopBusy = true;
+  $("shop-status").dataset.busy = "1";
+  for (const button of $("shop").querySelectorAll("button")) button.disabled = true;
+  $("shop-status").textContent = "The merchant is thinking…";
+  try {
+    $("shop-status").textContent = await work();
+    sync();
+  } catch (error) {
+    $("shop-status").textContent = error.message;
+  } finally {
+    shopBusy = false;
+    delete $("shop-status").dataset.busy;
+    for (const button of $("shop").querySelectorAll("button")) button.disabled = false;
+    drawShop();
+  }
+}
+$("shop-form").onsubmit = event => {
+  event.preventDefault();
+  const list = Number($("shop-price").value);
+  const item = $("shop-item").value.replace(/\s+/g, " ").trim();
+  if (!item || !(list >= 1)) { $("shop-status").textContent = "Give the item and its list price."; return; }
+  const stall = { name: $("shop-name").value.trim() || merchantName(shopSalt++), mood: $("shop-mood").value, item, ...newDeal(list) };
+  shopPost(async () => {
+    const line = await merchantSays(stall, "open", stall.price);
+    await backend.postScene(room, merchantScene(stall.name, line, stall.item, stall.price));
+    storage.set(SHOP_KEY(), JSON.stringify(stall));
+    return "🛒 " + stall.name + "'s stall is open on the TV. Have a player roll Persuasion, Deception or Intimidation, then tap Haggle.";
+  });
+};
+$("shop-go").onclick = () => {
+  if (shopBusy) return;
+  const stall = shopStall();
+  const total = $("shop-roll").value.trim();
+  if (!stall) return;
+  if (!total) { $("shop-status").textContent = "Enter their roll total first."; return; }
+  const who = $("shop-who").value;
+  const natural = Number($("shop-nat").value) || null;
+  const { deal, step } = haggle(stall, Number(total), natural, merchantMood(stall.mood).dc);
+  const before = stall.price;
+  const next = { ...stall, ...deal };
+  shopPost(async () => {
+    const line = await merchantSays(next, step, before, who, $("shop-pitch").value);
+    await backend.postScene(room, merchantScene(next.name, line, next.item, next.price));
+    storage.set(SHOP_KEY(), JSON.stringify(next));
+    $("shop-pitch").value = "";
+    return (next.price < before ? "Down to " : next.price > before ? "Up to " : "Still ") + gp(next.price) + (step === "final" ? ". That's the final price." : ".");
+  });
+};
+$("shop-sold").onclick = () => {
+  const stall = shopStall();
+  if (!stall) return;
+  shopPost(async () => {
+    await backend.postScene(room, dealScene($("shop-who").value || "The party", stall.item, stall.name, stall.price));
+    storage.remove(SHOP_KEY());
+    return "🤝 Sold for " + gp(stall.price) + ". Take the gold off their sheet and add the item.";
+  });
+};
+$("shop-close").onclick = () => {
+  if (shopBusy) return;
+  storage.remove(SHOP_KEY());
+  $("shop-status").textContent = "The stall is closed.";
+  drawShop();
+};
+
+// ── Riddle door (DM): a riddle on the TV with hints on a timer. The answer
+// and the hints stay on this phone until they're needed. ──
+const RIDDLE_KEY = () => "dnd-riddle:" + room;
+let riddleSalt = Math.floor(Math.random() * RIDDLES.length);
+let riddleBusy = false;
+const riddleKept = () => readJson(RIDDLE_KEY(), null);
+// The riddle this phone posted, if it's the one in play.
+function riddleLive() {
+  const kept = riddleKept();
+  const now = riddleNow(state?.scenes ?? []);
+  return kept && now && now.riddle === kept.riddle ? { kept, now } : null;
+}
+function drawRiddle() {
+  const live = riddleLive();
+  const open = live && live.now.solved === null;
+  $("riddle-live").hidden = !open;
+  if (open) {
+    const left = live.kept.hints.length - live.now.hints.length;
+    $("riddle-now").textContent = "🚪 On the TV. Answer: " + live.kept.answer + ". " + (left > 0 ? left + " hint" + (left > 1 ? "s" : "") + " to come" + (live.now.every ? ", the next one by itself" : "") + "." : "No hints left.");
+    $("riddle-hint").disabled = left <= 0 || riddleBusy;
+  }
+}
+function riddleDraft(found) {
+  $("riddle-text").value = found.riddle;
+  $("riddle-answer").value = found.answer;
+  $("riddle-hints").value = (found.hints ?? []).join("\n");
+  $("riddle-draft").hidden = false;
+}
+$("riddle").ontoggle = () => { if ($("riddle").open) drawRiddle(); };
+$("riddle-builtin").onclick = () => { riddleDraft(builtInRiddle(riddleSalt++)); $("riddle-status").textContent = "A classic, ready to change if you like."; };
+$("riddle-form").onsubmit = async event => {
+  event.preventDefault();
+  if (!state?.ai || !backend.dmAsk) { riddleDraft(builtInRiddle(riddleSalt++)); $("riddle-status").textContent = "Claude is off at this table, so here's a classic."; return; }
+  const button = event.submitter;
+  button.disabled = true;
+  $("riddle-status").textContent = "Claude is writing a riddle for this scene…";
+  try {
+    riddleDraft(await backend.dmAsk(room, "riddle", riddlePrompt($("riddle-idea").value), dmTableState()));
+    $("riddle-status").textContent = "Read it over, change anything, then put it on the TV.";
+  } catch (error) {
+    $("riddle-status").textContent = (error.status === 429 ? "Claude's busy (" + error.message + "). " : "Couldn't write one: " + error.message + " ") + "Try again, or use a classic.";
+  } finally {
+    button.disabled = false;
+  }
+};
+$("riddle-post").onclick = async () => {
+  const every = Number($("riddle-every").value);
+  const text = riddleScene($("riddle-text").value, every);
+  const answer = $("riddle-answer").value.replace(/\s+/g, " ").trim();
+  if (!text || !answer) { $("riddle-status").textContent = "The riddle needs its words and an answer."; return; }
+  $("riddle-post").disabled = true;
+  try {
+    await backend.postScene(room, text);
+    const hints = $("riddle-hints").value.split("\n").map(line => line.trim()).filter(Boolean).slice(0, 5);
+    storage.set(RIDDLE_KEY(), JSON.stringify({ riddle: riddleNow([{ id: 0, text }]).riddle, answer, hints }));
+    $("riddle-draft").hidden = true;
+    $("riddle-status").textContent = "🚪 The riddle is on the TV." + (every && hints.length ? " Hints come every " + every + " minute" + (every > 1 ? "s" : "") + " while your phone has the table open." : "");
+    await sync();
+  } catch (error) {
+    $("riddle-status").textContent = error.message;
+  } finally {
+    $("riddle-post").disabled = false;
+    drawRiddle();
+  }
+};
+async function riddlePostNext(why) {
+  const live = riddleLive();
+  if (!live || live.now.solved !== null || riddleBusy) return;
+  const hint = live.kept.hints[live.now.hints.length];
+  if (!hint) return;
+  riddleBusy = true;
+  try {
+    await backend.postScene(room, hintScene(live.now.hints.length + 1, hint));
+    if (why) $("riddle-status").textContent = why;
+    await sync();
+  } catch (error) {
+    $("riddle-status").textContent = error.message;
+  } finally {
+    riddleBusy = false;
+    drawRiddle();
+  }
+}
+async function riddleEnd(solved) {
+  const live = riddleLive();
+  if (!live) return;
+  try {
+    await backend.postScene(room, solvedScene(live.kept.answer, solved));
+    storage.remove(RIDDLE_KEY());
+    $("riddle-status").textContent = solved ? "🎉 The door swings open on the TV." : "The answer is on the TV.";
+    await sync();
+  } catch (error) {
+    $("riddle-status").textContent = error.message;
+  } finally {
+    drawRiddle();
+  }
+}
+$("riddle-hint").onclick = () => riddlePostNext("💡 Hint posted.");
+$("riddle-solved").onclick = () => riddleEnd(true);
+$("riddle-reveal").onclick = () => riddleEnd(false);
+// The hint timer: the host's phone posts the next hint when it's due.
+setInterval(() => {
+  if (!isHost || !state || ended) return;
+  const live = riddleLive();
+  if (!live || live.now.solved !== null || !live.now.every) return;
+  if (Date.now() - live.now.lastAt >= live.now.every * 60000) riddlePostNext("");
+}, 5000);
+
+// ── The bard's ballad (DM): a short song about tonight, from Claude when it's
+// on (counted like the other DM tools) or built from the night's awards. ──
+$("ballad-write").onclick = async () => {
+  $("ballad-write").disabled = true;
+  $("ballad-status").textContent = "Tuning the lute…";
+  try {
+    const log = backend.sessionLog ? await backend.sessionLog(room).catch(() => null) : null;
+    const names = (state?.party ?? []).map(member => member.name);
+    const awards = sessionStats(log?.actions ?? state?.actions ?? [], names).awards;
+    let song = null;
+    if (state?.ai && backend.dmAsk) {
+      try {
+        song = await backend.dmAsk(room, "ballad", balladPrompt(awards, $("ballad-idea").value), dmTableState());
+      } catch (error) {
+        $("ballad-status").textContent = "Claude couldn't write it (" + error.message + "), so here's the bard's own.";
+      }
+    }
+    const fromClaude = Boolean(song?.lines?.length);
+    if (!fromClaude) song = builtInBallad("", names, awards);
+    $("ballad-title").value = song.title;
+    $("ballad-lines").value = song.lines.join("\n");
+    $("ballad-draft").hidden = false;
+    if (fromClaude || !/couldn't/.test($("ballad-status").textContent)) $("ballad-status").textContent = (fromClaude ? "" : "Claude is off at this table, so the bard wrote one from tonight's awards. ") + "Read it over, then sing it on the TV.";
+  } finally {
+    $("ballad-write").disabled = false;
+  }
+};
+$("ballad-post").onclick = async () => {
+  const text = balladScene($("ballad-title").value, $("ballad-lines").value);
+  if (!text) { $("ballad-status").textContent = "The ballad needs some lines."; return; }
+  $("ballad-post").disabled = true;
+  try {
+    await backend.postScene(room, text);
+    $("ballad-status").textContent = "🎶 The ballad is playing on the TV.";
+    $("ballad-draft").hidden = true;
+    sync();
+  } catch (error) {
+    $("ballad-status").textContent = error.message;
+  } finally {
+    $("ballad-post").disabled = false;
+  }
+};
 
 function statusPop(text, tone, mine = false) {
   const box = $("status-pops");
@@ -8277,12 +8557,15 @@ function boardShow(item) {
 function nextShow() {
   const item = board.shows.shift();
   board.show = item ?? null;
-  $("board-cine").hidden = $("board-loot").hidden = $("board-boss").hidden = $("board-death").hidden = true;
+  $("board-cine").hidden = $("board-loot").hidden = $("board-boss").hidden = $("board-death").hidden = $("board-door").hidden = $("board-ballad").hidden = true;
+  clearTimeout(board.balladTimer);
   if (!item) return;
-  const box = $({ cine: "board-cine", loot: "board-loot", boss: "board-boss", death: "board-death" }[item.type]);
+  const box = $({ cine: "board-cine", loot: "board-loot", boss: "board-boss", death: "board-death", door: "board-door", ballad: "board-ballad" }[item.type]);
   void box.offsetWidth; // replay the animation
   if (item.type === "boss") showBoss(item);
   else if (item.type === "death") showDeath(item);
+  else if (item.type === "door") showDoor(item);
+  else if (item.type === "ballad") showBallad(item);
   else if (item.type === "cine") {
     box.className = "board-cine" + (item.roll.face === 1 ? " is-fumble" : "");
     $("board-cine-title").textContent = cinematicTitle(item.roll);
@@ -8304,9 +8587,82 @@ function nextShow() {
     setTimeout(() => { if (board.show === item) showSay(item.who + " found " + item.item + "!"); }, 2300);
   }
   box.hidden = false;
-  setTimeout(() => { if (board.show === item) nextShow(); }, SHOW_MS[item.type] ?? 8000);
+  setTimeout(() => { if (board.show === item) nextShow(); }, item.ms ?? SHOW_MS[item.type] ?? 8000);
 }
-const SHOW_MS = { cine: 7500, loot: 8500, boss: 9000, death: 7500 };
+const SHOW_MS = { cine: 7500, loot: 8500, boss: 9000, death: 7500, door: 7000 };
+// A riddle solved (or given up): the door swings open on the answer.
+function showDoor(item) {
+  $("board-door").className = "board-door" + (item.solved ? "" : " is-revealed");
+  $("board-door-word").textContent = item.solved ? "Solved!" : "The answer was";
+  $("board-door-answer").textContent = item.answer;
+  if (boardSoundOn()) { boom(); setTimeout(() => { if (board.show === item && item.solved) SOUNDS.gold(); }, 1800); }
+}
+// The ballad: the lines light up one at a time while the narrator reads it.
+const BALLAD_LINE_MS = 3600;
+function showBallad(item) {
+  $("board-ballad-title").textContent = item.title;
+  const lines = item.lines.map(line => element("p", "", line));
+  lines.forEach((line, index) => { if (index >= 6) line.className = "is-off"; });
+  renderInto($("board-ballad-lines"), lines);
+  let at = 0;
+  // A moving window of lines, so a long ballad never runs off the screen.
+  const WINDOW = 6;
+  const step = () => {
+    if (board.show !== item) return;
+    const start = Math.max(0, Math.min(at - 2, lines.length - WINDOW));
+    lines.forEach((line, index) => { line.className = (index < at ? "is-sung" : index === at ? "is-now" : "") + (index < start || index >= start + WINDOW ? " is-off" : ""); });
+    at++;
+    if (at <= lines.length) board.balladTimer = setTimeout(step, BALLAD_LINE_MS);
+  };
+  board.balladTimer = setTimeout(step, 1800);
+}
+// The merchant's price tag, while the newest update is theirs; the old price
+// struck through when it moves.
+function drawShopTag(latest, first) {
+  const deal = !ended && latest ? parseMerchant(latest.text) : null;
+  $("board-shop").hidden = !deal;
+  if (!deal) return;
+  const earlier = state.scenes.slice(0, -1).map(scene => parseMerchant(scene.text)).filter(entry => entry?.kind === "offer" && entry.item === deal.item && entry.name === deal.name).at(-1);
+  const was = deal.kind === "offer" && earlier && earlier.price !== deal.price ? earlier.price : null;
+  $("board-shop-name").textContent = deal.name;
+  $("board-shop-item").textContent = deal.item;
+  $("board-shop-was").textContent = was ? gp(was) : "";
+  $("board-shop-price").textContent = gp(deal.price);
+  $("board-shop-price").className = was ? (deal.price < was ? "is-down" : "is-up") : "";
+  $("board-shop-sold").hidden = deal.kind !== "deal";
+  if (!first && boardSoundOn()) {
+    if (deal.kind === "deal") SOUNDS.gold();
+    else if (was && deal.price < was) SOUNDS.dice();
+    else if (was) SOUNDS.dark();
+  }
+}
+// The riddle in play fills the stage while the newest update is the riddle
+// door's, with the hints so far and a countdown to the next one.
+board.riddleTimer = 0;
+function drawRiddleBoard(latest) {
+  const now = !ended && latest && String(latest.text).startsWith("🚪 ") ? riddleNow(state.scenes) : null;
+  const open = now && now.solved === null;
+  $("board-riddle").hidden = !open;
+  board.riddle = open ? now : null;
+  if (!open) { clearInterval(board.riddleTimer); board.riddleTimer = 0; return; }
+  $("board-riddle-text").textContent = now.riddle;
+  if ($("board-riddle-hints").dataset.key !== now.id + ":" + now.hints.length) {
+    $("board-riddle-hints").dataset.key = now.id + ":" + now.hints.length;
+    renderInto($("board-riddle-hints"), now.hints.map(hint => element("li", "", hint)));
+  }
+  const tick = () => {
+    const riddle = board.riddle;
+    if (!riddle) return;
+    const clock = $("board-riddle-clock");
+    if (!riddle.every || riddle.hints.length >= 3) { clock.textContent = riddle.every ? "Think hard…" : ""; clock.className = "riddle-clock"; return; }
+    const left = Math.max(0, riddle.lastAt + riddle.every * 60000 - Date.now());
+    const seconds = Math.ceil(left / 1000);
+    clock.textContent = left ? "Next hint in " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0") : "A hint is on its way…";
+    clock.className = "riddle-clock" + (left < 15000 ? " is-close" : "");
+  };
+  tick();
+  if (!board.riddleTimer) board.riddleTimer = setInterval(tick, 1000);
+}
 // A boss's walkout: the lights sweep, the name slams in, then the title and
 // the entrance line. The update itself is read aloud like any other.
 function showBoss(item) {
@@ -8748,9 +9104,16 @@ function drawBoard() {
     // A boss's walkout plays once, when the DM posts it.
     const boss = !ended && !first && latest ? parseBoss(sceneText(latest)) : null;
     if (boss) boardShow({ type: "boss", ...boss });
+    // A merchant's price tag; a riddle door opening; the bard's ballad.
+    drawShopTag(latest, first);
+    const door = !ended && !first && latest ? String(latest.text).match(/^🚪 (Solved|The answer was): (.+)$/u) : null;
+    if (door) boardShow({ type: "door", solved: door[1] === "Solved", answer: door[2] });
+    const ballad = !ended && !first && latest ? parseBallad(latest.text) : null;
+    if (ballad) boardShow({ type: "ballad", ...ballad, ms: 3000 + ballad.lines.length * BALLAD_LINE_MS + 2500 });
     board.passages = ended ? ["The session has ended."] : picture ? [picture.caption || "A handout from the DM"] : recap ? scenePassages(recap.body || "…") : scenePassages(sceneText(latest) || "Waiting for the DM.");
     boardPage(0);
   }
+  drawRiddleBoard(latest);
   const before = state.scenes.at(-2);
   $("board-previously").hidden = !before;
   const beforeText = before ? sceneText(before) : "";

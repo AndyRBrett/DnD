@@ -87,6 +87,16 @@ async function dmAsk(request, db, room, code, env, body) {
       return json({ error: error instanceof AdviceError ? error.message : "Claude could not answer. Try again." }, 502);
     }
   }
+  // A merchant's line (the app has already set the price) works the same way.
+  if (body.mode === MERCHANT_MODE) {
+    try {
+      const response = await fetch(CLAUDE_URL, { ...merchantRequest(env.ANTHROPIC_API_KEY, prompt), signal: AbortSignal.timeout(30000) });
+      return json(await readMerchant(response, logTokens("merchant")));
+    } catch (error) {
+      if (!(error instanceof AdviceError)) console.error(error);
+      return json({ error: error instanceof AdviceError ? error.message : "Claude could not answer. Try again." }, 502);
+    }
+  }
   const { results } = await db.prepare("SELECT id, text, created FROM scenes WHERE code = ? ORDER BY id DESC LIMIT 400").bind(code).all();
   const party = JSON.parse(room.party).map(member => ({ name: member.name, role: member.role }));
   const table = typeof body.table === "string" ? body.table.slice(0, 3000) : "";
@@ -103,7 +113,7 @@ async function dmAsk(request, db, room, code, env, body) {
     // A level-up reads the full sheets (dmRequest sends only the one it names).
     const asked = body.mode === "levelup" ? importHistory(JSON.parse(room.party)).map(member => ({ name: member.name, role: member.role, moves: member.moves })) : party;
     const response = await fetch(CLAUDE_URL, { ...dmRequest(env.ANTHROPIC_API_KEY, body.mode, { scenes, actions, party: asked, prompt, table, recap }), signal: AbortSignal.timeout(60000) });
-    const read = { enemies: readEnemies, adventure: readAdventure, character: readCharacter, chapter: readChapter, levelup: readLevelup }[body.mode] ?? readDmHelp;
+    const read = { enemies: readEnemies, adventure: readAdventure, character: readCharacter, chapter: readChapter, levelup: readLevelup, riddle: readRiddle, ballad: readBallad }[body.mode] ?? readDmHelp;
     return json(await read(response, logTokens(body.mode)));
   } catch (error) {
     if (!(error instanceof AdviceError)) console.error(error);
@@ -205,7 +215,7 @@ const endpoints = {
   async advise(request, db, room, code, env) {
     if (!env.ANTHROPIC_API_KEY) return json({ error: "Claude suggestions are off on this server." }, 404);
     const body = await request.json();
-    if (DM_TOOL_MODES.includes(body.mode) || body.mode === "run" || body.mode === FLOURISH_MODE) return await dmAsk(request, db, room, code, env, body);
+    if (DM_TOOL_MODES.includes(body.mode) || body.mode === "run" || body.mode === FLOURISH_MODE || body.mode === MERCHANT_MODE) return await dmAsk(request, db, room, code, env, body);
     const index = Number(body.character);
     const party = importHistory(JSON.parse(room.party));
     const character = party[index];
