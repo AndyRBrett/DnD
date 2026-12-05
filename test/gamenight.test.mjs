@@ -116,10 +116,11 @@ test("the mood meter: counts, a score from groans to cheers, and words for the T
 });
 
 test("whispers: only this character's unopened ones, and Claude's draft cleaned to send", () => {
-  const whispers = [{ id: 3, character: 1, text: "c" }, { id: 1, character: 1, text: "a" }, { id: 2, character: 0, text: "b" }];
-  assert.deepEqual(newWhispers(whispers, 1, 0).map(whisper => whisper.id), [1, 3]);
-  assert.deepEqual(newWhispers(whispers, 1, 1).map(whisper => whisper.id), [3]);
+  const whispers = [{ id: 3, character: 1, name: "Roan", text: "c" }, { id: 1, character: 1, name: "Roan", text: "a" }, { id: 2, character: 0, name: "Dum Dum", text: "b" }];
+  assert.deepEqual(newWhispers(whispers, "Roan", 0).map(whisper => whisper.id), [1, 3]);
+  assert.deepEqual(newWhispers(whispers, "Roan", 1).map(whisper => whisper.id), [3]);
   assert.deepEqual(newWhispers(whispers, null, 0), []);
+  assert.deepEqual(newWhispers([{ id: 4, character: 1, text: "no name" }], "Roan", 0), [], "never by index alone");
   const prompt = whisperPrompt("The White Wizard", "the  amulet glows");
   assert.match(prompt, /^Write a secret whisper for White Wizard only/);
   assert.match(prompt, /The DM's idea: the amulet glows$/);

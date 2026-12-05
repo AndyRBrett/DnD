@@ -551,7 +551,7 @@ test("keep a table open: the host takes it off the 3-day limit, and every expiry
 test("migration 0033: whispers only to the caller's own character or the host, mood taps rate-limited and anonymous", async () => {
   const sql = await read("supabase/migrations/0033_dnd_whispers_mood.sql");
   assert.match(sql, /create or replace function public\.dnd_whisper_send[\s\S]*?dnd_host_room\(p_code\)/);
-  assert.match(sql, /r\.host_id = uid or w\.character = mine/);
+  assert.match(sql, /r\.host_id = uid or \(mine is not null and w\.name = r\.party -> mine ->> 'name'\)/, "by name, so a roster change can't pass one on");
   assert.match(sql, /select character into mine from public\.dnd_presence where code = r\.code and account = uid/);
   assert.match(sql, /interval '1 second'/);
   assert.doesNotMatch(sql.slice(sql.indexOf("'mood', coalesce"), sql.lastIndexOf("end $$")), /account/, "taps never say who");

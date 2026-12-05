@@ -2,7 +2,7 @@ import { recommend, coachingPrompt, partyPrompt, characterAbilities, withoutSpen
 import { createMusic } from "./music.js";
 import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
-import { naturalRoll, cinematicLine, cinematicTitle, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperPrompt, whisperFromAnswer } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -3957,8 +3957,8 @@ const WHISPER_SEEN = () => "dnd-whisper-seen:" + room;
 const whisperQueue = [];
 function drawSecrets(cached) {
   const all = Array.isArray(state?.whispers) ? state.whispers : null;
-  const me = myIndex();
-  const mine = all && me !== null && !isHost ? all.filter(whisper => whisper.character === me) : [];
+  const me = myIndex() === null ? null : partyName(myIndex()) ?? null;
+  const mine = all && me && !isHost ? all.filter(whisper => whisperFor(whisper, me)) : [];
   $("secrets").hidden = !mine.length;
   const list = mine.slice(-5).reverse();
   if (JSON.stringify(list.map(whisper => whisper.id)) !== $("secrets-list").dataset.ids) {
@@ -4004,7 +4004,7 @@ function drawWhisperForm() {
   const sent = (Array.isArray(state?.whispers) ? state.whispers : []).slice(-5).reverse();
   if (JSON.stringify(sent.map(whisper => whisper.id)) !== $("whisper-sent").dataset.ids) {
     $("whisper-sent").dataset.ids = JSON.stringify(sent.map(whisper => whisper.id));
-    $("whisper-sent").replaceChildren(...sent.map(whisper => element("li", "", "To " + (partyName(whisper.character) ?? "?").replace(/^The /, "") + ": " + whisper.text)));
+    $("whisper-sent").replaceChildren(...sent.map(whisper => element("li", "", "To " + String(whisper.name ?? "?").replace(/^The /, "") + ": " + whisper.text)));
   }
 }
 $("whisper").ontoggle = () => { if ($("whisper").open) drawWhisperForm(); };

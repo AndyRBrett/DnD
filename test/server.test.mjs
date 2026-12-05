@@ -399,6 +399,15 @@ test("secret whispers reach only the phone playing that character, and the DM; m
   assert.deepEqual((await call(room)).body.whispers, [], "nor the TV, signed in as no one");
   assert.equal((await call(room, { headers: { "x-table-host": host } })).body.whispers.length, 1, "the DM sees what they sent");
 
+  // Removing a character shifts the others down: a whisper stays with its character.
+  const party = (await call(room)).body.party;
+  const logan = party[2].name;
+  assert.equal((await post(room + "/party", { party: party.slice(1) }, { "x-table-host": host })).status, 200);
+  await post(room + "/here", { character: 2, phone: "phone-b" }); // the next character, now at index 2
+  assert.deepEqual((await call(room, as("phone-b"))).body.whispers, [], "never passes to whoever moved into the slot");
+  await post(room + "/here", { character: 1, phone: "phone-a" }); // the same character at its new index
+  assert.deepEqual((await call(room, as("phone-a"))).body.whispers.map(whisper => whisper.name), [logan]);
+
   assert.deepEqual((await call(room)).body.mood, []);
   assert.equal((await post(room + "/mood", { kind: "boo" }, { "x-table-phone": "phone-a" })).status, 400);
   assert.equal((await post(room + "/mood", { kind: "cheer" }, { "x-table-phone": "phone-a" })).body, true);

@@ -191,8 +191,9 @@ const endpoints = {
     const actions = await readActions(db, code, 40, phoneOf(request));
     // Whispers: every one for the DM, otherwise only those to the character this phone plays.
     const isDm = request.headers.get("x-table-host") === room.host;
-    const mine = presence.get(code)?.get(phoneOf(request))?.character;
-    const secret = (whispers.get(code) ?? []).filter(whisper => isDm || whisper.character === mine);
+    // Matched by name, so removing a character never passes their whispers to whoever moves into their place.
+    const mine = party[presence.get(code)?.get(phoneOf(request))?.character]?.name;
+    const secret = (whispers.get(code) ?? []).filter(whisper => isDm || (mine !== undefined && whisper.name === mine));
     const mood = (moods.get(code) ?? []).filter(tap => now - tap.at < 60000).slice(-80)
       .map(tap => ({ id: tap.id, kind: tap.kind, seconds: Math.round((now - tap.at) / 1000) }));
     return json({
@@ -477,11 +478,12 @@ const endpoints = {
     const body = await request.json();
     const character = Number(body.character);
     const text = typeof body.text === "string" ? body.text.trim().slice(0, 600) : "";
-    if (!Number.isInteger(character) || !JSON.parse(room.party)[character]) return json({ error: "Pick a character." }, 400);
+    const member = Number.isInteger(character) ? JSON.parse(room.party)[character] : null;
+    if (!member) return json({ error: "Pick a character." }, 400);
     if (!text) return json({ error: "Write the whisper first." }, 400);
     const list = whispers.get(code) ?? [];
     const id = nextQuickId++;
-    list.push({ id, character, text, created: Date.now() });
+    list.push({ id, character, name: member.name, text, created: Date.now() });
     whispers.set(code, list.slice(-30));
     return json(id);
   },

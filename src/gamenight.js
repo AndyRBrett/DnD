@@ -231,12 +231,14 @@ export function moodWord(summary) {
 }
 
 // ── Secret whispers ─────────────────────────────────────────────────────
-// The DM's private notes ({ id, character, text, created }): the ones for
-// this character newer than the last one it opened, oldest first.
-export function newWhispers(whispers, character, seen = 0) {
-  if (!Number.isInteger(character)) return [];
+// The DM's private notes ({ id, character, name, text, created }), matched
+// by the character's name (an index shifts when the roster changes).
+export const whisperFor = (whisper, name) => Boolean(name) && (whisper?.name ?? null) === name;
+// The ones for this character newer than the last one it opened, oldest first.
+export function newWhispers(whispers, name, seen = 0) {
+  if (!name) return [];
   return (Array.isArray(whispers) ? whispers : [])
-    .filter(whisper => whisper.character === character && Number(whisper.id) > (Number(seen) || 0))
+    .filter(whisper => whisperFor(whisper, name) && Number(whisper.id) > (Number(seen) || 0))
     .sort((a, b) => a.id - b.id);
 }
 // What the DM assistant is asked when the DM wants Claude to draft one.

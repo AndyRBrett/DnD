@@ -1,7 +1,8 @@
 -- Game night: secret whispers and the party mood meter.
--- dnd_whispers: a private note from the DM to one character. The room read
--- returns a whisper only to the account whose phone is playing that
--- character right now (dnd_presence), and every whisper to the host. The TV
+-- dnd_whispers: a private note from the DM to one character, kept with that
+-- character's name so a roster change can't pass it to someone else. The
+-- room read returns a whisper only to the account whose phone is playing
+-- that character right now (dnd_presence), and every whisper to the host. The TV
 -- board never shows them. The latest 30 per table are kept.
 -- dnd_mood: a cheer, groan, gasp or laugh tapped on a phone. The room read
 -- returns the last minute's taps (never who tapped), so the TV can show the
@@ -13,6 +14,7 @@ create table if not exists public.dnd_whispers (
   id bigint generated always as identity primary key,
   code text not null references public.dnd_rooms(code) on delete cascade,
   character int not null check (character between 0 and 9),
+  name text not null,
   text text not null check (char_length(text) between 1 and 600),
   created_at timestamptz not null default now()
 );
@@ -42,7 +44,7 @@ begin
   if body = '' then
     raise exception 'Write the whisper first.' using errcode = '22023';
   end if;
-  insert into public.dnd_whispers (code, character, text) values (r.code, p_character, body) returning id into new_id;
+  insert into public.dnd_whispers (code, character, name, text) values (r.code, p_character, r.party -> p_character ->> 'name', body) returning id into new_id;
   delete from public.dnd_whispers where code = r.code and id not in (
     select id from public.dnd_whispers where code = r.code order by id desc limit 30);
   update public.dnd_rooms set last_active = now() where code = r.code;
@@ -79,10 +81,10 @@ begin
   select character into mine from public.dnd_presence where code = r.code and account = uid;
   return public.dnd_room_v7(p_code) || jsonb_build_object(
     'whispers', coalesce((
-      select jsonb_agg(jsonb_build_object('id', w.id, 'character', w.character, 'text', w.text,
+      select jsonb_agg(jsonb_build_object('id', w.id, 'character', w.character, 'name', w.name, 'text', w.text,
         'created', (extract(epoch from w.created_at) * 1000)::bigint) order by w.id)
       from public.dnd_whispers w
-      where w.code = r.code and (r.host_id = uid or w.character = mine)
+      where w.code = r.code and (r.host_id = uid or (mine is not null and w.name = r.party -> mine ->> 'name'))
     ), '[]'::jsonb),
     'mood', coalesce((
       select jsonb_agg(jsonb_build_object('id', m.id, 'kind', m.kind,
