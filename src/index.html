@@ -156,6 +156,22 @@
         <p id="board-loot-detail" class="loot-detail"></p>
         <p id="board-loot-who" class="loot-who"></p>
       </div>
+      <div id="board-boss" class="board-boss" hidden aria-live="assertive">
+        <div class="boss-lights" aria-hidden="true"><i></i><i></i></div>
+        <p class="boss-kicker">A boss approaches</p>
+        <p id="board-boss-name" class="boss-name"></p>
+        <p id="board-boss-title" class="boss-title"></p>
+        <p id="board-boss-line" class="boss-line"></p>
+      </div>
+      <div id="board-death" class="board-death" hidden aria-live="assertive">
+        <p class="death-kicker">💀 Death save</p>
+        <p id="board-death-who" class="death-who"></p>
+        <p id="board-death-roll" class="death-roll" aria-hidden="true"></p>
+        <p id="board-death-word" class="death-word"></p>
+        <div id="board-death-pips" class="death-pips"></div>
+        <p id="board-death-line" class="death-line"></p>
+      </div>
+      <div id="board-dying" class="board-dying" hidden aria-live="polite"></div>
       <div id="board-awards" class="board-awards" hidden aria-live="polite">
         <p class="awards-kicker">🏆 Tonight's awards</p>
         <div id="board-award" class="board-award" hidden><p id="board-award-icon" class="award-icon"></p><p id="board-award-title" class="award-title"></p><p id="board-award-name" class="award-name"></p><p id="board-award-why" class="award-why"></p></div>
@@ -532,6 +548,19 @@
             <p class="fineprint">The TV board plays a big moment for every natural 20, critical hit and natural 1, with a line of narration.</p>
             <label class="check"><input type="checkbox" id="flourish-on"> Claude writes the line (one short call each, up to 12 a table, counted with your DM tools)</label>
             <p id="flourish-status" class="fineprint" role="status"></p>
+          </details>
+          <details id="boss" class="fold">
+            <summary>👑 Boss entrance</summary>
+            <p class="fineprint">A walkout for your big bad: the TV dims, a music sting plays, and their name slams in with a title. It's posted as an update, so every phone sees it and the TV reads it aloud.</p>
+            <form id="boss-form" class="handout-form">
+              <input id="boss-name" list="boss-names" maxlength="60" placeholder="Who (Vexra, the red dragon)" aria-label="The boss" required>
+              <datalist id="boss-names"></datalist>
+              <div class="boss-title-row"><input id="boss-title" maxlength="80" placeholder="Title (the Hollow Queen)" aria-label="Their title"><button type="button" id="boss-title-pick" class="ghost" aria-label="Pick a title">🎲 Title</button></div>
+              <textarea id="boss-line" rows="2" maxlength="600" placeholder="Their entrance (optional): the torches gutter as she steps through the smoke…" aria-label="Their entrance"></textarea>
+              <label class="check"><input type="checkbox" id="boss-auto" checked> When the AI DM brings in a boss, play this by itself</label>
+              <button type="submit" class="cta">👑 Play the entrance on the TV</button>
+              <p id="boss-status" class="fineprint" role="status"></p>
+            </form>
           </details>
           <details id="manual-controls" class="fold">
             <summary>Transcript and manual updates</summary>

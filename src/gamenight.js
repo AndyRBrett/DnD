@@ -253,3 +253,84 @@ export function whisperFromAnswer(answer) {
   return String(answer ?? "").replace(/\*\*?|__/g, "").replace(/\s+/g, " ").trim()
     .replace(/^(?:whisper|secret|vision)\s*:\s*/i, "").replace(/^["“]\s*|\s*["”]$/g, "").trim().slice(0, 600);
 }
+
+// ── Boss entrances ──────────────────────────────────────────────────────
+// The DM's walkout for a big bad: a DM update that opens "👑 BOSS: Name —
+// Title", with an optional entrance line after it. The TV plays it as a title
+// card with a music sting (and reads it aloud like any update); the phones
+// show it as an ordinary story update.
+export const BOSS = "👑 BOSS: ";
+const oneLine = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+export function bossScene({ name, title = "", line = "" } = {}) {
+  const who = oneLine(name, 60);
+  if (!who) return "";
+  const called = oneLine(title, 80);
+  const said = String(line ?? "").replace(/[ \t]+/g, " ").trim().slice(0, 600);
+  return BOSS + who + (called ? " — " + called : "") + (said ? "\n" + said : "");
+}
+export function parseBoss(text) {
+  const raw = String(text ?? "");
+  if (!raw.startsWith(BOSS)) return null;
+  const [first, ...rest] = raw.split("\n");
+  const [name, ...title] = first.slice(BOSS.length).split(" — ");
+  if (!name.trim()) return null;
+  return { name: name.trim(), title: title.join(" — ").trim(), line: rest.join("\n").trim() };
+}
+// Enemies in the fight that look like a boss: legendary actions, a lair or a
+// second phase. Numbered copies ("Ogre 2") count once, by their base name.
+export function bossCandidates(enemies) {
+  const seen = new Set();
+  return (Array.isArray(enemies) ? enemies : [])
+    .filter(enemy => Number(enemy?.legendary) > 0 || (Array.isArray(enemy?.lair) && enemy.lair.length) || String(enemy?.phase ?? "").trim())
+    .map(enemy => ({ id: enemy.id, name: String(enemy.name ?? "").replace(/ \d+$/, "").trim() }))
+    .filter(enemy => enemy.name && !seen.has(enemy.name) && seen.add(enemy.name));
+}
+// Our own titles for a boss with no title given, one picked by the name so
+// every screen and every replay says the same.
+const BOSS_TITLES = [
+  "Terror of the Deep Roads", "The One Who Was Promised Nothing", "Breaker of Oaths", "The Hunger Below",
+  "Last Light's End", "Keeper of the Black Gate", "The Unbroken", "Scourge of Three Kingdoms",
+  "The Smiling Dark", "Herald of the Long Night", "Whose Name Is Whispered", "The Crown Without a King"
+];
+export const bossTitle = (name, salt = 0) => BOSS_TITLES[(hash(String(name ?? "").toLowerCase()) + salt) % BOSS_TITLES.length];
+
+// ── Death save drama ────────────────────────────────────────────────────
+// A death save as the player's phone posts it ("💀 death save 14: success
+// (2 ✓ / 1 ✗)", "… 20: natural 20 — back up with 1 HP!", "… fails — dead",
+// "… succeeds — stable"). outcome: success, failure, revived, stable or dead.
+// successes and failures are the counts after the roll (null when the post
+// doesn't say).
+export function parseDeathSave(text) {
+  const match = String(text ?? "").match(/^💀 death save (\d+): (.+)$/u);
+  if (!match) return null;
+  const roll = Number(match[1]);
+  const summary = match[2];
+  const counts = summary.match(/\((\d) ✓ \/ (\d) ✗\)/u);
+  if (/back up with 1 HP/i.test(summary)) return { roll, outcome: "revived", successes: 0, failures: 0 };
+  if (/— dead$/u.test(summary)) return { roll, outcome: "dead", successes: null, failures: 3 };
+  if (/— stable$/u.test(summary)) return { roll, outcome: "stable", successes: 3, failures: null };
+  const outcome = roll >= 10 ? "success" : "failure";
+  return { roll, outcome, successes: counts ? Number(counts[1]) : null, failures: counts ? Number(counts[2]) : null };
+}
+// What the TV calls each outcome.
+export const DEATH_WORDS = { success: "SUCCESS", failure: "FAILURE", revived: "BACK ON THEIR FEET!", stable: "STABLE", dead: "FALLEN" };
+// The party members dying right now: at 0 HP or below, neither stable (three
+// successes) nor dead (three failures). counts: { name: { successes, failures } }.
+export function dyingNow(party, hp, counts = {}) {
+  return (Array.isArray(party) ? party : []).flatMap(member => {
+    const record = hp?.[member?.name];
+    if (!record || !Number.isFinite(Number(record.hp)) || Number(record.hp) > 0 || !(Number(record.max) > 0)) return [];
+    const { successes = 0, failures = 0 } = counts[member.name] ?? {};
+    return successes >= 3 || failures >= 3 ? [] : [{ name: member.name, successes, failures }];
+  });
+}
+// The heartbeat's pace: faster with each failure (beats a minute).
+export const heartRate = failures => [64, 84, 112][Math.max(0, Math.min(2, Number(failures) || 0))];
+// The saves before this roll, worked back from the counts it posted (null
+// when the post doesn't say, as for a natural 20 or a final roll).
+export function deathBefore(save) {
+  if (!save || save.successes == null || save.failures == null || !["success", "failure"].includes(save.outcome)) return null;
+  return save.outcome === "success"
+    ? { successes: Math.max(0, save.successes - 1), failures: save.failures }
+    : { successes: save.successes, failures: Math.max(0, save.failures - (save.roll === 1 ? 2 : 1)) };
+}

@@ -127,3 +127,45 @@ test("whispers: only this character's unopened ones, and Claude's draft cleaned 
   assert.ok(prompt.length <= 600);
   assert.equal(whisperFromAnswer("**Whisper:** \"The amulet grows warm\nagainst your chest.\""), "The amulet grows warm against your chest.");
 });
+
+test("a boss entrance round-trips as an update, and bosses are spotted in the fight", async () => {
+  const { BOSS, bossScene, parseBoss, bossCandidates, bossTitle } = await import("../src/gamenight.js");
+  const text = bossScene({ name: "  Vexra ", title: "the Hollow Queen", line: "The torches gutter.\nShe smiles." });
+  assert.equal(text, BOSS + "Vexra — the Hollow Queen\nThe torches gutter.\nShe smiles.");
+  assert.deepEqual(parseBoss(text), { name: "Vexra", title: "the Hollow Queen", line: "The torches gutter.\nShe smiles." });
+  assert.deepEqual(parseBoss(bossScene({ name: "Grak" })), { name: "Grak", title: "", line: "" });
+  assert.equal(bossScene({ name: " " }), "", "no name, no entrance");
+  assert.equal(parseBoss("👑 Vexra takes a legendary action: Tail at Roan"), null, "a legendary action line isn't an entrance");
+  assert.equal(parseBoss("The dragon lands."), null);
+  const found = bossCandidates([
+    { id: "a", name: "Goblin 1" },
+    { id: "b", name: "Ogre Chief 1", legendary: 2 },
+    { id: "c", name: "Ogre Chief 2", legendary: 2 },
+    { id: "d", name: "Lich", lair: [["Lair", 0, "0", {}]] },
+    { id: "e", name: "Knight", phase: "Draws a second blade" }
+  ]);
+  assert.deepEqual(found, [{ id: "b", name: "Ogre Chief" }, { id: "d", name: "Lich" }, { id: "e", name: "Knight" }]);
+  assert.equal(bossTitle("Vexra"), bossTitle("VEXRA"), "the same title on every screen");
+  assert.notEqual(bossTitle("Vexra", 0), bossTitle("Vexra", 1), "the 🎲 button picks another");
+});
+
+test("death saves read back from the story, and the dying are found", async () => {
+  const { parseDeathSave, deathBefore, dyingNow, heartRate } = await import("../src/gamenight.js");
+  const ok = parseDeathSave("💀 death save 14: success (2 ✓ / 1 ✗)");
+  assert.deepEqual(ok, { roll: 14, outcome: "success", successes: 2, failures: 1 });
+  assert.deepEqual(deathBefore(ok), { successes: 1, failures: 1 });
+  const one = parseDeathSave("💀 death save 1: natural 1, two failures (0 ✓ / 2 ✗)");
+  assert.equal(one.outcome, "failure");
+  assert.deepEqual(deathBefore(one), { successes: 0, failures: 0 });
+  assert.deepEqual(parseDeathSave("💀 death save 20: natural 20 — back up with 1 HP!"), { roll: 20, outcome: "revived", successes: 0, failures: 0 });
+  assert.equal(parseDeathSave("💀 death save 4: fails — dead").outcome, "dead");
+  assert.equal(parseDeathSave("💀 death save 15: succeeds — stable").outcome, "stable");
+  assert.equal(deathBefore(parseDeathSave("💀 death save 15: succeeds — stable")), null);
+  assert.equal(parseDeathSave("💀 took 6 damage while down: a death save failure (1 ✗)"), null, "damage while down isn't a roll");
+  const party = [{ name: "Roan" }, { name: "Mira" }, { name: "Dum Dum" }, { name: "Ash" }];
+  const hp = { Roan: { hp: 0, max: 30 }, Mira: { hp: 12, max: 20 }, "Dum Dum": { hp: 0, max: 40 }, Ash: { hp: 0, max: 18 } };
+  assert.deepEqual(dyingNow(party, hp, { Roan: { successes: 1, failures: 2 }, "Dum Dum": { successes: 3, failures: 0 } }),
+    [{ name: "Roan", successes: 1, failures: 2 }, { name: "Ash", successes: 0, failures: 0 }], "stable Dum Dum is out of danger");
+  assert.deepEqual(dyingNow(party, {}, {}), [], "untracked HP is never dying");
+  assert.ok(heartRate(2) > heartRate(0), "the heart races with failures");
+});
