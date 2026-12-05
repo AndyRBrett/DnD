@@ -654,6 +654,45 @@ export async function readLevelup(response, onUsage) {
     moves: character.moves, changes: list(answer.changes, 10), choices: list(answer.choices, 5) };
 }
 
+// ── The DM's flourish: one line of narration for a natural 20 or 1 ──
+// Host only, like the DM's tools (and counted with them), but it sends only
+// the moment and the scene, never the session, and uses the cheap model, so a
+// line costs a fraction of a cent. The app has its own lines when this is off.
+export const FLOURISH_MODE = "flourish";
+export const flourishSystem = [
+  "You narrate one moment at a live Dungeons & Dragons table for the Dungeon Master, read out on the table's TV.",
+  "Write exactly one vivid sentence, at most 25 words, present tense, naming the character.",
+  "A natural 20 is a triumph. A natural 1 is a comic or painful mishap, never a death, a lost limb or anything permanent.",
+  "Decide nothing beyond flavor: no damage numbers, no rules, no new enemies or events, and never what the character chooses to do next.",
+  "Plain text only: no quotation marks, no emoji, no preamble."
+].join(" ");
+export function flourishRequest(apiKey, prompt) {
+  return {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2026-10-21" },
+    body: JSON.stringify({
+      model: RECAP_MODEL,
+      max_tokens: 200,
+      output_config: { effort: "low" },
+      system: flourishSystem,
+      messages: [{ role: "user", content: String(prompt ?? "").slice(0, 600) }]
+    })
+  };
+}
+// Returns { line } (one sentence, at most 200 characters) or throws AdviceError.
+export async function readFlourish(response, onUsage = () => {}) {
+  if (!response.ok) {
+    console.error("Claude request failed", response.status, (await response.text()).slice(0, 300));
+    throw new AdviceError(response.status === 429 ? "Claude is busy. Try again in a moment." : "Claude could not answer. Try again.");
+  }
+  const message = await response.json();
+  onUsage(usageOf(message));
+  const text = (message.content ?? []).filter(block => block.type === "text").map(block => block.text).join(" ")
+    .replace(/[\n\r]+/g, " ").replace(/^["'“”]+|["'“”]+$/g, "").replace(/\s+/g, " ").trim();
+  if (message.stop_reason === "refusal" || !text) throw new AdviceError("Claude declined this one.");
+  return { line: text.length > 200 ? text.slice(0, 200).replace(/\s+\S*$/, "") + "…" : text };
+}
+
 // ── Cost: what each call used, and the running recap ──
 
 // The token counts Claude reports for one call, for the dnd_ai_tokens log.

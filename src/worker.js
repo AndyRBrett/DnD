@@ -16,7 +16,7 @@ function importHistory(currentParty) {
   });
 }
 const roomAge = 3 * 24 * 60 * 60 * 1000; // 3 days idle
-const types = {"index.html":"text/html", "app.js":"text/javascript", "scene-options.js":"text/javascript", "music.js":"text/javascript", "cast.js":"text/javascript", "storybook.js":"text/javascript", "backend.js":"text/javascript", "campaign.js":"text/javascript", "rules.js":"text/javascript", "dice.js":"text/javascript", "dice3d.js":"text/javascript", "theme.js":"text/javascript", "encounter.js":"text/javascript", "config.js":"text/javascript", "style.css":"text/css", "manifest.json":"application/manifest+json", "sw.js":"text/javascript"};
+const types = {"index.html":"text/html", "app.js":"text/javascript", "scene-options.js":"text/javascript", "music.js":"text/javascript", "cast.js":"text/javascript", "storybook.js":"text/javascript", "gamenight.js":"text/javascript", "backend.js":"text/javascript", "campaign.js":"text/javascript", "rules.js":"text/javascript", "dice.js":"text/javascript", "dice3d.js":"text/javascript", "theme.js":"text/javascript", "encounter.js":"text/javascript", "config.js":"text/javascript", "style.css":"text/css", "manifest.json":"application/manifest+json", "sw.js":"text/javascript"};
 
 function json(body, status = 200) {
   return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -73,6 +73,16 @@ async function dmAsk(request, db, room, code, env, body) {
   if (run) usage.aiDm = (usage.aiDm ?? 0) + 1; else usage.count += 1;
   usage.last.set(slot, Date.now());
   aiUsage.set(code, usage);
+  // A flourish (one line for a natural 20 or 1) sends only what the host's phone gave it.
+  if (body.mode === FLOURISH_MODE) {
+    try {
+      const response = await fetch(CLAUDE_URL, { ...flourishRequest(env.ANTHROPIC_API_KEY, prompt), signal: AbortSignal.timeout(30000) });
+      return json(await readFlourish(response, logTokens("flourish")));
+    } catch (error) {
+      if (!(error instanceof AdviceError)) console.error(error);
+      return json({ error: error instanceof AdviceError ? error.message : "Claude could not answer. Try again." }, 502);
+    }
+  }
   const { results } = await db.prepare("SELECT id, text, created FROM scenes WHERE code = ? ORDER BY id DESC LIMIT 400").bind(code).all();
   const party = JSON.parse(room.party).map(member => ({ name: member.name, role: member.role }));
   const table = typeof body.table === "string" ? body.table.slice(0, 3000) : "";
@@ -184,7 +194,7 @@ const endpoints = {
   async advise(request, db, room, code, env) {
     if (!env.ANTHROPIC_API_KEY) return json({ error: "Claude suggestions are off on this server." }, 404);
     const body = await request.json();
-    if (DM_TOOL_MODES.includes(body.mode) || body.mode === "run") return await dmAsk(request, db, room, code, env, body);
+    if (DM_TOOL_MODES.includes(body.mode) || body.mode === "run" || body.mode === FLOURISH_MODE) return await dmAsk(request, db, room, code, env, body);
     const index = Number(body.character);
     const party = importHistory(JSON.parse(room.party));
     const character = party[index];

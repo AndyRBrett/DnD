@@ -2,6 +2,7 @@ import { recommend, coachingPrompt, partyPrompt, characterAbilities, withoutSpen
 import { createMusic } from "./music.js";
 import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
+import { naturalRoll, cinematicLine, cinematicTitle, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -759,6 +760,8 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   if (!cached && fresh.combat) loadMap(); else if (!fresh.combat && Object.keys(mapTokens).length) { mapTokens = {}; mapPick = null; }
   if (!cached && asHost) applyInventoryRequests(fresh).then(() => drawInventory());
   if (!cached && asHost) settleReactionAnswers(fresh);
+  if (!cached && asHost) writeFlourishes(fresh);
+  if (asHost) { drawFlourish(); if ($("loot").open) drawLootForm(); }
   drawInventory();
   if (!cached) concentrationEndsAtZero();
   if (boardMode) queueMicrotask(drawBoard);
@@ -773,6 +776,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   // After drawRoster: it restores which character this phone plays, which
   // decides the split-party updates it heard.
   if (!boardMode && !cached) catchUp(fresh);
+  if (scenesChanged) popMyAwards(previous, cached || previousCached);
   if (scenesChanged) {
     if (previous && previous.scenes.at(-1)?.id !== state.scenes.at(-1)?.id && myScene()?.id === state.scenes.at(-1)?.id) flashScene();
     renderStory();
@@ -1664,7 +1668,7 @@ $("stats-post").onclick = async () => {
   $("stats-post").disabled = true;
   try {
     await backend.postScene(room, "🏆 Tonight's awards\n" + lastStats.awards.map(award => award.text).join("\n"));
-    $("stats-status").textContent = "Posted to the table and the TV board.";
+    $("stats-status").textContent = "The awards are playing on the TV board, one at a time.";
     sync();
   } catch (error) {
     $("stats-status").textContent = error.message;
@@ -3907,11 +3911,130 @@ function popActions(fresh, cached) {
   if (cached || since === null) return;
   const mine = myIndex() !== null ? partyName(myIndex()) : null;
   for (const action of fresh.actions.filter(action => Number(action.id) > since).sort((a, b) => a.id - b.id)) {
+    // Your own find opens on your phone like a chest.
+    if (action.name === mine && lootFound(action.text)) { lootReveal(lootFound(action.text)); continue; }
     if (action.name === mine) continue;
     const pop = actionPop(action.name, action.text);
     if (pop) statusPop(pop.text, pop.tone);
   }
 }
+// ── Game night on the phones: your find opens like a chest (tap to open,
+// tap to close); an award you won pops up when the DM starts the ceremony. ──
+const lootQueue = [];
+function lootReveal(loot) {
+  lootQueue.push(loot);
+  if ($("loot-reveal").hidden) nextLoot();
+}
+function nextLoot() {
+  const loot = lootQueue.shift();
+  $("loot-reveal").hidden = !loot;
+  if (!loot) return;
+  const rarity = lootRarity(loot.item, loot.detail);
+  const card = $("loot-reveal-open");
+  card.className = "loot-reveal-card is-" + rarity.key;
+  $("loot-reveal-rarity").textContent = "You found something!";
+  $("loot-reveal-item").textContent = "Tap to open";
+  $("loot-reveal-detail").textContent = "";
+  $("loot-reveal-hint").textContent = "";
+  card.dataset.open = "";
+  card.onclick = () => {
+    if (card.dataset.open) { nextLoot(); return; }
+    card.dataset.open = "1";
+    card.classList.add("is-open");
+    $("loot-reveal-rarity").textContent = rarity.key === "common" ? "Found" : rarity.label;
+    $("loot-reveal-item").textContent = loot.item;
+    $("loot-reveal-detail").textContent = loot.detail.replace(/^(legendary|very rare|rare|uncommon|common)\.\s*/i, "");
+    $("loot-reveal-hint").textContent = "It's on your sheet. Tap to close.";
+    navigator.vibrate?.([60, 40, 120]);
+  };
+  navigator.vibrate?.([80, 40, 80]);
+}
+function popMyAwards(previous, cached) {
+  if (cached || !previous || boardMode || !playsHere()) return;
+  const latest = state.scenes.at(-1);
+  if (!latest || previous.scenes.some(scene => scene.id === latest.id)) return;
+  const mine = myIndex() !== null ? partyName(myIndex()) : null;
+  const won = mine ? awardsFor(parseAwards(latest.text), mine) : [];
+  for (const award of won) statusPop(award.icon + " You won " + award.title + "!" + (award.why ? " (" + award.why + ")" : ""), "gold", true);
+  if (won.length) navigator.vibrate?.([100, 60, 100, 60, 200]);
+}
+
+// ── The DM's line for a natural 20 or 1 (host's phone): Claude writes one
+// sentence and it's posted under that character as "🎬 …", which the TV puts
+// on the cinematic. One at a time, at most FLOURISH_TABLE_LIMIT a table and one
+// every FLOURISH_GAP; the TV's own lines cover the rest. ──
+const FLOURISH_KEY = () => "dnd-flourish:" + room;
+// Off until the host ticks it: nothing goes to Claude without being asked for.
+const flourishOn = () => storage.get(FLOURISH_KEY()) === "1";
+let flourishSeen = null;
+let flourishBusy = false;
+function drawFlourish() {
+  $("flourish-on").checked = flourishOn();
+  $("flourish-on").disabled = !state?.ai || !backend.dmAsk;
+  const used = Number(storage.get(FLOURISH_KEY() + ":count") ?? 0);
+  setText("flourish-status", !state?.ai || !backend.dmAsk ? "Claude is off at this table, so the TV uses its own lines." : used ? used + " of " + FLOURISH_TABLE_LIMIT + " Claude lines used at this table." : "");
+}
+$("flourish-on").onchange = () => { storage.set(FLOURISH_KEY(), $("flourish-on").checked ? "1" : "0"); drawFlourish(); };
+async function writeFlourishes(fresh) {
+  if (!Array.isArray(fresh.actions)) return;
+  const newest = Math.max(0, ...fresh.actions.map(action => Number(action.id) || 0));
+  // Rolls from before this phone opened the table keep the TV's own lines.
+  if (flourishSeen === null) { flourishSeen = newest; return; }
+  const fresh20s = fresh.actions.filter(action => Number(action.id) > flourishSeen && naturalRoll(action.name, action.text) && Date.now() - Number(action.created) < 60000)
+    .sort((a, b) => a.id - b.id);
+  flourishSeen = Math.max(flourishSeen, newest);
+  const action = fresh20s[0];
+  const used = Number(storage.get(FLOURISH_KEY() + ":count") ?? 0);
+  const last = Number(storage.get(FLOURISH_KEY() + ":at") ?? 0);
+  if (!action || flourishBusy || !flourishOn() || !fresh.ai || !backend.dmAsk || used >= FLOURISH_TABLE_LIMIT || Date.now() - last < FLOURISH_GAP) return;
+  const index = (fresh.party ?? []).findIndex(member => member.name === action.name);
+  if (index < 0) return;
+  flourishBusy = true;
+  storage.set(FLOURISH_KEY() + ":at", String(Date.now()));
+  try {
+    const { line } = await backend.dmAsk(room, "flourish", flourishPrompt(naturalRoll(action.name, action.text), sceneText(sceneFor(fresh.scenes, action.name))));
+    if (!line) return;
+    storage.set(FLOURISH_KEY() + ":count", String(used + 1));
+    await backend.postAction(room, index, (FLOURISH + line).slice(0, ACTION_MAX));
+  } catch (error) {
+    // Another of the host's screens asked first, or Claude is busy: the TV's line stands.
+    if (error.status !== 429 && error.status !== 409) $("flourish-status").textContent = "Couldn't write a line: " + error.message;
+  } finally {
+    flourishBusy = false;
+    drawFlourish();
+  }
+}
+
+// ── Give loot (DM): onto the sheet, and "🎒 found …" to the story, which the
+// TV opens like a chest and the player's phone reveals. ──
+function drawLootForm() {
+  const to = $("loot-to");
+  const names = (state?.party ?? []).map(member => member.name);
+  if (JSON.stringify([...to.options].map(option => option.value)) !== JSON.stringify(names)) {
+    const picked = to.value;
+    to.replaceChildren(...names.map(name => new Option(name.replace(/^The /, ""), name)));
+    if (names.includes(picked)) to.value = picked;
+  }
+  if (!$("loot-rarity").options.length) $("loot-rarity").replaceChildren(new Option("Rarity: guess from the item", ""), ...RARITIES.map(entry => new Option(entry.label, entry.key)));
+}
+$("loot").ontoggle = () => { if ($("loot").open) drawLootForm(); };
+$("loot-form").onsubmit = async event => {
+  event.preventDefault();
+  drawLootForm();
+  const item = $("loot-item").value.replace(/\s+/g, " ").trim();
+  if (!item || !$("loot-to").value) return;
+  const button = event.submitter;
+  button.disabled = true;
+  $("loot-status").textContent = "Giving it…";
+  try {
+    await aiDmLoot([{ character: $("loot-to").value, item, detail: lootDetail($("loot-rarity").value, $("loot-detail").value) }], note => { $("loot-status").textContent = note.replace(/ \(A new campaign table.*\)/, ""); });
+    if (/^🎒 Loot added/.test($("loot-status").textContent)) $("loot-item").value = $("loot-detail").value = "";
+    sync();
+  } finally {
+    button.disabled = false;
+  }
+};
+
 function statusPop(text, tone, mine = false) {
   const box = $("status-pops");
   while (box.children.length >= 3) box.firstElementChild.remove();
@@ -7878,6 +8001,115 @@ function boardFlash(text, kind = "") {
   };
   next();
 }
+// ── Game night on the TV: cinematics for natural 20s and 1s, loot opening
+// like a chest, one at a time; and the awards ceremony. ──
+board.shows = [];
+board.show = null;
+function boardShow(item) {
+  board.shows.push(item);
+  if (!board.show) nextShow();
+}
+function nextShow() {
+  const item = board.shows.shift();
+  board.show = item ?? null;
+  $("board-cine").hidden = $("board-loot").hidden = true;
+  if (!item) return;
+  const box = $(item.type === "cine" ? "board-cine" : "board-loot");
+  void box.offsetWidth; // replay the animation
+  if (item.type === "cine") {
+    box.className = "board-cine" + (item.roll.face === 1 ? " is-fumble" : "");
+    $("board-cine-title").textContent = cinematicTitle(item.roll);
+    $("board-cine-who").textContent = item.roll.who;
+    $("board-cine-label").textContent = item.roll.label;
+    $("board-cine-line").className = "cine-line";
+    $("board-cine-line").textContent = item.line;
+    if (boardSoundOn()) SOUNDS[item.roll.face === 20 ? "gold" : "dark"]();
+    // The call first, then the line (Claude's, if it has arrived by then).
+    showSay(cinematicTitle(item.roll).replace("!", "") + ", " + item.roll.who + "!");
+    setTimeout(() => { if (board.show === item) showSay(item.line); }, 2600);
+  } else {
+    box.className = "board-loot is-" + item.rarity.key;
+    $("board-loot-rarity").textContent = item.rarity.key === "common" ? "Found" : item.rarity.label;
+    $("board-loot-item").textContent = item.item;
+    $("board-loot-detail").textContent = item.detail.replace(/^(legendary|very rare|rare|uncommon|common)\.\s*/i, "");
+    $("board-loot-who").textContent = "→ " + item.who;
+    if (boardSoundOn()) { SOUNDS.dice(); setTimeout(() => { if (board.show === item) SOUNDS.gold(); }, 1900); }
+    setTimeout(() => { if (board.show === item) showSay(item.who + " found " + item.item + "!"); }, 2300);
+  }
+  box.hidden = false;
+  setTimeout(() => { if (board.show === item) nextShow(); }, item.type === "cine" ? 7500 : 8500);
+}
+// Spoken only when this screen reads aloud, and never over a voice clip.
+function showSay(text) {
+  if (boardVoiceOn() && "speechSynthesis" in window && !(voiceAudio && !voiceAudio.paused)) speak(text);
+}
+// Claude's line for a cinematic still on screen (or waiting) replaces ours.
+function boardFlourish(name, line) {
+  if (!line) return;
+  const who = shortName(name);
+  const target = [board.show, ...board.shows].find(item => item?.type === "cine" && item.roll.who === String(name).replace(/^The /, "").trim() && !item.flourished)
+    ?? [board.show, ...board.shows].find(item => item?.type === "cine" && shortName(item.roll.who) === who && !item.flourished);
+  if (!target) return;
+  target.flourished = true;
+  target.line = line;
+  if (board.show === target) {
+    const lineBox = $("board-cine-line");
+    lineBox.className = "cine-line";
+    void lineBox.offsetWidth;
+    lineBox.className = "cine-line is-swap";
+    lineBox.textContent = line;
+  }
+}
+board.awardTimers = [];
+board.awardsKey = "";
+function boardAwards(awards, instant) {
+  const key = awards ? JSON.stringify(awards) : "";
+  if (key === board.awardsKey) return;
+  board.awardsKey = key;
+  for (const timer of board.awardTimers) clearTimeout(timer);
+  board.awardTimers = [];
+  $("board-awards").hidden = !awards?.length;
+  if (!awards?.length) return;
+  const grid = () => {
+    $("board-award").hidden = true;
+    renderInto($("board-award-grid"), awards.map(award => {
+      const item = document.createElement("li");
+      item.append(element("b", "", award.icon), element("strong", "", award.title), element("span", "", ""));
+      item.lastChild.append(element("em", "", award.name), document.createTextNode(award.why ? " · " + award.why : ""));
+      return item;
+    }));
+    $("board-award-grid").hidden = false;
+  };
+  if (instant || matchMedia("(prefers-reduced-motion: reduce)").matches) { grid(); return; }
+  $("board-award-grid").hidden = true;
+  $("board-award").hidden = true;
+  const at = (ms, run) => board.awardTimers.push(setTimeout(run, ms));
+  awards.forEach((award, index) => {
+    const start = 2500 + index * 7200;
+    at(start, () => {
+      const card = $("board-award");
+      card.hidden = true;
+      void card.offsetWidth;
+      $("board-award-icon").textContent = award.icon;
+      $("board-award-title").textContent = award.title;
+      $("board-award-name").className = "award-name is-drum";
+      $("board-award-name").textContent = "…";
+      $("board-award-why").textContent = "";
+      card.hidden = false;
+      showSay("And the " + award.title + " goes to…");
+      if (boardSoundOn()) SOUNDS.dice();
+    });
+    at(start + 2600, () => {
+      $("board-award-name").className = "award-name is-in";
+      $("board-award-name").textContent = award.name;
+      $("board-award-why").textContent = award.why;
+      if (boardSoundOn()) SOUNDS.gold();
+      showSay(award.name + "!");
+    });
+  });
+  at(2500 + awards.length * 7200, grid);
+}
+
 const MOMENT_ICON = { hit: "⚔️", call: "⚔️", miss: "💨", pending: "🎯", roll: "🎲", ask: "⏳", heal: "💚", status: "✨", turn: "⏭️", action: "💬", dm: "📜" };
 function momentCard(entry) {
   const { moment } = entry;
@@ -8129,7 +8361,8 @@ function sayAll(text) {
 }
 const plainSpeech = text => String(text).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").trim();
 function readAloud(scene) {
-  if (!boardVoiceOn() || !("speechSynthesis" in window || !aiVoiceOff) || sceneAudience(scene.text)) return;
+  // The awards announce themselves one at a time (boardAwards): reading the list would spoil them.
+  if (!boardVoiceOn() || !("speechSynthesis" in window || !aiVoiceOff) || sceneAudience(scene.text) || parseAwards(scene.text)) return;
   if (!speechUnlocked) { speechWaiting = scene; drawBoardVoice(); return; }
   sayScene(scene);
 }
@@ -8164,6 +8397,8 @@ function drawBoard() {
     $("board-recap").hidden = !recap;
     $("board-recap-title").textContent = recap?.title ?? "";
     document.body.classList.toggle("board-recap-on", Boolean(recap));
+    // The awards post plays as a ceremony (or, on a fresh load, shows them all).
+    boardAwards(!ended && latest ? parseAwards(sceneText(latest)) : null, first);
     board.passages = ended ? ["The session has ended."] : picture ? [picture.caption || "A handout from the DM"] : recap ? scenePassages(recap.body || "…") : scenePassages(sceneText(latest) || "Waiting for the DM.");
     boardPage(0);
   }
@@ -8200,10 +8435,14 @@ function drawBoard() {
     for (const entry of actions) {
       if (board.seen.has(entry.id)) continue;
       const { moment } = entry;
-      if (moment.kind === "roll" && boardSoundOn() && moment.natural !== 20 && moment.natural !== 1) SOUNDS.dice();
-      if (moment.kind === "roll" && moment.natural === 20) boardFlash("NATURAL 20 · " + moment.who, "gold");
-      else if (moment.kind === "roll" && moment.natural === 1) boardFlash("NATURAL 1 · " + moment.who, "dark");
-      else if (moment.kind === "hit" && /critical hit/.test(moment.text)) boardFlash("CRITICAL HIT · " + moment.who, "gold");
+      // A natural 20, a critical hit or a natural 1 gets its own cinematic; a
+      // find opens like a chest; Claude's line for a cinematic replaces ours.
+      const natural = naturalRoll(entry.name, entry.raw);
+      const loot = lootFound(entry.raw);
+      if (moment.kind === "roll" && boardSoundOn() && !natural) SOUNDS.dice();
+      if (natural) boardShow({ type: "cine", roll: natural, line: cinematicLine(natural, entry.id) });
+      else if (loot) boardShow({ type: "loot", who: shortName(entry.name), ...loot, rarity: lootRarity(loot.item, loot.detail) });
+      else if (isFlourish(entry.raw)) boardFlourish(entry.name, flourishText(entry.raw));
     }
   }
   for (const entry of actions) board.seen.add(entry.id);
@@ -9001,14 +9240,14 @@ async function aiDmFight(fight) {
 
 // Lines the AI DM's own turn posts under a character (a roll request, a find):
 // not the players acting, so they never make the autopilot take another turn.
-const dmMadePost = action => /^(🎲 DM asks|🎒 found )/u.test(String(action.text));
+const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 )/u.test(String(action.text));
 
 // Loot from a DM turn goes on each character's sheet as a 🎒 line (the
 // host's normal sheet save), so Ask Claude and the AI DM know it's there, and
 // a "🎒 found" line goes to the story. A sheet that's full keeps what it has
 // and the host is told.
 const LOOT_SHEET_CHARS = 5000;
-async function aiDmLoot(loot) {
+async function aiDmLoot(loot, log = aiDmLog) {
   const party = state.party.map(({ name, role, moves }) => ({ name, role, moves }));
   const added = [];
   const full = [];
@@ -9030,12 +9269,12 @@ async function aiDmLoot(loot) {
         const index = state.party.findIndex(character => character.name === entry.character);
         if (index >= 0 && backend.postAction) await backend.postAction(room, index, "🎒 found " + entry.item + (entry.detail ? ": " + entry.detail : "")).catch(() => {});
       }
-      aiDmLog("🎒 Loot added to sheets: " + added.map(entry => entry.item + " → " + entry.character.replace(/^The /, "")).join(" · ") + ". (A new campaign table can start from these sheets.)");
+      log("🎒 Loot added to sheets: " + added.map(entry => entry.item + " → " + entry.character.replace(/^The /, "")).join(" · ") + ". (A new campaign table can start from these sheets.)");
     } catch (error) {
-      aiDmLog("Couldn't add the loot to the sheets: " + error.message);
+      log("Couldn't add the loot to the sheets: " + error.message);
     }
   }
-  if (full.length) aiDmLog("No room on the sheet for: " + full.map(entry => entry.item + " (" + entry.character.replace(/^The /, "") + ")").join(", ") + ". Add it by hand if you like.");
+  if (full.length) log("No room on the sheet for: " + full.map(entry => entry.item + " (" + entry.character.replace(/^The /, "") + ")").join(", ") + ". Add it by hand if you like.");
 }
 
 // One DM turn. why: what started it (shown in the log); steer: the host's direction.
