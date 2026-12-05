@@ -4287,8 +4287,10 @@ function checkBosses() {
   }
   const fresh = state?.combat ? candidates.filter(entry => !introduced.has(entry.id)) : [];
   if (!fresh.length) return;
-  storage.set(BOSS_KEY(), JSON.stringify([...introduced, ...fresh.map(entry => entry.id)].slice(-40)));
+  // One entrance per refresh: only that boss is marked, so the next one gets
+  // its own moment on the next refresh rather than being skipped.
   const boss = fresh[0];
+  storage.set(BOSS_KEY(), JSON.stringify([...introduced, boss.id].slice(-40)));
   if (aiDmEnabled() && bossAutoOn()) {
     playBoss({ name: boss.name, title: bossTitle(boss.name) }, aiDmLog);
     return;
