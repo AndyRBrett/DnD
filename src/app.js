@@ -3964,7 +3964,8 @@ function popMyAwards(previous, cached) {
 // on the cinematic. One at a time, at most FLOURISH_TABLE_LIMIT a table and one
 // every FLOURISH_GAP; the TV's own lines cover the rest. ──
 const FLOURISH_KEY = () => "dnd-flourish:" + room;
-const flourishOn = () => storage.get(FLOURISH_KEY()) !== "0";
+// Off until the host ticks it: nothing goes to Claude without being asked for.
+const flourishOn = () => storage.get(FLOURISH_KEY()) === "1";
 let flourishSeen = null;
 let flourishBusy = false;
 function drawFlourish() {
@@ -3991,7 +3992,7 @@ async function writeFlourishes(fresh) {
   flourishBusy = true;
   storage.set(FLOURISH_KEY() + ":at", String(Date.now()));
   try {
-    const { line } = await backend.dmAsk(room, "flourish", flourishPrompt(naturalRoll(action.name, action.text), sceneText(myScene())));
+    const { line } = await backend.dmAsk(room, "flourish", flourishPrompt(naturalRoll(action.name, action.text), sceneText(sceneFor(fresh.scenes, action.name))));
     if (!line) return;
     storage.set(FLOURISH_KEY() + ":count", String(used + 1));
     await backend.postAction(room, index, (FLOURISH + line).slice(0, ACTION_MAX));

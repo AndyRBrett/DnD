@@ -35,8 +35,13 @@ export function naturalRoll(name, text) {
   if (/\bdamage\b/i.test(label)) return null;
   const kind = /\b(attack|to hit)\b/i.test(raw) || /^🎲 Attack roll/u.test(raw) ? "attack"
     : /\bsave\b/i.test(label) ? "save" : /initiative/i.test(label) ? "initiative" : "check";
-  return { face: moment.natural, who: short(name), label, kind };
+  // The DM's call on a check or save, when the roll had a DC: "success", "fail" or null.
+  return { face: moment.natural, who: short(name), label, kind, verdict: moment.verdict ?? null };
 }
+// A natural 20 that still missed its DC, a natural 1 that still made it, or a
+// check or save nobody has ruled on yet gets a line that doesn't call it.
+const settled = roll => roll.face === 20 ? roll.verdict === "success" : roll.verdict === "fail";
+const lineKind = roll => (roll?.kind === "check" || roll?.kind === "save") && !settled(roll) ? "open" : roll?.kind;
 
 // Our own lines, one picked per roll. {who} is the character's short name.
 const LINES = {
@@ -69,6 +74,11 @@ const LINES = {
       "Everything clicks. {who} nails it.",
       "Bards will exaggerate this one, and they won't need to.",
       "{who} pulls it off so cleanly the room goes quiet."
+    ],
+    open: [
+      "The die lands on 20. Every eye turns to {who}.",
+      "A natural 20 for {who}. Whatever happens next, it was a beautiful roll.",
+      "{who} rolls the best the die has to give. Now the world answers."
     ]
   },
   1: {
@@ -100,14 +110,20 @@ const LINES = {
       "That did not go the way {who} pictured it.",
       "{who} commits fully to the wrong idea.",
       "Well. {who} will be hearing about this one."
+    ],
+    open: [
+      "The die shows a 1. {who} winces.",
+      "A natural 1 for {who}. The table holds its breath for what comes next.",
+      "The worst face of the die stares up at {who}."
     ]
   }
 };
 // seed: something every screen shares (the roll's story line id).
 export function cinematicLine(roll, seed = "") {
-  const bank = LINES[roll?.face]?.[roll?.kind] ?? LINES[roll?.face]?.check;
+  const kind = lineKind(roll);
+  const bank = LINES[roll?.face]?.[kind] ?? LINES[roll?.face]?.open;
   if (!bank) return "";
-  return bank[hash(seed + ":" + roll.face + ":" + roll.kind) % bank.length].replaceAll("{who}", roll.who || "Someone");
+  return bank[hash(seed + ":" + roll.face + ":" + kind) % bank.length].replaceAll("{who}", roll.who || "Someone");
 }
 export const cinematicTitle = roll => roll?.face === 20 ? (roll.kind === "attack" ? "CRITICAL!" : "NATURAL 20!") : roll?.face === 1 ? "NATURAL 1" : "";
 
@@ -121,7 +137,9 @@ export const flourishText = text => isFlourish(text) ? String(text).slice(FLOURI
 export function flourishPrompt(roll, scene = "") {
   const what = roll.face === 20 ? "a natural 20" : "a natural 1";
   const plain = String(scene ?? "").replace(/^🔒 To: [^\n]*\n/u, "").replace(/\s+/g, " ").trim();
-  return ("THE MOMENT: " + roll.who + " rolled " + what + " on " + roll.label + "."
+  const call = roll.verdict === "success" ? " It still succeeded." : roll.verdict === "fail" ? " It still failed." : "";
+  const open = lineKind(roll) === "open" && !call ? " The DM hasn't said how it turns out: don't say whether it worked." : "";
+  return ("THE MOMENT: " + roll.who + " rolled " + what + " on " + roll.label + "." + call + open
     + (plain ? "\nTHE SCENE RIGHT NOW: " + (plain.length > 420 ? plain.slice(0, 420).replace(/\s+\S*$/, "") + "…" : plain) : "")).slice(0, 600);
 }
 // At most this many Claude lines a table, and one every 30 seconds, so a hot

@@ -7,8 +7,8 @@ import { sessionStats } from "../src/encounter.js";
 import { flourishRequest, readFlourish, FLOURISH_MODE, DM_TOOL_MODES } from "../src/advice.js";
 
 test("natural 20s, critical hits and natural 1s become cinematics", () => {
-  assert.deepEqual(naturalRoll("Roan", "🎲 Stealth: 30 (d20: 20 + 10)"), { face: 20, who: "Roan", label: "Stealth", kind: "check" });
-  assert.deepEqual(naturalRoll("The White Wizard", "🎲 Con save (DC 14): 6 (d20: 1 + 5) · ✗ under DC 14"), { face: 1, who: "White Wizard", label: "Con save", kind: "save" });
+  assert.deepEqual(naturalRoll("Roan", "🎲 Stealth: 30 (d20: 20 + 10)"), { face: 20, who: "Roan", label: "Stealth", kind: "check", verdict: null });
+  assert.deepEqual(naturalRoll("The White Wizard", "🎲 Con save (DC 14): 6 (d20: 1 + 5) · ✗ under DC 14"), { face: 1, who: "White Wizard", label: "Con save", kind: "save", verdict: "fail" });
   assert.equal(naturalRoll("Dum Dum", "💀 death save 20: revived").kind, "death");
   assert.equal(naturalRoll("Dum Dum", "💀 death save 12: ✓"), null);
   const crit = naturalRoll("Dum Dum", "🎯 hit Guard for 24 damage — with Longsword, 26 to hit, critical");
@@ -30,6 +30,23 @@ test("every screen picks the same built-in line for the same roll", () => {
   assert.doesNotMatch(cinematicLine(roll, "a41"), /\{who\}/);
   const lines = new Set(Array.from({ length: 30 }, (_, index) => cinematicLine(roll, "a" + index)));
   assert.ok(lines.size > 1, "the lines vary from roll to roll");
+});
+
+test("a natural 20 that still missed its DC, or one nobody has ruled on, never claims success", () => {
+  const missed = naturalRoll("Roan", "🎲 Strength check (DC 25): 20 (d20: 20 + 0) · ✗ under DC 25");
+  assert.equal(missed.verdict, "fail");
+  const made = naturalRoll("Roan", "🎲 Strength check (DC 10): 20 (d20: 20 + 0) · ✓ meets DC 10");
+  const open = naturalRoll("Roan", "🎲 Stealth: 30 (d20: 20 + 10)");
+  const lines = roll => new Set(Array.from({ length: 40 }, (_, index) => cinematicLine(roll, "s" + index)));
+  for (const line of lines(missed)) assert.doesNotMatch(line, /nails it|effortless|pulls it off/, line);
+  assert.deepEqual([...lines(open)].sort(), [...lines(missed)].sort(), "unruled gets the same open lines");
+  assert.ok([...lines(made)].some(line => /nails it|effortless|pulls it off|exaggerate/.test(line)));
+  const savedOnOne = naturalRoll("Roan", "🎲 Dex save (DC 5): 6 (d20: 1 + 5) · ✓ meets DC 5");
+  for (const line of lines(savedOnOne)) assert.doesNotMatch(line, /full on|braces wrong/, line);
+  assert.match(flourishPrompt(missed), /It still failed\.$/);
+  assert.match(flourishPrompt(open), /don't say whether it worked/);
+  const crit = naturalRoll("Dum Dum", "🎯 hit Guard for 24 damage — with Longsword, 26 to hit, critical");
+  assert.doesNotMatch(flourishPrompt(crit), /hasn't said/);
 });
 
 test("Claude's flourish: a short prompt, the cheap model, one clean line", async () => {
