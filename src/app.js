@@ -4311,6 +4311,7 @@ const shopAiOn = () => storage.get(SHOP_KEY() + ":ai") !== "0";
 const shopUsed = () => Number(storage.get(SHOP_KEY() + ":count") ?? 0);
 let shopSalt = Math.floor(Math.random() * 100);
 const shopStall = () => readJson(SHOP_KEY(), null);
+let shopBusy = false;
 function drawShop() {
   const mood = $("shop-mood");
   if (!mood.options.length) mood.replaceChildren(...MERCHANT_MOODS.map(entry => new Option(entry.label + " (DC " + entry.dc + ")", entry.key)));
@@ -4329,7 +4330,8 @@ function drawShop() {
   $("shop-haggle").hidden = !stall;
   if (stall) {
     $("shop-deal").textContent = "🛒 " + stall.name + ": " + stall.item + " at " + gp(stall.price) + " (list " + gp(stall.list) + ")" + (stall.patience <= 0 ? ", final price" : ", patience " + "●".repeat(stall.patience) + "○".repeat(PATIENCE - stall.patience));
-    $("shop-go").disabled = stall.patience <= 0;
+    $("shop-go").disabled = stall.patience <= 0 || shopBusy;
+    $("shop-sold").disabled = $("shop-close").disabled = shopBusy;
     fillShopRoll();
   }
   if (!$("shop-status").dataset.busy) setText("shop-status", !claude ? "Claude is off at this table, so the merchant uses built-in lines." : shopUsed() ? shopUsed() + " of " + MERCHANT_TABLE_LIMIT + " Claude merchant lines used at this table." : "");
@@ -4361,7 +4363,10 @@ async function merchantSays(stall, step, before, who = "", said = "") {
     return ours;
   }
 }
+// One merchant request at a time: a second tap waits for the first to post.
 async function shopPost(work) {
+  if (shopBusy) return;
+  shopBusy = true;
   $("shop-status").dataset.busy = "1";
   for (const button of $("shop").querySelectorAll("button")) button.disabled = true;
   $("shop-status").textContent = "The merchant is thinking…";
@@ -4371,6 +4376,7 @@ async function shopPost(work) {
   } catch (error) {
     $("shop-status").textContent = error.message;
   } finally {
+    shopBusy = false;
     delete $("shop-status").dataset.busy;
     for (const button of $("shop").querySelectorAll("button")) button.disabled = false;
     drawShop();
@@ -4390,6 +4396,7 @@ $("shop-form").onsubmit = event => {
   });
 };
 $("shop-go").onclick = () => {
+  if (shopBusy) return;
   const stall = shopStall();
   const total = $("shop-roll").value.trim();
   if (!stall) return;
@@ -4417,6 +4424,7 @@ $("shop-sold").onclick = () => {
   });
 };
 $("shop-close").onclick = () => {
+  if (shopBusy) return;
   storage.remove(SHOP_KEY());
   $("shop-status").textContent = "The stall is closed.";
   drawShop();
@@ -8594,11 +8602,15 @@ const BALLAD_LINE_MS = 3600;
 function showBallad(item) {
   $("board-ballad-title").textContent = item.title;
   const lines = item.lines.map(line => element("p", "", line));
+  lines.forEach((line, index) => { if (index >= 6) line.className = "is-off"; });
   renderInto($("board-ballad-lines"), lines);
   let at = 0;
+  // A moving window of lines, so a long ballad never runs off the screen.
+  const WINDOW = 6;
   const step = () => {
     if (board.show !== item) return;
-    lines.forEach((line, index) => { line.className = index < at ? "is-sung" : index === at ? "is-now" : ""; });
+    const start = Math.max(0, Math.min(at - 2, lines.length - WINDOW));
+    lines.forEach((line, index) => { line.className = (index < at ? "is-sung" : index === at ? "is-now" : "") + (index < start || index >= start + WINDOW ? " is-off" : ""); });
     at++;
     if (at <= lines.length) board.balladTimer = setTimeout(step, BALLAD_LINE_MS);
   };

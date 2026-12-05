@@ -1197,4 +1197,5 @@ body.board-dying-on .board-stage,body.board-dying-on .board-moments{filter:satur
 .ballad-lines p{font:500 italic clamp(1.1rem,2.3vw,2.4rem)/1.35 var(--font-body,inherit);color:var(--muted);opacity:.0;transition:opacity .8s,color .8s}
 .ballad-lines p.is-sung{opacity:.55}
 .ballad-lines p.is-now{opacity:1;color:#fff}
+.ballad-lines p.is-off{display:none}
 @media (prefers-reduced-motion:reduce){.board-shop,.shop-prices b,.shop-sold,.board-riddle,.riddle-hints li,.board-door,.door-word,.door-answer,.board-ballad{animation:none!important}.door-leaf{display:none}}
