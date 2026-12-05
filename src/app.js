@@ -2,6 +2,7 @@ import { recommend, coachingPrompt, partyPrompt, characterAbilities, withoutSpen
 import { createMusic } from "./music.js";
 import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
+import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { naturalRoll, cinematicLine, cinematicTitle, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
@@ -761,6 +762,8 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   if (!cached && asHost) applyInventoryRequests(fresh).then(() => drawInventory());
   if (!cached && asHost) settleReactionAnswers(fresh);
   if (!cached && asHost) writeFlourishes(fresh);
+  if (!cached && asHost) checkBosses();
+  if (asHost && $("boss").open) drawBossForm();
   if (asHost) { drawFlourish(); if ($("loot").open) drawLootForm(); if ($("whisper").open) drawWhisperForm(); }
   if (boardMode) drawBoardMood(cached); else { drawMoodBar(); drawSecrets(cached); }
   drawInventory();
@@ -2916,8 +2919,45 @@ const SOUNDS = {
   gold: () => tone([[523, 0.12], [659, 0.12], [784, 0.12], [1047, 0.4]], { type: "triangle", gain: 0.16 }),
   red: () => tone([[98, 0.25], [98, 0.25], [73, 0.5]], { type: "square", gain: 0.08 }),
   dark: () => tone([[392, 0.22], [370, 0.22], [349, 0.5]], { type: "sawtooth", gain: 0.06 }),
-  dice: rattle
+  dice: rattle,
+  // A boss's walkout: two drum hits, then a big minor chord over a third.
+  sting: () => { boom(0); boom(0.42); boom(0.9, { gain: 0.6, length: 1.1 }); chord(0.9, [147, 220, 294, 349], 1.6); chord(0.9, [73.5], 1.6, { type: "triangle", gain: 0.12 }); },
+  // One heartbeat: lub-dub.
+  heart: () => { boom(0, { from: 75, to: 40, length: 0.16, gain: 0.45 }); boom(0.2, { from: 62, to: 36, length: 0.2, gain: 0.3 }); }
 };
+// A drum hit: a low tone falling in pitch.
+function boom(after = 0, { from = 130, to = 38, length = 0.6, gain = 0.5 } = {}) {
+  const ctx = audioContext();
+  if (!ctx) return;
+  const at = ctx.currentTime + 0.02 + after;
+  const osc = ctx.createOscillator();
+  const level = ctx.createGain();
+  osc.frequency.setValueAtTime(from, at);
+  osc.frequency.exponentialRampToValueAtTime(to, at + length);
+  level.gain.setValueAtTime(gain, at);
+  level.gain.exponentialRampToValueAtTime(0.0001, at + length);
+  osc.connect(level).connect(ctx.destination);
+  osc.start(at);
+  osc.stop(at + length + 0.05);
+}
+// Notes held together, swelling in and fading out.
+function chord(after, frequencies, length, { type = "sawtooth", gain = 0.045 } = {}) {
+  const ctx = audioContext();
+  if (!ctx) return;
+  const at = ctx.currentTime + 0.02 + after;
+  for (const frequency of frequencies) {
+    const osc = ctx.createOscillator();
+    const level = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(frequency, at);
+    level.gain.setValueAtTime(0.0001, at);
+    level.gain.exponentialRampToValueAtTime(gain, at + 0.08);
+    level.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    osc.connect(level).connect(ctx.destination);
+    osc.start(at);
+    osc.stop(at + length + 0.05);
+  }
+}
 
 // Your turn, or the DM asking you for a roll: a chime and a buzz, on every
 // phone that plays (switch off per phone with the 🔔).
@@ -4188,6 +4228,77 @@ $("loot-form").onsubmit = async event => {
     button.disabled = false;
   }
 };
+
+// ── Boss entrance (DM): a walkout for the big bad, posted as an update the
+// TV plays as a title card with a music sting. A boss joining a fight is
+// offered one (once per boss); with the AI DM it plays by itself. ──
+const BOSS_KEY = () => "dnd-boss:" + room;
+const bossAutoOn = () => storage.get(BOSS_KEY() + ":auto") !== "0";
+let bossSalt = 0;
+let bossSeeded = false;
+function drawBossForm() {
+  const names = [...new Set([...bossCandidates(enemies).map(entry => entry.name), ...enemies.map(enemy => String(enemy.name ?? "").replace(/ \d+$/, ""))])].filter(Boolean);
+  if ($("boss-names").dataset.names !== JSON.stringify(names)) {
+    $("boss-names").dataset.names = JSON.stringify(names);
+    $("boss-names").replaceChildren(...names.map(name => new Option(name)));
+  }
+  $("boss-auto").checked = bossAutoOn();
+}
+$("boss").ontoggle = () => { if ($("boss").open) drawBossForm(); };
+$("boss-auto").onchange = () => storage.set(BOSS_KEY() + ":auto", $("boss-auto").checked ? "1" : "0");
+$("boss-title-pick").onclick = () => {
+  const name = $("boss-name").value.trim();
+  if (!name) { $("boss-status").textContent = "Name the boss first."; return; }
+  $("boss-title").value = bossTitle(name, bossSalt++);
+};
+async function playBoss(boss, note = text => { $("boss-status").textContent = text; }) {
+  const text = bossScene(boss);
+  if (!text) { note("Name the boss first."); return false; }
+  try {
+    await backend.postScene(room, text);
+    note("👑 " + boss.name + "'s entrance is playing on the TV board.");
+    sync();
+    return true;
+  } catch (error) {
+    note(error.message);
+    return false;
+  }
+}
+$("boss-form").onsubmit = async event => {
+  event.preventDefault();
+  const button = event.submitter;
+  button.disabled = true;
+  try {
+    if (await playBoss({ name: $("boss-name").value, title: $("boss-title").value, line: $("boss-line").value })) $("boss-line").value = "";
+  } finally {
+    button.disabled = false;
+  }
+};
+// A boss that has just joined the fight (by id, so a rematch gets a new one).
+function checkBosses() {
+  if (!isHost || !encounterLoaded) return;
+  const candidates = bossCandidates(enemies);
+  const introduced = new Set(readJson(BOSS_KEY(), []));
+  // Bosses already here when this phone opened the table had their moment.
+  if (!bossSeeded) {
+    bossSeeded = true;
+    storage.set(BOSS_KEY(), JSON.stringify([...new Set([...introduced, ...candidates.map(entry => entry.id)])].slice(-40)));
+    return;
+  }
+  const fresh = state?.combat ? candidates.filter(entry => !introduced.has(entry.id)) : [];
+  if (!fresh.length) return;
+  // One entrance per refresh: only that boss is marked, so the next one gets
+  // its own moment on the next refresh rather than being skipped.
+  const boss = fresh[0];
+  storage.set(BOSS_KEY(), JSON.stringify([...introduced, boss.id].slice(-40)));
+  if (aiDmEnabled() && bossAutoOn()) {
+    playBoss({ name: boss.name, title: bossTitle(boss.name) }, aiDmLog);
+    return;
+  }
+  $("boss-name").value = boss.name;
+  if (!$("boss-title").value.trim()) $("boss-title").value = bossTitle(boss.name);
+  statusPop("👑 " + boss.name + " looks like a boss. Open 👑 Boss entrance to give them a walkout on the TV.", "gold", true);
+}
 
 function statusPop(text, tone, mine = false) {
   const box = $("status-pops");
@@ -8166,11 +8277,13 @@ function boardShow(item) {
 function nextShow() {
   const item = board.shows.shift();
   board.show = item ?? null;
-  $("board-cine").hidden = $("board-loot").hidden = true;
+  $("board-cine").hidden = $("board-loot").hidden = $("board-boss").hidden = $("board-death").hidden = true;
   if (!item) return;
-  const box = $(item.type === "cine" ? "board-cine" : "board-loot");
+  const box = $({ cine: "board-cine", loot: "board-loot", boss: "board-boss", death: "board-death" }[item.type]);
   void box.offsetWidth; // replay the animation
-  if (item.type === "cine") {
+  if (item.type === "boss") showBoss(item);
+  else if (item.type === "death") showDeath(item);
+  else if (item.type === "cine") {
     box.className = "board-cine" + (item.roll.face === 1 ? " is-fumble" : "");
     $("board-cine-title").textContent = cinematicTitle(item.roll);
     $("board-cine-who").textContent = item.roll.who;
@@ -8191,8 +8304,85 @@ function nextShow() {
     setTimeout(() => { if (board.show === item) showSay(item.who + " found " + item.item + "!"); }, 2300);
   }
   box.hidden = false;
-  setTimeout(() => { if (board.show === item) nextShow(); }, item.type === "cine" ? 7500 : 8500);
+  setTimeout(() => { if (board.show === item) nextShow(); }, SHOW_MS[item.type] ?? 8000);
 }
+const SHOW_MS = { cine: 7500, loot: 8500, boss: 9000, death: 7500 };
+// A boss's walkout: the lights sweep, the name slams in, then the title and
+// the entrance line. The update itself is read aloud like any other.
+function showBoss(item) {
+  $("board-boss").className = "board-boss";
+  $("board-boss-name").textContent = item.name;
+  $("board-boss-title").textContent = item.title;
+  $("board-boss-line").textContent = item.line.length > 220 ? item.line.slice(0, 220).replace(/\s+\S*$/, "") + "…" : item.line;
+  if (boardSoundOn()) SOUNDS.sting();
+}
+// A death save as a cliffhanger: a racing heart and a hidden die, then the
+// number lands, the verdict, and the saves so far.
+function showDeath(item) {
+  const save = item.save;
+  const card = $("board-death");
+  card.className = "board-death";
+  $("board-death-who").textContent = item.who;
+  $("board-death-roll").textContent = "?";
+  $("board-death-roll").className = "death-roll is-waiting";
+  $("board-death-word").textContent = "";
+  $("board-death-line").textContent = "";
+  const pips = (successes, failures) => {
+    const row = (count, mark, kind) => {
+      const line = element("div", "death-pip-row is-" + kind);
+      for (let n = 1; n <= 3; n++) line.append(element("i", count >= n ? "is-on" : "", count >= n ? mark : ""));
+      return line;
+    };
+    renderInto($("board-death-pips"), [row(successes ?? 0, "✓", "ok"), row(failures ?? 0, "✗", "fail")]);
+  };
+  // Before the roll: what the board last knew.
+  pips(item.before?.successes, item.before?.failures);
+  if (boardSoundOn()) for (let beat = 0; beat < 5; beat++) setTimeout(() => { if (board.show === item) SOUNDS.heart(); }, beat * 480);
+  setTimeout(() => {
+    if (board.show !== item) return;
+    $("board-death-roll").textContent = String(save.roll);
+    $("board-death-roll").className = "death-roll is-in";
+    card.className = "board-death is-" + save.outcome;
+    $("board-death-word").textContent = DEATH_WORDS[save.outcome] ?? "";
+    pips(save.outcome === "revived" ? 0 : save.successes ?? item.before?.successes, save.outcome === "revived" ? 0 : save.failures ?? item.before?.failures);
+    $("board-death-line").textContent = item.line ?? "";
+    if (boardSoundOn()) SOUNDS[["success", "revived", "stable"].includes(save.outcome) ? "gold" : "dark"]();
+    showSay(item.who + ", " + save.roll + ". " + (DEATH_WORDS[save.outcome] ?? "").toLowerCase().replace(/!$/, "") + "!");
+  }, 2600);
+}
+// The party member at 0 HP: the TV dims, a heartbeat plays (faster with each
+// failure) and a banner shows their saves, until they're up, stable or dead.
+board.heartTimer = 0;
+board.dyingKey = "";
+function drawDying(dying) {
+  const key = JSON.stringify(dying);
+  document.body.classList.toggle("board-dying-on", dying.length > 0);
+  if (key !== board.dyingKey) {
+    board.dyingKey = key;
+    $("board-dying").hidden = !dying.length;
+    renderInto($("board-dying"), dying.map(entry => {
+      const line = element("p", "dying-line");
+      line.append(element("b", "", "💀 " + shortName(entry.name) + " is dying"), element("span", "", "✓".repeat(entry.successes) + "·".repeat(3 - entry.successes) + "  " + "✗".repeat(entry.failures) + "·".repeat(3 - entry.failures)));
+      return line;
+    }));
+    document.body.style.setProperty("--heart", (60 / heartRate(Math.max(0, ...dying.map(entry => entry.failures)))).toFixed(2) + "s");
+  }
+  if (!dying.length) { clearTimeout(board.heartTimer); board.heartTimer = 0; return; }
+  if (board.heartTimer) return;
+  const beat = () => {
+    const now = board.dying ?? [];
+    if (!now.length) { board.heartTimer = 0; return; }
+    // The death save card has its own racing heart.
+    if (boardSoundOn() && board.show?.type !== "death") SOUNDS.heart();
+    board.heartTimer = setTimeout(beat, 60000 / heartRate(Math.max(0, ...now.map(entry => entry.failures))));
+  };
+  board.heartTimer = setTimeout(beat, 400);
+}
+// The death saves recorded for each character (kept in their shared resources).
+const deathCounts = () => Object.fromEntries((state?.party ?? []).map(member => {
+  const used = state.resources?.[member.name]?.used ?? {};
+  return [member.name, { successes: Number(used[DEATH_OK]) || 0, failures: Number(used[DEATH_FAIL]) || 0 }];
+}));
 // Spoken only when this screen reads aloud, and never over a voice clip.
 function showSay(text) {
   if (boardVoiceOn() && "speechSynthesis" in window && !(voiceAudio && !voiceAudio.paused)) speak(text);
@@ -8202,10 +8392,12 @@ function boardFlourish(name, line) {
   if (!line) return;
   const who = shortName(name);
   const target = [board.show, ...board.shows].find(item => item?.type === "cine" && item.roll.who === String(name).replace(/^The /, "").trim() && !item.flourished)
-    ?? [board.show, ...board.shows].find(item => item?.type === "cine" && shortName(item.roll.who) === who && !item.flourished);
+    ?? [board.show, ...board.shows].find(item => item?.type === "cine" && shortName(item.roll.who) === who && !item.flourished)
+    ?? [board.show, ...board.shows].find(item => item?.type === "death" && item.name === name && item.line && !item.flourished);
   if (!target) return;
   target.flourished = true;
   target.line = line;
+  if (board.show === target && target.type === "death") { if ($("board-death-word").textContent) $("board-death-line").textContent = line; return; }
   if (board.show === target) {
     const lineBox = $("board-cine-line");
     lineBox.className = "cine-line";
@@ -8313,7 +8505,7 @@ function updateMusic(mood = musicMood) {
   const ctx = audioContext();
   if (!ctx) return;
   if (!music) {
-    music = createMusic(ctx, { volume: 0.5, ducked: () => speaking() });
+    music = createMusic(ctx, { volume: 0.5, ducked: () => speaking() || board.show?.type === "boss" });
     ctx.addEventListener?.("statechange", () => drawBoardMusic());
   }
   music.setMood(mood);
@@ -8553,6 +8745,9 @@ function drawBoard() {
     document.body.classList.toggle("board-recap-on", Boolean(recap));
     // The awards post plays as a ceremony (or, on a fresh load, shows them all).
     boardAwards(!ended && latest ? parseAwards(sceneText(latest)) : null, first);
+    // A boss's walkout plays once, when the DM posts it.
+    const boss = !ended && !first && latest ? parseBoss(sceneText(latest)) : null;
+    if (boss) boardShow({ type: "boss", ...boss });
     board.passages = ended ? ["The session has ended."] : picture ? [picture.caption || "A handout from the DM"] : recap ? scenePassages(recap.body || "…") : scenePassages(sceneText(latest) || "Waiting for the DM.");
     boardPage(0);
   }
@@ -8593,6 +8788,13 @@ function drawBoard() {
       // find opens like a chest; Claude's line for a cinematic replaces ours.
       const natural = naturalRoll(entry.name, entry.raw);
       const loot = lootFound(entry.raw);
+      // Every death save plays as a cliffhanger (a natural 20 or 1 there too, with its line).
+      const save = parseDeathSave(entry.raw);
+      if (save) {
+        const before = deathBefore(save) ?? board.deathCounts?.[entry.name] ?? null;
+        boardShow({ type: "death", who: shortName(entry.name), name: entry.name, save, before, line: natural ? cinematicLine(natural, entry.id) : "" });
+        continue;
+      }
       if (moment.kind === "roll" && boardSoundOn() && !natural) SOUNDS.dice();
       if (natural) boardShow({ type: "cine", roll: natural, line: cinematicLine(natural, entry.id) });
       else if (loot) boardShow({ type: "loot", who: shortName(entry.name), ...loot, rarity: lootRarity(loot.item, loot.detail) });
@@ -8681,6 +8883,9 @@ function drawBoard() {
     return item;
   });
   renderInto($("board-party"), party);
+  board.dying = ended ? [] : dyingNow(state.party, state.hp, deathCounts());
+  drawDying(board.dying);
+  board.deathCounts = deathCounts();
 }
 
 function enterRoom() {

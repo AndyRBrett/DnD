@@ -1099,3 +1099,52 @@ body.in-combat .card-link{display:block}
 .whisper-text{font:italic 1.15rem/1.45 var(--font-body,inherit);color:var(--text);max-width:32ch}
 .whisper-card:not(.is-open) .whisper-text{color:var(--muted)}
 @media (prefers-reduced-motion:reduce){.board-mood,.board-mood-float span,.mood-btn.is-sent b{animation:none!important}.board-mood-float{display:none}}
+
+/* ── Game night: boss entrances and death save drama ── */
+.board-boss,.board-death{position:absolute;inset:0;z-index:11;display:grid;place-content:center;justify-items:center;gap:1.4vh;padding:4vh 6vw;text-align:center;overflow:hidden}
+.board-boss p,.board-death p{margin:0}
+.board-boss{background:radial-gradient(ellipse at 50% 60%,color-mix(in srgb,var(--red) 22%,#000),#000 75%);animation:cine-in 9s ease forwards}
+.boss-lights{position:absolute;inset:0;z-index:-1;pointer-events:none}
+.boss-lights i{position:absolute;bottom:-10%;width:30vw;height:130%;background:linear-gradient(0deg,color-mix(in srgb,var(--gold) 40%,transparent),transparent 80%);filter:blur(18px);transform-origin:50% 100%;opacity:.7}
+.boss-lights i:first-child{left:5%;animation:boss-sweep-l 3.2s ease-in-out infinite alternate}
+.boss-lights i:last-child{right:5%;animation:boss-sweep-r 3.2s ease-in-out infinite alternate}
+.boss-kicker{font:700 clamp(1rem,2.2vw,2.2rem)/1 var(--font-display);letter-spacing:.45em;text-transform:uppercase;color:var(--red);animation:cine-rise .6s .2s ease-out both}
+.boss-name{font:700 clamp(3.6rem,13vw,13rem)/.9 var(--font-display);letter-spacing:.03em;text-transform:uppercase;color:#fff;text-shadow:0 0 60px var(--red-glow),0 6px 0 #000;animation:boss-slam .8s 1s cubic-bezier(.2,1.5,.4,1) both,boss-shake .5s 1.75s ease-out}
+.boss-title{font:600 italic clamp(1.4rem,3.6vw,3.6rem)/1.1 var(--font-display);letter-spacing:.06em;color:var(--gold);animation:cine-rise .7s 2s ease-out both}
+.boss-line{max-width:34ch;margin-top:2vh!important;font:italic 500 clamp(1.2rem,2.6vw,2.6rem)/1.3 var(--font-body,inherit);color:var(--text);animation:cine-rise .8s 2.8s ease-out both}
+@keyframes boss-slam{from{transform:scale(3);opacity:0;filter:blur(12px)}to{transform:none;opacity:1;filter:none}}
+@keyframes boss-shake{0%,100%{translate:0}20%{translate:-12px 4px}40%{translate:10px -6px}60%{translate:-6px 3px}80%{translate:4px -2px}}
+@keyframes boss-sweep-l{from{transform:rotate(-24deg)}to{transform:rotate(18deg)}}
+@keyframes boss-sweep-r{from{transform:rotate(24deg)}to{transform:rotate(-18deg)}}
+
+.board-death{background:radial-gradient(circle at 50% 45%,color-mix(in srgb,#000 55%,transparent),#000 80%);animation:cine-in 7.5s ease forwards}
+.death-kicker{font:700 clamp(1rem,2.2vw,2.2rem)/1 var(--font-display);letter-spacing:.4em;text-transform:uppercase;color:var(--muted)}
+.death-who{font:700 clamp(2.4rem,7vw,7rem)/1 var(--font-display);letter-spacing:.05em;text-transform:uppercase;color:var(--text)}
+.death-roll{display:grid;place-items:center;width:clamp(120px,16vw,240px);aspect-ratio:1;border-radius:50%;font:700 clamp(3rem,9vw,9rem)/1 var(--font-display);color:var(--text);border:4px solid var(--border2)}
+.death-roll.is-waiting{color:var(--red);border-color:var(--red);animation:heart .48s ease-in-out infinite}
+.death-roll.is-in{animation:cine-slam .6s cubic-bezier(.2,1.6,.4,1) both}
+.death-word{min-height:1em;font:700 clamp(2.2rem,6vw,6rem)/1 var(--font-display);letter-spacing:.06em}
+.board-death.is-success .death-word,.board-death.is-stable .death-word{color:#4cd97b;text-shadow:0 0 40px #4cd97b88}
+.board-death.is-revived .death-word{color:var(--gold);text-shadow:0 0 60px color-mix(in srgb,var(--gold) 70%,transparent)}
+.board-death.is-failure .death-word,.board-death.is-dead .death-word{color:var(--red);text-shadow:0 0 40px var(--red-glow)}
+.board-death.is-success .death-roll,.board-death.is-stable .death-roll{border-color:#4cd97b}
+.board-death.is-revived .death-roll{border-color:var(--gold)}
+.board-death.is-failure .death-roll,.board-death.is-dead .death-roll{border-color:var(--red)}
+.death-pips{display:grid;gap:1vh}
+.death-pip-row{display:flex;gap:1.2vw;justify-content:center}
+.death-pip-row i{display:grid;place-items:center;width:clamp(36px,4vw,64px);aspect-ratio:1;border-radius:50%;border:3px solid var(--border2);font:700 clamp(1.2rem,2vw,2rem)/1 var(--font-display);font-style:normal}
+.death-pip-row.is-ok i.is-on{border-color:#4cd97b;color:#4cd97b;background:#4cd97b22}
+.death-pip-row.is-fail i.is-on{border-color:var(--red);color:var(--red);background:color-mix(in srgb,var(--red) 15%,transparent)}
+.death-line{max-width:30ch;font:italic 500 clamp(1.2rem,2.6vw,2.6rem)/1.3 var(--font-body,inherit);color:var(--text)}
+@keyframes heart{0%,100%{transform:scale(1)}15%{transform:scale(1.12)}30%{transform:scale(.98)}45%{transform:scale(1.07)}}
+
+/* Someone at 0 HP: the TV dims and pulses with their heartbeat. */
+body.board-dying-on .board::after{content:"";position:absolute;inset:0;z-index:8;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,transparent 35%,rgba(90,0,0,.55) 100%);animation:dying-pulse var(--heart,.95s) ease-in-out infinite}
+body.board-dying-on .board-stage,body.board-dying-on .board-moments{filter:saturate(.35) brightness(.7);transition:filter 1.2s}
+.board-dying{position:absolute;left:50%;top:clamp(70px,12vh,130px);z-index:9;transform:translateX(-50%);display:grid;gap:6px;padding:10px 22px;border-radius:14px;background:rgba(0,0,0,.7);border:1px solid var(--red);text-align:center}
+.dying-line{display:flex;gap:16px;align-items:baseline;margin:0;font:700 clamp(1rem,1.8vw,1.8rem)/1.2 var(--font-display);letter-spacing:.06em;text-transform:uppercase;color:var(--red)}
+.dying-line span{color:var(--text);letter-spacing:.2em}
+@keyframes dying-pulse{0%,100%{opacity:.55}12%{opacity:1}24%{opacity:.7}36%{opacity:.95}}
+.boss-title-row{display:flex;gap:8px}
+.boss-title-row input{flex:1}
+@media (prefers-reduced-motion:reduce){.board-boss,.boss-lights i,.boss-kicker,.boss-name,.boss-title,.boss-line,.board-death,.death-roll,body.board-dying-on .board::after{animation:none!important}}
