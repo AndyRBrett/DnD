@@ -61,7 +61,9 @@ function localBackend() {
       return code;
     },
     async room(code) {
-      const state = await call("/" + code);
+      // The host key on a read too, so the server returns every whisper to the DM.
+      const key = hostKey(code);
+      const state = await call("/" + code, key ? { headers: { "x-table-host": key } } : {});
       return { ...state, isHost: Boolean(hostKey(code)) };
     },
     // Every DM update and player action this session (the room read keeps the
@@ -105,6 +107,8 @@ function localBackend() {
     resetMap: code => post(code, "map", { reset: true }),
     saveTerrain: (code, terrain) => post(code, "map", { terrain }),
     here: (code, character) => post(code, "here", { character, phone: phoneId() }, false),
+    whisperSend: (code, character, text) => post(code, "whisper", { character, text }),
+    moodTap: (code, kind) => post(code, "mood", { kind }, false),
     deleteScene: (code, id) => post(code, "scene", { id, delete: true }),
     // Player actions: anyone at the table posts one; the phone that posted it,
     // or the host, changes or removes it.
@@ -131,7 +135,7 @@ function hostedBackend({ url, anonKey }) {
   let session = null;
   try { session = JSON.parse(storage.get(SESSION_KEY) ?? "null"); } catch {}
   let refreshing;
-  let roomVersion = 7;
+  let roomVersion = 8;
 
   function save(raw) {
     session = raw ? {
@@ -199,7 +203,7 @@ function hostedBackend({ url, anonKey }) {
     createRoom: (party, recap) => rpc("dnd_create_room", { p_party: party, p_recap: recap }),
     // dnd_room_v3 adds combat (supabase/migrations/0004). Until that migration
     // runs, fall back to dnd_room_v2 and combat stays unavailable.
-    // Newest room function first: v7 says whether it's a practice table or a New game (0029), v6 adds who's at the table (0015), v5 party resources (0007), v4 party HP (0006), v3
+    // Newest room function first: v8 adds whispers and the mood meter (0033), v7 says whether it's a practice table or a New game (0029), v6 adds who's at the table (0015), v5 party resources (0007), v4 party HP (0006), v3
     // combat (0004). Until a migration runs, fall back to the one before.
     async room(code) {
       while (roomVersion > 2) {
@@ -237,6 +241,8 @@ function hostedBackend({ url, anonKey }) {
       catch (error) { if (/could not find the function/i.test(error.message)) return null; throw error; }
     },
     here: (code, character) => rpc("dnd_here", { p_code: code, p_character: character }),
+    whisperSend: (code, character, text) => rpc("dnd_whisper_send", { p_code: code, p_character: character, p_text: text }),
+    moodTap: (code, kind) => rpc("dnd_mood_tap", { p_code: code, p_kind: kind }),
     encounterGet: code => rpc("dnd_encounter_get", { p_code: code }),
     encounterSave: (code, enemies) => rpc("dnd_encounter_save", { p_code: code, p_enemies: enemies }),
     combatSet: (code, { round, turn, enemies, reset }) => rpc("dnd_combat_set", { p_code: code, p_round: round, p_turn: turn ?? null, p_enemies: enemies, p_reset: Boolean(reset) }),

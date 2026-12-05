@@ -383,3 +383,26 @@ test("player actions on a laptop table: anyone posts one, its phone or the host 
   assert.equal((await post(room + "/close", {}, { "x-table-host": host })).status, 200);
   assert.equal(env.DB.prepare("SELECT COUNT(*) AS count FROM actions WHERE code = ?").bind(code).first().count, 0);
 });
+
+test("secret whispers reach only the phone playing that character, and the DM; mood taps show for a minute", async () => {
+  const { code, host } = (await call("/api/rooms", { method: "POST", headers: { "x-table-action": "create" } })).body;
+  const room = "/api/rooms/" + code;
+  const as = phone => ({ headers: { "x-table-phone": phone } });
+  await post(room + "/here", { character: 2, phone: "phone-a" });
+  await post(room + "/here", { character: 4, phone: "phone-b" });
+  assert.equal((await post(room + "/whisper", { character: 2, text: "You hear your name in the wind." })).status, 403, "host only");
+  assert.equal((await post(room + "/whisper", { character: 2, text: "  " }, { "x-table-host": host })).status, 400);
+  assert.equal((await post(room + "/whisper", { character: 9, text: "Hi" }, { "x-table-host": host })).status, 400);
+  assert.equal((await post(room + "/whisper", { character: 2, text: "You hear your name in the wind." }, { "x-table-host": host })).status, 200);
+  assert.deepEqual((await call(room, as("phone-a"))).body.whispers.map(whisper => whisper.text), ["You hear your name in the wind."]);
+  assert.deepEqual((await call(room, as("phone-b"))).body.whispers, [], "another player never sees it");
+  assert.deepEqual((await call(room)).body.whispers, [], "nor the TV, signed in as no one");
+  assert.equal((await call(room, { headers: { "x-table-host": host } })).body.whispers.length, 1, "the DM sees what they sent");
+
+  assert.deepEqual((await call(room)).body.mood, []);
+  assert.equal((await post(room + "/mood", { kind: "boo" }, { "x-table-phone": "phone-a" })).status, 400);
+  assert.equal((await post(room + "/mood", { kind: "cheer" }, { "x-table-phone": "phone-a" })).body, true);
+  assert.equal((await post(room + "/mood", { kind: "cheer" }, { "x-table-phone": "phone-a" })).body, false, "one a second per phone");
+  assert.equal((await post(room + "/mood", { kind: "groan" }, { "x-table-phone": "phone-b" })).body, true);
+  assert.deepEqual((await call(room)).body.mood.map(tap => tap.kind), ["cheer", "groan"]);
+});

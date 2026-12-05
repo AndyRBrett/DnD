@@ -1075,3 +1075,27 @@ body.in-combat .card-link{display:block}
 .loot-reveal-item{font:700 1.8rem/1.1 var(--font-display);letter-spacing:.03em}
 .loot-reveal-detail{color:var(--muted)}
 @media (prefers-reduced-motion:reduce){.board-cine,.board-loot,.cine-burst,.cine-title,.cine-who,.cine-label,.cine-line,.loot-chest,.loot-lid,.loot-chest::after,.loot-rarity,.loot-item,.loot-detail,.loot-who,.board-award,.award-icon,.award-name,.award-grid li,.loot-reveal-chest{animation:none!important}.loot-lid{transform:translateY(-12%) rotate(-28deg)}}
+
+/* ── Party mood meter: phones' reaction buttons, the TV's live meter ── */
+.mood-bar{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 14px}
+.mood-btn{display:grid;justify-items:center;gap:2px;min-height:58px;padding:6px 4px;border-radius:14px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase}
+.mood-btn b{font-size:1.6rem;line-height:1;font-weight:400}
+.mood-btn:active,.mood-btn.is-sent{transform:scale(.92);border-color:var(--gold);background:var(--gold-dim)}
+.mood-btn.is-sent b{animation:mood-pop .45s ease-out}
+@keyframes mood-pop{0%{transform:scale(1)}40%{transform:scale(1.5) rotate(-8deg)}100%{transform:scale(1)}}
+.board-mood{position:absolute;right:clamp(16px,3vw,48px);top:clamp(70px,12vh,130px);z-index:5;width:clamp(220px,22vw,360px);padding:14px 18px;border-radius:18px;background:rgba(0,0,0,.55);border:1px solid var(--gold-border);text-align:center;animation:pop-in .3s ease-out}
+.board-mood-word{margin:0 0 10px;font:700 clamp(1rem,1.6vw,1.6rem)/1.1 var(--font-display);letter-spacing:.04em;color:var(--gold)}
+.board-mood-meter{position:relative;height:14px;border-radius:7px;background:linear-gradient(90deg,#5b6cff,#8a8a8a 50%,#ffb02e)}
+.board-mood-meter i{position:absolute;top:-6px;left:50%;width:6px;height:26px;margin-left:-3px;border-radius:3px;background:#fff;box-shadow:0 0 10px #fff;transition:left .6s cubic-bezier(.3,1.4,.6,1)}
+.board-mood-counts{margin:10px 0 0;font-size:clamp(1rem,1.5vw,1.5rem);letter-spacing:.08em}
+.board-mood-float{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:6}
+.board-mood-float span{position:absolute;bottom:-60px;font-size:clamp(2.4rem,5vw,4.5rem);animation:mood-rise 3.2s ease-out forwards}
+@keyframes mood-rise{0%{transform:translateY(0) scale(.6);opacity:0}12%{opacity:1}100%{transform:translateY(-75vh) translateX(var(--drift,0)) scale(1.2);opacity:0}}
+
+/* ── Secret whispers ── */
+.secrets .feed li{color:var(--text);font-style:italic}
+.whisper-card{--glow:#9b7bff}
+.whisper-icon{animation:none}
+.whisper-text{font:italic 1.15rem/1.45 var(--font-body,inherit);color:var(--text);max-width:32ch}
+.whisper-card:not(.is-open) .whisper-text{color:var(--muted)}
+@media (prefers-reduced-motion:reduce){.board-mood,.board-mood-float span,.mood-btn.is-sent b{animation:none!important}.board-mood-float{display:none}}

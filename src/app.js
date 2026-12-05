@@ -2,7 +2,7 @@ import { recommend, coachingPrompt, partyPrompt, characterAbilities, withoutSpen
 import { createMusic } from "./music.js";
 import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
-import { naturalRoll, cinematicLine, cinematicTitle, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperPrompt, whisperFromAnswer } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -761,7 +761,8 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   if (!cached && asHost) applyInventoryRequests(fresh).then(() => drawInventory());
   if (!cached && asHost) settleReactionAnswers(fresh);
   if (!cached && asHost) writeFlourishes(fresh);
-  if (asHost) { drawFlourish(); if ($("loot").open) drawLootForm(); }
+  if (asHost) { drawFlourish(); if ($("loot").open) drawLootForm(); if ($("whisper").open) drawWhisperForm(); }
+  if (boardMode) drawBoardMood(cached); else { drawMoodBar(); drawSecrets(cached); }
   drawInventory();
   if (!cached) concentrationEndsAtZero();
   if (boardMode) queueMicrotask(drawBoard);
@@ -3949,6 +3950,159 @@ function nextLoot() {
   };
   navigator.vibrate?.([80, 40, 80]);
 }
+// ── Secret whispers (migration 0033, or the local server): the DM's private
+// note to one character. Only that player's phone shows it, as a card to
+// tap open, and keeps the latest few under "Whispers from the DM". ──
+const WHISPER_SEEN = () => "dnd-whisper-seen:" + room;
+const whisperQueue = [];
+function drawSecrets(cached) {
+  const all = Array.isArray(state?.whispers) ? state.whispers : null;
+  const me = myIndex();
+  const mine = all && me !== null && !isHost ? all.filter(whisper => whisper.character === me) : [];
+  $("secrets").hidden = !mine.length;
+  const list = mine.slice(-5).reverse();
+  if (JSON.stringify(list.map(whisper => whisper.id)) !== $("secrets-list").dataset.ids) {
+    $("secrets-list").dataset.ids = JSON.stringify(list.map(whisper => whisper.id));
+    $("secrets-list").replaceChildren(...list.map(whisper => element("li", "", whisper.text)));
+  }
+  if (cached || !mine.length) return;
+  const seen = Number(storage.get(WHISPER_SEEN())) || 0;
+  const fresh = newWhispers(all, me, seen);
+  if (!fresh.length) return;
+  storage.set(WHISPER_SEEN(), String(fresh.at(-1).id));
+  whisperQueue.push(...fresh);
+  if ($("whisper-reveal").hidden) nextWhisper();
+}
+function nextWhisper() {
+  const whisper = whisperQueue.shift();
+  $("whisper-reveal").hidden = !whisper;
+  if (!whisper) return;
+  const card = $("whisper-reveal-open");
+  card.classList.remove("is-open");
+  card.dataset.open = "";
+  $("whisper-reveal-text").textContent = "Only you can see this. Keep your screen to yourself, then tap to read.";
+  $("whisper-reveal-hint").textContent = "Tap to read";
+  card.onclick = () => {
+    if (card.dataset.open) { nextWhisper(); return; }
+    card.dataset.open = "1";
+    card.classList.add("is-open");
+    $("whisper-reveal-text").textContent = whisper.text;
+    $("whisper-reveal-hint").textContent = "Tap to close. It stays under Whispers from the DM.";
+  };
+  navigator.vibrate?.([40, 60, 40]);
+}
+// The DM's tool: pick a character, write it (or have Claude draft a vision), send.
+function drawWhisperForm() {
+  const to = $("whisper-to");
+  const names = (state?.party ?? []).map(member => member.name);
+  if (JSON.stringify([...to.options].map(option => option.textContent)) !== JSON.stringify(names.map(name => name.replace(/^The /, "")))) {
+    const picked = to.value;
+    to.replaceChildren(...names.map((name, index) => new Option(name.replace(/^The /, ""), String(index))));
+    if (picked && names[Number(picked)]) to.value = picked;
+  }
+  $("whisper-draft").hidden = !state?.ai || !backend.dmAsk;
+  const sent = (Array.isArray(state?.whispers) ? state.whispers : []).slice(-5).reverse();
+  if (JSON.stringify(sent.map(whisper => whisper.id)) !== $("whisper-sent").dataset.ids) {
+    $("whisper-sent").dataset.ids = JSON.stringify(sent.map(whisper => whisper.id));
+    $("whisper-sent").replaceChildren(...sent.map(whisper => element("li", "", "To " + (partyName(whisper.character) ?? "?").replace(/^The /, "") + ": " + whisper.text)));
+  }
+}
+$("whisper").ontoggle = () => { if ($("whisper").open) drawWhisperForm(); };
+$("whisper-draft").onclick = async () => {
+  drawWhisperForm();
+  const index = Number($("whisper-to").value);
+  if (!state?.party?.[index]) return;
+  const button = $("whisper-draft");
+  button.disabled = true;
+  $("whisper-status").textContent = "Claude is drafting a vision for " + partyName(index).replace(/^The /, "") + "…";
+  try {
+    const { answer } = await backend.dmAsk(room, "dm", whisperPrompt(partyName(index), $("whisper-text").value), dmTableState());
+    const text = whisperFromAnswer(answer);
+    if (text) $("whisper-text").value = text;
+    $("whisper-status").textContent = text ? "Drafted. Change anything you like, then send it." : "Claude didn't write one. Try again or write your own.";
+  } catch (error) {
+    $("whisper-status").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+$("whisper-form").onsubmit = async event => {
+  event.preventDefault();
+  drawWhisperForm();
+  const index = Number($("whisper-to").value);
+  const text = $("whisper-text").value.replace(/\s+/g, " ").trim();
+  if (!state?.party?.[index]) return;
+  if (!text) { $("whisper-status").textContent = "Write the whisper first."; return; }
+  if (!backend.whisperSend) { $("whisper-status").textContent = "Whispers need the latest server."; return; }
+  const button = event.submitter;
+  button.disabled = true;
+  $("whisper-status").textContent = "Sending…";
+  try {
+    await backend.whisperSend(room, index, text);
+    $("whisper-text").value = "";
+    $("whisper-status").textContent = "🤫 Sent to " + partyName(index).replace(/^The /, "") + "'s phone only." + (state.here?.some(entry => entry.character === index) ? "" : " Their phone isn't at the table yet; they'll see it when it joins.");
+    sync();
+  } catch (error) {
+    $("whisper-status").textContent = /could not find the function/i.test(error.message) ? "Whispers need the latest database update (migration 0033)." : error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+
+// ── The party mood meter: four reaction buttons on every phone, and a live
+// meter with rising emojis on the TV board. ──
+let moodOff = false;
+function drawMoodBar() {
+  const bar = $("mood-bar");
+  bar.hidden = moodOff || ended || !backend.moodTap || !Array.isArray(state?.mood);
+  if (bar.hidden || bar.childElementCount) return;
+  bar.replaceChildren(...MOODS.map(mood => {
+    const button = element("button", "mood-btn");
+    button.type = "button";
+    button.setAttribute("aria-label", mood.label + " (shows on the TV)");
+    button.append(element("b", "", mood.icon), element("span", "", mood.label));
+    button.onclick = () => {
+      button.classList.remove("is-sent");
+      void button.offsetWidth;
+      button.classList.add("is-sent");
+      setTimeout(() => button.classList.remove("is-sent"), 500);
+      navigator.vibrate?.(25);
+      backend.moodTap(room, mood.kind).catch(error => {
+        if (/could not find the function/i.test(error.message)) { moodOff = true; drawMoodBar(); }
+      });
+    };
+    return button;
+  }));
+}
+let moodSeen = null;
+let moodHideTimer = 0;
+function drawBoardMood(cached) {
+  const taps = Array.isArray(state?.mood) ? state.mood : [];
+  const newest = Math.max(0, ...taps.map(tap => Number(tap.id) || 0));
+  const fresh = moodSeen === null || cached ? [] : taps.filter(tap => Number(tap.id) > moodSeen && tap.seconds <= 10);
+  if (!cached) moodSeen = Math.max(newest, moodSeen ?? 0);
+  const summary = moodSummary(taps);
+  const box = $("board-mood");
+  if (summary.total) {
+    box.hidden = false;
+    setText("board-mood-word", moodWord(summary));
+    $("board-mood-needle").style.left = (50 + summary.score * 46) + "%";
+    setText("board-mood-counts", MOODS.filter(mood => summary.counts[mood.kind]).map(mood => mood.icon + " " + summary.counts[mood.kind]).join("   "));
+    clearTimeout(moodHideTimer);
+    moodHideTimer = setTimeout(() => { box.hidden = true; }, 21000);
+  }
+  if (reduceMotion()) return;
+  const layer = $("board-mood-float");
+  for (const tap of fresh.slice(-12)) {
+    const bubble = element("span", "", moodIcon(tap.kind));
+    bubble.style.left = (8 + Math.random() * 84) + "%";
+    bubble.style.setProperty("--drift", Math.round(Math.random() * 120 - 60) + "px");
+    bubble.style.animationDelay = (Math.random() * 0.6).toFixed(2) + "s";
+    layer.append(bubble);
+    setTimeout(() => bubble.remove(), 4200);
+  }
+}
+
 function popMyAwards(previous, cached) {
   if (cached || !previous || boardMode || !playsHere()) return;
   const latest = state.scenes.at(-1);

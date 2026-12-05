@@ -2,7 +2,7 @@
 // ceremony, and Claude's one-line flourish (stubbed: never calls the API).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { naturalRoll, cinematicLine, cinematicTitle, flourishPrompt, isFlourish, flourishText, FLOURISH, lootFound, lootRarity, lootDetail, parseAwards, awardsFor } from "../src/gamenight.js";
+import { MOODS, moodSummary, moodWord, newWhispers, whisperPrompt, whisperFromAnswer, naturalRoll, cinematicLine, cinematicTitle, flourishPrompt, isFlourish, flourishText, FLOURISH, lootFound, lootRarity, lootDetail, parseAwards, awardsFor } from "../src/gamenight.js";
 import { sessionStats } from "../src/encounter.js";
 import { flourishRequest, readFlourish, FLOURISH_MODE, DM_TOOL_MODES } from "../src/advice.js";
 
@@ -99,4 +99,30 @@ test("the awards post reads back for the TV ceremony and the winners' phones", (
   assert.deepEqual(read[0], { icon: "🌟", title: "MVP", name: "Roan", why: "22 dealt" });
   assert.deepEqual(awardsFor(read, "The White Wizard").map(award => award.title), ["Iron Wall"]);
   assert.equal(parseAwards("The party rests."), null);
+});
+
+test("the mood meter: counts, a score from groans to cheers, and words for the TV", () => {
+  assert.deepEqual(MOODS.map(mood => mood.kind), ["cheer", "laugh", "gasp", "groan"]);
+  const taps = [{ id: 1, kind: "cheer", seconds: 2 }, { id: 2, kind: "cheer", seconds: 3 }, { id: 3, kind: "groan", seconds: 5 }, { id: 4, kind: "cheer", seconds: 40 }, { id: 5, kind: "boo", seconds: 1 }];
+  const summary = moodSummary(taps);
+  assert.deepEqual(summary.counts, { cheer: 2, laugh: 0, gasp: 0, groan: 1 });
+  assert.equal(summary.total, 3);
+  assert.equal(summary.score, 0.33);
+  assert.equal(summary.top.kind, "cheer");
+  assert.equal(moodWord(summary), "The table loves it");
+  assert.equal(moodWord(moodSummary([])), "");
+  assert.equal(moodWord(moodSummary(Array.from({ length: 5 }, (_, id) => ({ id, kind: "groan", seconds: 1 })))), "Collective agony");
+  assert.equal(moodWord(moodSummary(Array.from({ length: 6 }, (_, id) => ({ id, kind: "cheer", seconds: 1 })))), "The table is ROARING");
+});
+
+test("whispers: only this character's unopened ones, and Claude's draft cleaned to send", () => {
+  const whispers = [{ id: 3, character: 1, text: "c" }, { id: 1, character: 1, text: "a" }, { id: 2, character: 0, text: "b" }];
+  assert.deepEqual(newWhispers(whispers, 1, 0).map(whisper => whisper.id), [1, 3]);
+  assert.deepEqual(newWhispers(whispers, 1, 1).map(whisper => whisper.id), [3]);
+  assert.deepEqual(newWhispers(whispers, null, 0), []);
+  const prompt = whisperPrompt("The White Wizard", "the  amulet glows");
+  assert.match(prompt, /^Write a secret whisper for White Wizard only/);
+  assert.match(prompt, /The DM's idea: the amulet glows$/);
+  assert.ok(prompt.length <= 600);
+  assert.equal(whisperFromAnswer("**Whisper:** \"The amulet grows warm\nagainst your chest.\""), "The amulet grows warm against your chest.");
 });

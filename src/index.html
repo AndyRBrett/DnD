@@ -135,6 +135,12 @@
       </div>
       <ol id="board-moments" class="board-moments" aria-label="What's happened since"></ol>
       <ul id="board-party" class="board-party" aria-label="The party"></ul>
+      <div id="board-mood" class="board-mood" hidden aria-live="polite">
+        <p id="board-mood-word" class="board-mood-word"></p>
+        <div class="board-mood-meter" aria-hidden="true"><i id="board-mood-needle"></i></div>
+        <p id="board-mood-counts" class="board-mood-counts"></p>
+      </div>
+      <div id="board-mood-float" class="board-mood-float" aria-hidden="true"></div>
       <div id="board-flash" class="board-flash" hidden aria-live="assertive"><p id="board-flash-text"></p></div>
       <div id="board-cine" class="board-cine" hidden aria-live="assertive">
         <div class="cine-burst" aria-hidden="true"></div>
@@ -194,6 +200,12 @@
           <div id="since-wrap" hidden><p class="eyebrow">SINCE THEN · NEWEST FIRST</p><ul id="since-actions" class="feed"></ul></div>
           <div id="recent-wrap" hidden><p class="eyebrow">JUST BEFORE</p><ul id="recent-earlier" class="feed"></ul></div>
           <details class="fold"><summary>Earlier updates</summary><ol id="history" class="feed"></ol></details>
+        </section>
+        <section id="mood-bar" class="mood-bar" hidden aria-label="React out loud: it shows on the TV"></section>
+        <section id="secrets" class="card secrets" hidden aria-labelledby="secrets-title">
+          <p class="eyebrow red">🤫 ONLY YOU CAN SEE THESE</p>
+          <h2 id="secrets-title" class="display xs">Whispers from the DM</h2>
+          <ol id="secrets-list" class="feed"></ol>
         </section>
         <section id="conditions" class="card stack" aria-labelledby="conditions-title">
           <div class="card-summary">
@@ -502,6 +514,18 @@
               <button type="submit" class="ghost">Give it</button>
               <p id="loot-status" class="fineprint" role="status"></p>
             </form>
+          </details>
+          <details id="whisper" class="fold">
+            <summary>🤫 Whisper to one player</summary>
+            <p class="fineprint">A private note or vision that only that player's phone shows. It never goes on the TV or in the story.</p>
+            <form id="whisper-form" class="handout-form">
+              <select id="whisper-to" aria-label="Who it's for" required></select>
+              <textarea id="whisper-text" rows="3" maxlength="600" placeholder="You notice the innkeeper slip a folded note under the bar…" aria-label="The whisper"></textarea>
+              <button type="button" id="whisper-draft" class="ghost" hidden>✨ Draft a vision with Claude</button>
+              <button type="submit" class="cta">Send secretly</button>
+              <p id="whisper-status" class="fineprint" role="status"></p>
+            </form>
+            <ul id="whisper-sent" class="feed" aria-label="Whispers sent"></ul>
           </details>
           <details id="cinematics" class="fold">
             <summary>🎲 Natural 20s and 1s</summary>
@@ -821,6 +845,14 @@
       <strong id="loot-reveal-item" class="loot-reveal-item">Tap to open</strong>
       <span id="loot-reveal-detail" class="loot-reveal-detail"></span>
       <span id="loot-reveal-hint" class="fineprint">Tap to open</span>
+    </button>
+  </div>
+  <div id="whisper-reveal" class="loot-reveal whisper-reveal" hidden role="dialog" aria-modal="true" aria-labelledby="whisper-reveal-title">
+    <button id="whisper-reveal-open" class="loot-reveal-card whisper-card" type="button">
+      <span class="loot-reveal-chest whisper-icon" aria-hidden="true">🤫</span>
+      <span id="whisper-reveal-title" class="loot-reveal-rarity">A whisper from the DM</span>
+      <span id="whisper-reveal-text" class="whisper-text">Only you can see this. Keep your screen to yourself, then tap to read.</span>
+      <span id="whisper-reveal-hint" class="fineprint">Tap to read</span>
     </button>
   </div>
   <div id="undo-toast" class="undo-toast" role="status" hidden><span id="undo-text"></span><button id="undo-hp" type="button">Undo</button></div>
