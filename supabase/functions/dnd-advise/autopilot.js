@@ -8,7 +8,8 @@ import { parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES,
   publicEnemies, combatOrder, isSittingOut, parseAttackAsk, attackVerdictText, parseHitReport, hitHandledText,
   applyHp, enemySave, planTurn, isSaveSpell, swingCount, enemyAttackMode, storyConditions, attackOutcome, acRange,
   rageResists, saveDamage, damageAtZero, riderSaveAnswer, nextTurn, enemyTargetIndex, fightBeats, fightNarrationDue,
-  zoneOf, ABILITY_FULL, readNumbers, sheetWithNumbers, fightTag, rechargeOf, enemyTurnTaken, turnEndCursor } from "./encounter.js";
+  zoneOf, ABILITY_FULL, readNumbers, sheetWithNumbers, fightTag, rechargeOf, enemyTurnTaken, turnEndCursor, hitReaction, sheetNames, reactionAskText, reactionAnswer, enemyRoutine,
+  legendaryLeft, legendaryStamp, lairAction, phaseDue, phaseLine, shieldUp } from "./encounter.js";
 import { roll, critExpression } from "./dice.js";
 import { sheets as baseSheets } from "./campaign.js";
 import { conditions as CONDITIONS } from "./rules.js";
@@ -231,16 +232,34 @@ export function hitPlans(room, enemies, fight, random) {
     if (report.toHit !== null && !report.crit && report.toHit < target.ac) { plans.push({ action, report, dismiss: report.toHit + " misses AC " + target.ac }); continue; }
     let amount = report.amount;
     let note = "";
+    // The enemy resists the hit's damage type (its notes name it, and the
+    // attacker's sheet gives the type): half, after any save.
+    const resisted = resistedType(target, room.party?.find(member => member.name === action.name), report.detail);
     if (report.save) {
       const outcome = enemySave(target, { ...report.save, amount: report.amount, half: report.save.rider ? false : report.halfOnSave }, random);
       const effect = report.save.effect || "the effect";
       if (report.save.rider) note = " (" + report.save.ability + " save " + outcome.total + " vs DC " + report.save.dc + ": " + (outcome.saved ? "saved, no " + effect : "failed, " + effect) + ")";
       else { amount = outcome.damage; note = " (" + report.save.ability + " save " + outcome.total + " vs DC " + report.save.dc + ": " + (outcome.saved ? "saved" : "failed") + ")"; }
     }
+    if (resisted) {
+      amount = Math.floor(amount / 2);
+      note += " (resists " + resisted + ")";
+    }
     plans.push({ action, report, target, amount, note });
     now = now.map(enemy => enemy.id === target.id ? applyHp(enemy, -amount) : enemy);
   }
   return { plans, enemies: now };
+}
+// The damage type an enemy resists in this hit, or "": the enemy's notes
+// name a resistance and the attacker's sheet gives the attack's type (the
+// screen's certain "Resists" call). detail is the report's "with …" part.
+export function resistedType(enemy, member, detail) {
+  const resists = String(enemy?.abilities ?? "").match(/[^.;]*\bresist[^.;]*/i)?.[0].trim() ?? "";
+  if (!resists || !member) return "";
+  const how = String(detail ?? "").match(/^with ([^,]+)/)?.[1] ?? "";
+  if (!how) return "";
+  const type = (sheetFor(member)?.attacks ?? []).find(attack => how.startsWith(attack.name))?.type ?? "";
+  return type && new RegExp("\\b" + type + "\\b", "i").test(resists) ? type : "";
 }
 export const hitLine = plan => plan.dismiss
   ? "Dismissed " + short(plan.action.name) + "'s hit on " + plan.report.enemy + ": " + plan.dismiss + "."
@@ -281,25 +300,34 @@ export function enemyTarget(room, difficulty = "medium", random = Math.random())
 // throw (a spell, or a rider's) is asked of the target and settled when
 // they roll it. Returns { spent, line, hits: [{ amount, crit, source }],
 // saves: [{ save, source, failed, saved, condition, type }], damage }.
-export function enemyTurn({ enemy, room, index, random }) {
+export function enemyTurn({ enemy, room, index, random, shielded = false, legendary = false, canReact = true }) {
   const rand = random ? { random } : {};
-  const plan = planTurn(enemy, random ? () => 1 + Math.floor(random() * 6) : undefined);
+  // A legendary action: one swing of its first attack, outside its own turn
+  // (no recharge rolls, nothing spent).
+  const first = enemyRoutine(enemy)[0];
+  const plan = legendary ? { picks: first ? [[first[0], 1]] : [], spent: enemy.spent ?? [], rolls: [], used: null }
+    : planTurn(enemy, random ? () => 1 + Math.floor(random() * 6) : undefined);
   const member = room.party[index];
   const who = short(member.name);
   const record = room.hp?.[member.name];
   const raging = Boolean(room.resources?.[member.name]?.raging);
   const conditions = storyConditions(room.actions ?? [], member.name, CONDITION_NAMES);
-  const ac = acFor(room, index);
+  const ac = shieldedAc(acFor(room, index), shielded);
   const rolls = [];
   const hits = [];
   const saves = [];
+  // A hit a reaction on the target's sheet could change (Shield, Uncanny
+  // Dodge): it waits, with what it carried, on the target's answer.
+  const held = [];
+  const heldSaves = [];
+  let reaction = null;
   let damage = 0;
-  const askSave = (rider, source, critical) => {
+  const askSave = (rider, source, critical, into = saves) => {
     const save = riderSave(rider);
     if (!save) return false;
     const extra = rider.damage ? roll(critical ? critExpression(rider.damage) : rider.damage, rand) : null;
     const owed = extra ? saveDamage(extra.total, rider, member.moves) : { failed: 0, saved: 0 };
-    saves.push({ save, source, failed: owed.failed, saved: owed.saved, type: rider.type ?? "", condition: riderCondition(rider.effect) });
+    into.push({ save, source, failed: owed.failed, saved: owed.saved, type: rider.type ?? "", condition: riderCondition(rider.effect) });
     return true;
   };
   // A recharge move that's still used up isn't part of the routine this turn.
@@ -332,21 +360,110 @@ export function enemyTurn({ enemy, room, index, random }) {
         amount = dealt ? dealt.total : 0;
         if (raging && rageResists(name)) amount = Math.floor(amount / 2);
       }
+      // One reaction a round: the first hit it could change is asked about;
+      // later swings join that ask only if it's Shield and Shield would stop
+      // them too. Shield already up leaves only Uncanny Dodge.
+      const hitNow = { total: toHit.total, critical: toHit.critical, ac: ac?.low };
+      // No ask for someone already down or whose reaction is spent this round.
+      const offer = !canReact || (record?.hp ?? 1) <= 0 ? null
+        : reaction ? (reaction.name === "Shield" && hitReaction(member.moves, hitNow)?.name === "Shield" ? reaction : null)
+        : shielded ? (sheetNames(member.moves).has("uncanny dodge") ? { name: "Uncanny Dodge", effect: "half" } : null)
+        : hitReaction(member.moves, hitNow);
+      if (offer && !reaction) {
+        const id = (random ?? Math.random)().toString(36).slice(2, 8) || "r0";
+        reaction = { ...offer, id, line: reactionAskText(source, toHit.total, ac?.text ?? "?", offer, id) };
+      }
       if (rider && !rider.save && rider.damage) {
         const extra = roll(toHit.critical ? critExpression(rider.damage) : rider.damage, rand);
         amount += extra ? extra.total : 0;
-      } else if (rider?.save) askSave(rider, source, toHit.critical);
+      } else if (rider?.save) askSave(rider, source, toHit.critical, offer ? heldSaves : saves);
       if (amount > 0) {
-        hits.push({ amount, crit: outcome === "crit", source });
+        (offer ? held : hits).push({ amount, crit: outcome === "crit", source });
         damage += amount;
       }
     }
   }
   const names = picks.map(([[label]]) => label.replace(/\s*\([×x]\d\)/i, "")).join(" and ");
   const recharge = plan.rolls.map(entry => "🎲 " + entry.name + " recharge: " + entry.die + (entry.back ? ", it's back!" : ", not yet")).join("; ");
-  const line = "⚔️ " + enemy.name + (plan.used !== null ? " unleashes " + names + " on " + who : " attacks " + who + " (" + names + ")") + ": " + rolls.join(", ")
-    + (damage ? " · " + damage + " damage" : "") + (saves.length ? " · " + who + " rolls the save" : "") + (recharge ? " (" + recharge + ")" : "");
-  return { spent: plan.spent, line, hits, saves, damage, raging };
+  const after = (damage ? " · " + damage + " damage" : "") + (saves.length ? " · " + who + " rolls the save" : "")
+    + (reaction ? " · " + who + " may use " + reaction.name : "");
+  const line = legendary
+    ? "👑 " + enemy.name + " takes a legendary action: " + names + " at " + who + ": " + rolls.join(", ") + after
+    : "⚔️ " + enemy.name + (plan.used !== null ? " unleashes " + names + " on " + who : " attacks " + who + " (" + names + ")") + ": " + rolls.join(", ")
+      + after + (recharge ? " (" + recharge + ")" : "");
+  return { spent: plan.spent, line, hits, saves, damage, raging, reaction, held, heldSaves };
+}
+
+// The AC an enemy's attack meets: Shield's +5 while it's up (the app's attackAc).
+export function shieldedAc(ac, shielded) {
+  if (!ac || !shielded) return ac;
+  return { ...ac, low: ac.low + 5, high: ac.high + 5, text: (ac.low === ac.high ? String(ac.low + 5) : (ac.low + 5) + "–" + (ac.high + 5)) + " with Shield" + (ac.unconfirmed ? "?" : "") };
+}
+// Is Shield (cast in this fight) still up on a character?
+export function shieldOn(room, enemies, mark, index) {
+  if (!mark || !room?.combat || mark.fight !== fightTag(room.combat)) return false;
+  return shieldUp(mark, combatOrderOf(room, enemies), room.combat.turn, room.combat.round, "pc:" + index);
+}
+// The target's answer to a reaction the server asked about: { used, name }
+// once it's posted, or null while it waits.
+export function reactionReply(room, pending) {
+  const answer = (room?.actions ?? []).map(action => reactionAnswer(action.text)).find(entry => entry && entry.id === pending.id);
+  return answer ? { used: answer.used && answer.name === pending.name, name: answer.name } : null;
+}
+// What a settled reaction leaves of the hits it waited on: Shield makes them
+// miss (nothing they carried lands), Uncanny Dodge halves them, no answer
+// (or "take the hit") lands them as rolled. { hits, saves }.
+export function reactionOutcome(pending, used) {
+  if (used && pending.name === "Shield") return { hits: [], saves: [] };
+  if (used && pending.name === "Uncanny Dodge") return { hits: pending.hits.map(hit => ({ ...hit, amount: Math.floor(hit.amount / 2) })), saves: pending.saves };
+  return { hits: pending.hits, saves: pending.saves };
+}
+
+// A boss's lair, once a round (initiative 20): its effect this round at one
+// character, a save they roll. { line, saves }, or null with no lair.
+export function lairTurn({ enemy, room, index, round }) {
+  const effect = lairAction(enemy, round);
+  const rider = effect?.[3];
+  const member = room.party?.[index];
+  if (!rider?.save || !member) return null;
+  const label = effect[0];
+  const who = short(member.name);
+  const source = enemy.name + "'s lair (" + label + ")";
+  const save = riderSave(rider);
+  const saves = save ? [{ save, source, failed: 0, saved: 0, type: rider.type ?? "", condition: riderCondition(rider.effect), damage: rider.damage ?? "" }] : [];
+  const line = "🏰 " + enemy.name + "'s lair acts (initiative 20): " + label + " at " + who + ": " + rider.save + " save, DC " + rider.dc
+    + (rider.damage ? " · " + rider.damage + (rider.type ? " " + rider.type : "") : "") + (rider.effect ? " · " + rider.effect : "");
+  return { line, saves, rider };
+}
+// The lair's damage, rolled when it's asked (half on a save, as its rider says).
+export function lairDamage(lair, member, random) {
+  const rider = lair.rider;
+  if (!rider?.damage) return lair.saves;
+  const dealt = roll(rider.damage, random ? { random } : {});
+  const owed = dealt ? saveDamage(dealt.total, rider, member?.moves) : { failed: 0, saved: 0 };
+  return lair.saves.map(entry => ({ ...entry, failed: owed.failed, saved: owed.saved }));
+}
+// The boss due a lair action this round, if any: standing, with a lair, not
+// yet acted this round (by the server's count in `used`, { id: round }).
+export const lairDue = (room, enemies, used = {}) => enemies.find(enemy => enemy.hp > 0 && enemy.lair?.length && used[enemy.id] !== room.combat.round) ?? null;
+// A boss with a legendary action left, right after a player's turn ended
+// (`before` is the turn that ended: "pc:1@3"). used is { id: { round, count } }.
+export function legendaryDue(room, enemies, before, used = {}) {
+  const now = String(room.combat.turn ?? "") + "@" + String(room.combat.round ?? "");
+  if (!before || before === now || !String(before).startsWith("pc:")) return null;
+  const order = combatOrderOf(room, enemies);
+  const boss = enemies.find(enemy => enemy.hp > 0 && enemy.attacks?.length && "en:" + enemy.id !== room.combat.turn
+    && legendaryLeft(enemy, used[enemy.id], legendaryStamp(order, room.combat.turn, room.combat.round, "en:" + enemy.id)) > 0);
+  if (!boss) return null;
+  const stamp = legendaryStamp(order, room.combat.turn, room.combat.round, "en:" + boss.id);
+  const was = used[boss.id];
+  return { boss, used: { ...used, [boss.id]: { round: stamp, count: (was?.round === stamp ? Number(was.count) || 0 : 0) + 1 } } };
+}
+// A boss at half HP for the first time: its next phase (told to the table)
+// and its recharge moves back. { enemies, lines }.
+export function phaseStep(enemies) {
+  const due = enemies.filter(phaseDue);
+  return { enemies: enemies.map(enemy => phaseDue(enemy) ? { ...enemy, phased: true, spent: [] } : enemy), lines: due.map(phaseLine) };
 }
 
 // What one hit does to a character's HP record and death saves (the app's

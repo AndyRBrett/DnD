@@ -7,7 +7,8 @@
 // with the service role. advice.js is a copy of src/advice.js (npm test checks).
 import { storyReady, newestActionId, tableText, turnPosts, lootPlan, journalAfter, fightJoin, downNow, logWith, publicEnemies,
   fightMemory, attackCalls, hitPlans, hitLine, handledText, initiativeStep, nextStep, turnEnded, enemyTarget, enemyTurn, landHit,
-  saveAnswer, saveAskText, narrationDue, roundDue, alreadyRan, conditionLine, turnEndCursor } from "./autopilot.js";
+  saveAnswer, saveAskText, narrationDue, roundDue, alreadyRan, conditionLine, turnEndCursor,
+  shieldOn, reactionReply, reactionOutcome, lairDue, lairTurn, lairDamage, legendaryDue, phaseStep } from "./autopilot.js";
 import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish, MERCHANT_MODE, merchantRequest, readMerchant, readRiddle, readBallad } from "./advice.js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -545,6 +546,12 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
     memory.fight = fight;
     memory.saves = [];
     memory.enemyRan = null;
+    memory.reactions = [];
+    memory.shields = {};
+    memory.reacted = {};
+    memory.lair = {};
+    memory.legendary = {};
+    memory.lastTurn = null;
     memory.turnEnd = turnEndCursor(room.actions, room.combat?.turn) ?? fight.seen;
     log("Running the fight from the server.");
   }
@@ -557,6 +564,36 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
   };
   const turnKey = () => String(room.combat?.turn ?? "") + "@" + String(room.combat?.round ?? "");
   const tell = (index: number, text: string) => asHost(code, "post_action", { character: index, text }).catch(() => null);
+  // Saves an enemy (or its lair) asks of a character: each asked at the
+  // table, then settled when they roll it.
+  const askSaves = async (index: number, saves: any[]) => {
+    for (const save of saves) {
+      const fresh = await asHost(code, "room").catch(() => room) as Record<string, any>;
+      await tell(index, saveAskText(save));
+      memory.saves = [...(memory.saves ?? []), { ...save, index, name: room.party?.[index]?.name, asked: newestActionId(fresh), at: Date.now(), turn: turnKey() }];
+    }
+  };
+  // An enemy's swings at a character (its turn or a legendary action): the
+  // line, the hits that land, the saves, and a reaction the target may take
+  // (the hits it could change wait on their answer, a minute at most).
+  const strike = async (enemy: any, index: number, legendary: boolean) => {
+    const round = Number(room.combat?.round ?? 1);
+    const run = enemyTurn({ enemy, room, index, random: undefined, legendary,
+      shielded: shieldOn(room, enemies, memory.shields?.[index], index), canReact: !memory.reacted?.[index] });
+    if (!legendary) {
+      enemies = enemies.map(foe => foe.id === enemy.id ? { ...foe, spent: run.spent } : foe);
+      await asHost(code, "encounter_save", { enemies });
+    }
+    await tell(index, run.line);
+    for (const hit of run.hits) room = await hurt(code, room, index, hit.amount, hit.crit, tell);
+    await askSaves(index, run.saves);
+    if (run.reaction) {
+      await tell(index, run.reaction.line);
+      memory.reactions = [...(memory.reactions ?? []), { id: run.reaction.id, name: run.reaction.name, index, hits: run.held, saves: run.heldSaves,
+        at: Date.now(), round, turn: room.combat?.turn ?? null, fight: fight.tag }];
+    }
+    return run;
+  };
   for (let pass = 0; pass < 6; pass++) {
     if (pass) room = await asHost(code, "room") as Record<string, any>;
     if (!room.combat) return { retry: null };
@@ -578,6 +615,32 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
     }
     memory.saves = open;
     memory.savesUsed = used.slice(-40);
+    // Reactions the server offered: Shield turns the hits into misses (and
+    // stays up until the caster's next turn), Uncanny Dodge halves them, and
+    // no answer within a minute (or "take the hit") lands them as rolled.
+    const waiting: any[] = [];
+    let released = false;
+    for (const ask of Array.isArray(memory.reactions) ? memory.reactions : []) {
+      if (ask.fight !== fight.tag) continue;
+      const reply = reactionReply(room, ask);
+      if (!reply && Date.now() - Number(ask.at ?? 0) < 60000) {
+        waiting.push(ask);
+        continue;
+      }
+      const usedIt = Boolean(reply?.used);
+      if (usedIt) {
+        memory.reacted = { ...(memory.reacted ?? {}), [ask.index]: true };
+        if (ask.name === "Shield") memory.shields = { ...(memory.shields ?? {}), [ask.index]: { round: ask.round, turn: ask.turn, fight: fight.tag } };
+      }
+      const out = reactionOutcome(ask, usedIt);
+      for (const hit of out.hits) if (hit.amount > 0) room = await hurt(code, room, ask.index, hit.amount, hit.crit, tell);
+      if (out.saves.length) released = true;
+      await askSaves(ask.index, out.saves);
+      log(String(party[ask.index]?.name ?? "").replace(/^The /, "") + (usedIt ? " used " + ask.name + "." : reply ? " took the hit." : " didn't answer in time: the hit lands."));
+    }
+    memory.reactions = waiting;
+    if (waiting.length) return { retry: 5 }; // the fight waits (a minute at most) on a reaction
+    if (released) return { retry: 10 }; // the saves the hit carried are asked now: the fight waits on them
     if (open.some(ruling => ruling.turn === turnKey() && Date.now() - Number(ruling.at ?? 0) < 120000)) {
       return { retry: 10 }; // the fight waits (up to two minutes) on a save just asked for
     }
@@ -593,8 +656,15 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
     if (hits.plans.length) {
       for (const plan of hits.plans) await asHost(code, "edit_action", { id: Number(plan.action.id), text: handledText(plan) });
       enemies = hits.enemies;
+      // A boss bloodied for the first time moves to its next phase.
+      const phased = phaseStep(enemies);
+      enemies = phased.enemies;
       if (hits.plans.some((plan: { dismiss?: string }) => !plan.dismiss)) await saveEnemies();
       for (const plan of hits.plans) log(hitLine(plan));
+      for (const line of phased.lines) {
+        await asHost(code, "post_scene", { text: line });
+        log(line);
+      }
       continue;
     }
     if (enemies.length && enemies.every(enemy => enemy.hp <= 0)) {
@@ -619,6 +689,39 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
         continue;
       }
     }
+    // A boss's lair acts once a round (initiative 20), then legendary
+    // actions come right after a player's turn ends.
+    const lairBoss = lairDue(room, enemies, memory.lair ?? {});
+    if (lairBoss) {
+      memory.lair = { ...(memory.lair ?? {}), [lairBoss.id]: room.combat.round };
+      const index = enemyTarget(room, String(settings.difficulty ?? "medium"));
+      const lair = index === null ? null : lairTurn({ enemy: lairBoss, room, index, round: room.combat.round });
+      if (lair && index !== null) {
+        await tell(index, lair.line);
+        await askSaves(index, lairDamage(lair, party[index], undefined));
+        log(lair.line);
+      }
+      continue;
+    }
+    const now = turnKey();
+    const before = memory.lastTurn;
+    memory.lastTurn = now;
+    // A character's reaction comes back when their own turn starts.
+    const mine = String(room.combat.turn ?? "");
+    if (before !== now && mine.startsWith("pc:") && memory.reacted?.[mine.slice(3)]) {
+      const { [mine.slice(3)]: _spent, ...rest } = memory.reacted;
+      memory.reacted = rest;
+    }
+    const legend = legendaryDue(room, enemies, before, memory.legendary ?? {});
+    if (legend) {
+      memory.legendary = legend.used;
+      const index = enemyTarget(room, String(settings.difficulty ?? "medium"));
+      if (index !== null) {
+        const run = await strike(legend.boss, index, true);
+        log(run.line);
+      }
+      continue;
+    }
     const due = narrationDue(room, enemies, mark, Number(settings.narrate ?? 3));
     if (due) {
       const turn = await serverTurn(code, uid, room, settings, mark, log, "Narrate the fight since your last update (" + due + "): what happened, how it looks now. Don't end the round or ask for attack rolls.");
@@ -640,16 +743,7 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
         log(enemy.name + " holds back this turn.");
         continue;
       }
-      const run = enemyTurn({ enemy, room, index, random: undefined });
-      enemies = enemies.map(foe => foe.id === enemy.id ? { ...foe, spent: run.spent } : foe);
-      await asHost(code, "encounter_save", { enemies });
-      await tell(index, run.line);
-      for (const hit of run.hits) room = await hurt(code, room, index, hit.amount, hit.crit, tell);
-      for (const save of run.saves) {
-        const fresh = await asHost(code, "room").catch(() => room) as Record<string, any>;
-        await tell(index, saveAskText(save));
-        memory.saves = [...(memory.saves ?? []), { ...save, index, name: party[index].name, asked: newestActionId(fresh), at: Date.now(), turn: turnKey() }];
-      }
+      const run = await strike(enemy, index, false);
       log(enemy.name + " attacks " + String(party[index].name).replace(/^The /, "") + (run.damage ? " (" + run.damage + " damage)." : "."));
       continue;
     }
