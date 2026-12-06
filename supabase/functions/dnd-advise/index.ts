@@ -91,7 +91,15 @@ Deno.serve(async req => {
     // to its character budget). Read with the service role: the tables have
     // no client grants, and dnd_advise_begin already checked this player.
     const story = await loadStory(code);
-    const recap = await currentRecap(code, story);
+    // The AI DM doesn't wait for the recap: it reads the last saved one (and
+    // every line since, word for word), while the refresh runs alongside and
+    // is saved for the next turn.
+    let recap: Recap;
+    if (mode === "run") {
+      recap = story.recap;
+      const refreshing = currentRecap(code, story).catch(error => (console.error("recap", error), null));
+      (globalThis as { EdgeRuntime?: { waitUntil(promise: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(refreshing);
+    } else recap = await currentRecap(code, story);
     const advice = await readAdvice(await fetch(CLAUDE_URL, {
       ...claudeRequest(ANTHROPIC_API_KEY, plan.character, story.scenes.length ? story.scenes : plan.scenes, story.history, story.actions.length ? story.actions : plan.actions ?? [], "", "", recap),
       signal: AbortSignal.timeout(60000)
@@ -225,7 +233,15 @@ async function answerQuestion(req: Request, reply: (body: unknown, status?: numb
   const tokens = tokenLog(code, question ? "question" : "advice");
   try {
     const story = await loadStory(code);
-    const recap = await currentRecap(code, story);
+    // The AI DM doesn't wait for the recap: it reads the last saved one (and
+    // every line since, word for word), while the refresh runs alongside and
+    // is saved for the next turn.
+    let recap: Recap;
+    if (mode === "run") {
+      recap = story.recap;
+      const refreshing = currentRecap(code, story).catch(error => (console.error("recap", error), null));
+      (globalThis as { EdgeRuntime?: { waitUntil(promise: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(refreshing);
+    } else recap = await currentRecap(code, story);
     const advice = await readAdvice(await fetch(CLAUDE_URL, {
       ...claudeRequest(ANTHROPIC_API_KEY, sheet, story.scenes.length ? story.scenes : room.scenes, story.history, story.actions.length ? story.actions : room.actions ?? [], question, table, recap),
       signal: AbortSignal.timeout(60000)
@@ -245,20 +261,27 @@ async function answerQuestion(req: Request, reply: (body: unknown, status?: numb
 // Same daily and per-table limits as questions, counted as character -1; AI DM
 // turns have their own per-table allowance, counted as character -2.
 async function answerDm(req: Request, reply: (body: unknown, status?: number) => Response, code: string, mode: string, prompt: string, table: string, notes = "") {
-  const roomResponse = await fetch(SUPABASE_URL + "/rest/v1/rpc/dnd_room_v2", {
-    method: "POST",
-    headers: { apikey: ANON_KEY, Authorization: req.headers.get("Authorization") ?? "", "Content-Type": "application/json" },
-    body: JSON.stringify({ p_code: code })
-  });
+  const since = (ms: number) => encodeURIComponent(new Date(Date.now() - ms).toISOString());
+  const slot = mode === "run" ? AI_DM : -1;
+  // The room check and the AI DM's counts go out together (each is a round
+  // trip, and a DM turn waits on all of them); the counts are read only once
+  // the caller is known to be the host.
+  const [roomResponse, dayCount, dmCount] = await Promise.all([
+    fetch(SUPABASE_URL + "/rest/v1/rpc/dnd_room_v2", {
+      method: "POST",
+      headers: { apikey: ANON_KEY, Authorization: req.headers.get("Authorization") ?? "", "Content-Type": "application/json" },
+      body: JSON.stringify({ p_code: code })
+    }),
+    countUsage("created_at=gte." + since(86400000)),
+    mode === "run" ? countUsage("code=eq." + code + "&character_index=eq." + AI_DM) : Promise.resolve(0)
+  ]);
   const room = await roomResponse.json().catch(() => ({}));
   if (!roomResponse.ok) return reply({ error: room.message ?? "Could not reach the room." }, roomResponse.status);
   const uid = tokenSubject(req);
   if (!room.isHost || !/^[0-9a-f-]{36}$/.test(uid)) return reply({ error: "Only the DM can ask this." }, 403);
-  const since = (ms: number) => encodeURIComponent(new Date(Date.now() - ms).toISOString());
-  const slot = mode === "run" ? AI_DM : -1;
-  if (await countUsage("created_at=gte." + since(86400000)) >= DAY_LIMIT) return reply({ error: "Claude suggestions are paused for today. Try again tomorrow." }, 429);
+  if (dayCount >= DAY_LIMIT) return reply({ error: "Claude suggestions are paused for today. Try again tomorrow." }, 429);
   if (mode === "run") {
-    if (await countUsage("code=eq." + code + "&character_index=eq." + AI_DM) >= AI_DM_TABLE_LIMIT) return reply({ error: "The AI DM has used this table's turns. Start a new table to keep going." }, 429);
+    if (dmCount >= AI_DM_TABLE_LIMIT) return reply({ error: "The AI DM has used this table's turns. Start a new table to keep going." }, 429);
   } else {
     if (await countUsage("user_id=eq." + uid + "&created_at=gte." + since(86400000) + notAiDm) >= PLAYER_DAY_LIMIT) return reply({ error: "You have used today's Claude suggestions." }, 429);
     if (await countUsage("code=eq." + code + notAiDm) >= TABLE_LIMIT) return reply({ error: "This session has used its Claude suggestions." }, 429);
@@ -298,7 +321,15 @@ async function answerDm(req: Request, reply: (body: unknown, status?: number) =>
       return reply(said);
     }
     const story = await loadStory(code);
-    const recap = await currentRecap(code, story);
+    // The AI DM doesn't wait for the recap: it reads the last saved one (and
+    // every line since, word for word), while the refresh runs alongside and
+    // is saved for the next turn.
+    let recap: Recap;
+    if (mode === "run") {
+      recap = story.recap;
+      const refreshing = currentRecap(code, story).catch(error => (console.error("recap", error), null));
+      (globalThis as { EdgeRuntime?: { waitUntil(promise: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(refreshing);
+    } else recap = await currentRecap(code, story);
     // A level-up reads the full sheets (dmRequest sends only the one it names).
     const party = (room.party ?? []).map((member: { name: string; role?: string; moves?: string }) => ({ name: member.name, role: member.role ?? "", ...(mode === "levelup" ? { moves: member.moves ?? "" } : {}) }));
     const scenes = story.scenes.length ? story.scenes : room.scenes ?? [];

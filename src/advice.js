@@ -1028,7 +1028,7 @@ export function aiDmRequest(apiKey, { scenes = [], history = "", actions = [], p
       model: CLAUDE_MODEL,
       max_tokens: 8000,
       fallbacks: "default",
-      output_config: { effort: "medium", format: { type: "json_schema", schema: aiDmSchema } },
+      output_config: { effort: "low", format: { type: "json_schema", schema: aiDmSchema } }, // low: a DM turn has to come back fast at the table
       system: aiDmSystem,
       messages: [{ role: "user", content }]
     })
