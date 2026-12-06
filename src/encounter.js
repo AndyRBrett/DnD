@@ -1073,9 +1073,11 @@ export function aiDmReady({ fresh = [], owed = [], asked = [], present = [], pac
     return { go: false, wait: owed.length ? "waiting for " + owed.map(o => short(o.who) + "'s " + o.label).join(", ") + "." : "waiting for the players to act." };
   }
   // A roll still owed holds the turn, unless that player has rolled since
-  // the request (a roll typed under another name still answers it).
+  // the request (a roll typed under another name still answers it). A roll
+  // posted before the request (while Claude was writing it) doesn't count.
+  const rolledSince = o => fresh.some(post => post.roll && post.name === o.who && !(Number(post.id) <= Number(o.id)));
+  const holding = owed.filter(o => o.age < p.rollWait && !rolledSince(o));
   const rolled = new Set(fresh.filter(post => post.roll).map(post => post.name));
-  const holding = owed.filter(o => o.age < p.rollWait && !rolled.has(o.who));
   if (holding.length) return { go: false, wait: "waiting for " + holding.map(o => short(o.who) + "'s " + o.label).join(", ") + "." };
   const newest = Math.min(...fresh.map(post => post.age));
   const oldest = Math.max(...fresh.map(post => post.age));

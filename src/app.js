@@ -9930,7 +9930,10 @@ $("ai-dm-on").onchange = () => {
     return;
   }
   storage.set(AI_DM_ON(), on ? "1" : "0");
-  if (!on) storage.set(AI_DM_AUTO(), "0");
+  if (!on) {
+    storage.set(AI_DM_AUTO(), "0");
+    if (!listening) releaseScreen(); // the autopilot's wake lock goes with it
+  }
   setHost(isHost); // the player tools come and go with it
   if (state) { drawRollAsks(); drawCombat(); }
 };
@@ -10545,10 +10548,10 @@ function aiDmStoryStep(now) {
   const mark = readJson(AI_DM_MARK(), null) ?? { after: 0, at: 0, asked: [] };
   const age = action => now - (aiDmSeen.get(action.id) ?? now);
   const fresh = (state.actions ?? []).filter(action => Number(action.id) > mark.after && !dmMadePost(action))
-    .map(action => ({ name: action.name, roll: String(action.text).startsWith("🎲 "), age: age(action) }));
+    .map(action => ({ id: action.id, name: action.name, roll: String(action.text).startsWith("🎲 "), age: age(action) }));
   // Every roll still owed, from this turn's requests or an earlier one's.
   const owed = (state.party ?? []).flatMap((_, index) => pendingRollAsks(index).filter(({ ask }) => ask.kind !== "attack")
-    .map(({ ask, action }) => ({ who: partyName(index) ?? "", label: rollAskLabel(ask), age: age(action) })));
+    .map(({ ask, action }) => ({ id: action.id, who: partyName(index) ?? "", label: rollAskLabel(ask), age: age(action) })));
   // Who the last DM turn asked to roll, read from the table itself: its roll
   // requests come after the mark. The screen that didn't take the turn (or
   // took it on another device) knows them too.

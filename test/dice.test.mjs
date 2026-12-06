@@ -761,6 +761,9 @@ test("the AI DM autopilot answers requested rolls at once and doesn't wait on a 
   // roll's label doesn't match the request's (no 2-minute wait).
   const offLabel = [{ name: "Roan", roll: true, age: 4000 }];
   assert.deepEqual(aiDmReady({ present, fresh: offLabel, asked: ["Roan"], owed: [{ who: "Roan", label: "Perception (DC 13)", age: 4000 }] }), { go: true, why: "The rolls are in: took a DM turn." });
+  // A roll posted before the request (while Claude wrote it) doesn't answer it.
+  assert.equal(aiDmReady({ present, fresh: [{ id: 10, name: "Roan", roll: true, age: 10000 }], asked: ["Roan"], owed: [{ id: 12, who: "Roan", label: "Dexterity save", age: 1000 }] }).go, false);
+  assert.equal(aiDmReady({ present, fresh: [{ id: 13, name: "Roan", roll: true, age: 4000 }], asked: ["Roan"], owed: [{ id: 12, who: "Roan", label: "Dexterity save", age: 5000 }] }).go, true);
   // Someone else's roll still holds it.
   assert.equal(aiDmReady({ present, fresh: offLabel, asked: ["Roan"], owed: [{ who: "Arcturus", label: "Perception (DC 13)", age: 4000 }] }).go, false);
 });
@@ -772,6 +775,7 @@ test("the autopilot reads the roll requests from the table and keeps its screen 
   assert.match(step, /Number\(action\.id\) > mark\.after && String\(action\.text\)\.startsWith\("🎲 DM asks"\)/);
   const tick = app.slice(app.indexOf("function aiDmTick"), app.indexOf("function aiDmTick") + 300);
   assert.match(tick, /holdScreen\(\)/);
+  assert.match(app, /if \(!on\) \{\n    storage\.set\(AI_DM_AUTO\(\), "0"\);\n    if \(!listening\) releaseScreen\(\);/);
 });
 
 test("AI DM difficulty: a self-explaining TABLE STATE line, and who the autopilot's enemies attack", async () => {
