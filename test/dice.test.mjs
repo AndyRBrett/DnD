@@ -1410,12 +1410,19 @@ test("a fight like Dec 5's runs a full round in tracker order: ties, a downed en
   assert.equal(round, 3, "back to the top is a new round");
 });
 
-test("a ruling left from an earlier turn doesn't stop the autopilot", async () => {
+test("on autopilot the AI DM settles every ruling itself; only a player's reaction or save waits, and not for long", async () => {
   const { readFile } = await import("node:fs/promises");
   const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
-  // Each ruling records the turn it was made on; the fight step waits only on this turn's.
-  assert.match(app, /saveRulings\(\[\.\.\.openRulings\(\)\.filter\(other => other\.id !== ruling\.id\), \{ \.\.\.ruling, turn: rulingTurn\(\) \}\]\)/);
+  assert.match(app, /saveRulings\(\[\.\.\.openRulings\(\)\.filter\(other => other\.id !== ruling\.id\), \{ \.\.\.ruling, turn: rulingTurn\(\), made: Date\.now\(\) \}\]\)/);
   const step = app.slice(app.indexOf("function aiDmFightStep"), app.indexOf("const call = document.querySelector(\"#hit-list"));
-  assert.match(step, /const rulings = openRulings\(\)\.filter\(entry => entry\.turn && entry\.turn === now_\);/);
-  assert.ok(!/openRulings\(\)\.length/.test(step), "no wait on every ruling ever left open");
+  // Rage halves the hit; anything else (an unconfirmed AC, a leftover from an earlier turn) lands as rolled.
+  assert.match(step, /const option = ruling\.raging && ruling\.options\?\.\[1\] \? 1 : 0;\s*resolveRuling\(ruling\.id, option\);/);
+  assert.match(app, /crit: outcome === "crit", \.\.\.\(readRes\(index\)\.raging \? \{ raging: true \} : \{\}\)/);
+  // A hit whose reaction is being chosen waits (a minute at most), with what it carried.
+  assert.match(step, /other\.reaction && other\.hit === ruling\.hit && now - Number\(other\.made \?\? 0\) < REACTION_WAIT\)\) continue;/);
+  // The fight waits only on this turn's reaction or a just-asked save (two minutes at most).
+  assert.match(step, /entry\.turn === turnNow_\s*&& \(entry\.save \? now - Number\(entry\.askedAt \?\? now\) < SAVE_WAIT : entry\.reaction\)/);
+  assert.match(app, /const REACTION_WAIT = 60000;/);
+  assert.match(app, /const SAVE_WAIT = 120000;/);
+  assert.ok(!/Waiting for your ruling/.test(step), "never waits on the host's tap");
 });

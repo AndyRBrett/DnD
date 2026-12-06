@@ -7414,7 +7414,7 @@ function saveRulings(list) {
 const rulingTurn = () => state?.combat?.turn ? state.combat.turn + "@" + state.combat.round : null;
 function addRuling(ruling, choose) {
   rulingRows.set(ruling.id, { choose });
-  saveRulings([...openRulings().filter(other => other.id !== ruling.id), { ...ruling, turn: rulingTurn() }]);
+  saveRulings([...openRulings().filter(other => other.id !== ruling.id), { ...ruling, turn: rulingTurn(), made: Date.now() }]);
 }
 function settleRuling(id) {
   rulingRows.delete(id);
@@ -8020,7 +8020,7 @@ function enemyCard(enemy) {
           const askId = reaction ? asked?.id ?? rulingId().slice(-6) : null;
           if (reaction && !asked) turn.reacted = { index, name: reaction.name, id: askId };
           const reactionAmount = reaction?.effect === "half" ? Math.floor(shown.total / 2) : 0;
-          const ruling = { id: rulingId(), hit: landed.id, index, who, source: enemy.name + "'s " + name, crit: outcome === "crit",
+          const ruling = { id: rulingId(), hit: landed.id, index, who, source: enemy.name + "'s " + name, crit: outcome === "crit", ...(readRes(index).raging ? { raging: true } : {}),
             text: enemy.name + "'s " + name + " → " + verdict.textContent + " · " + shown.total + " damage" + (readRes(index).raging ? " (" + who + " is raging: weapon damage is halved)" : "")
               + (reaction ? " · ⚡ " + who + " may use " + reaction.name + " (asked on their phone)" : ""),
             options: [{ label: "Apply " + shown.total, amount: shown.total, note: "" }, { label: "Half (" + Math.floor(shown.total / 2) + ")", amount: Math.floor(shown.total / 2), note: " (halved)" },
@@ -10584,40 +10584,57 @@ function aiDmStoryStep(now) {
 // In a fight: hit calls and damage first, then whose turn it is.
 let aiDmWaiting = false;
 const RIDER_SAVES_KEY = () => "dnd-rider-saves:" + room; // save rolls that already settled a rider
+const REACTION_WAIT = 60000; // a reaction asked on the target's phone
+const SAVE_WAIT = 120000; // a rider's save asked of the target
 function aiDmFightStep(now) {
   if (!encounterLoaded) return false;
-  // An enemy's attack left a ruling for the host (rage, a rider's save): its
-  // buttons live only on the enemy card, so nothing moves or redraws until
-  // the host taps it.
-  const now_ = rulingTurn();
-  const rulings = openRulings().filter(entry => entry.turn && entry.turn === now_);
-  if (rulings.length) {
-    // A rider's saving throw: the autopilot asks the target to roll it (as a
-    // DM would), and their roll settles it, failed or saved.
-    // Not while the same hit still waits on something else (a reaction like
-    // Shield could turn it into a miss).
-    for (const ruling of rulings.filter(entry => entry.save && !rulings.some(other => other.hit === entry.hit && !other.save))) {
-      const name = partyName(ruling.index);
-      if (!name) continue;
-      if (ruling.asked == null) {
-        saveRulings(openRulings().map(entry => entry.id === ruling.id ? { ...entry, asked: maxActionId() } : entry));
-        tellTable(ruling.index, rollAskText(ruling.save.roll, ruling.save.target, ruling.source));
-        aiDmLog("Asked " + ruling.who + " for a " + rollAskLabel(ruling.save) + " (" + ruling.source + ").");
-        return true;
-      }
-      const used = readJson(RIDER_SAVES_KEY(), []);
-      const answer = riderSaveAnswer(state.actions, name, ruling.save, ruling.asked, used);
-      if (answer) {
-        storage.set(RIDER_SAVES_KEY(), JSON.stringify([...used, answer.id].slice(-40))); // one roll settles one rider
-        resolveRuling(ruling.id, answer.result === "failed" ? 0 : 1);
-        aiDmLog(ruling.who + (answer.result === "failed" ? " failed" : " made") + " the " + ruling.save.roll + " (" + ruling.source + ").");
-        return true;
-      }
+  // An enemy's attack the app couldn't settle on its own: on autopilot the
+  // AI DM rules it, so nothing waits on a tap. Rage halves the weapon damage
+  // (resistance); an unconfirmed AC is ruled a hit; a reaction (Shield,
+  // Uncanny Dodge) is the target's to choose on their phone, and after a
+  // minute without an answer the hit lands as rolled. A rider's saving throw
+  // is asked of the target, and their roll settles it. Rulings left from an
+  // earlier turn are settled the same way.
+  const all = openRulings();
+  for (const ruling of all) {
+    if (ruling.save) continue;
+    // The hit (and what it carried) waits while its reaction is being chosen.
+    if (all.some(other => other.reaction && other.hit === ruling.hit && now - Number(other.made ?? 0) < REACTION_WAIT)) continue;
+    const option = ruling.raging && ruling.options?.[1] ? 1 : 0;
+    resolveRuling(ruling.id, option);
+    aiDmLog("Ruled: " + (ruling.options?.[option]?.label ?? "applied") + " (" + ruling.text + ")" + (ruling.reaction ? ": no answer on " + ruling.who + "'s " + ruling.reaction + "." : "."));
+    return true;
+  }
+  // Not while the same hit still waits on something else (a reaction like
+  // Shield could turn it into a miss).
+  for (const ruling of all.filter(entry => entry.save && !all.some(other => other.hit === entry.hit && !other.save))) {
+    const name = partyName(ruling.index);
+    if (!name) continue;
+    if (ruling.asked == null) {
+      saveRulings(openRulings().map(entry => entry.id === ruling.id ? { ...entry, asked: maxActionId(), askedAt: now } : entry));
+      tellTable(ruling.index, rollAskText(ruling.save.roll, ruling.save.target, ruling.source));
+      aiDmLog("Asked " + ruling.who + " for a " + rollAskLabel(ruling.save) + " (" + ruling.source + ").");
+      return true;
     }
-    const left = openRulings().filter(entry => entry.turn && entry.turn === now_);
-    const waitingOnSave = left.length && left.every(entry => entry.save && entry.asked != null);
-    if (!aiDmWaiting && !waitingOnSave) aiDmLog("Waiting for your ruling on an enemy's attack (rage, a reaction or an unsure AC). It's on this card: tap it and the fight goes on.");
-    aiDmWaitingFor(waitingOnSave ? "waiting for " + [...new Set(left.map(entry => entry.who))].join(", ") + " to roll a save." : "waiting for your ruling on an enemy's attack.");
+    const used = readJson(RIDER_SAVES_KEY(), []);
+    const answer = riderSaveAnswer(state.actions, name, ruling.save, ruling.asked, used);
+    if (answer) {
+      storage.set(RIDER_SAVES_KEY(), JSON.stringify([...used, answer.id].slice(-40))); // one roll settles one rider
+      resolveRuling(ruling.id, answer.result === "failed" ? 0 : 1);
+      aiDmLog(ruling.who + (answer.result === "failed" ? " failed" : " made") + " the " + ruling.save.roll + " (" + ruling.source + ").");
+      return true;
+    }
+  }
+  // The fight waits only on this turn: a reaction still being chosen, or a
+  // save just asked for (for up to two minutes; after that the fight goes on
+  // and the save settles whenever it's rolled).
+  const turnNow_ = rulingTurn();
+  const left = openRulings().filter(entry => entry.turn && entry.turn === turnNow_
+    && (entry.save ? now - Number(entry.askedAt ?? now) < SAVE_WAIT : entry.reaction));
+  if (left.length) {
+    const saves = left.filter(entry => entry.save);
+    aiDmWaitingFor(saves.length ? "waiting for " + [...new Set(saves.map(entry => entry.who))].join(", ") + " to roll a save."
+      : "waiting for " + [...new Set(left.map(entry => entry.who))].join(", ") + " to choose a reaction.");
     aiDmWaiting = true;
     return false;
   }
