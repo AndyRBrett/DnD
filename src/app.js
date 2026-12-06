@@ -9037,15 +9037,30 @@ async function sayScene(scene, preview = "") {
   const key = (scene.id ?? "preview") + ":" + voice + ":" + scene.text;
   try {
     voiceLoading = true;
+    drawListen();
     let clip = voiceClips.get(key);
     if (!clip) {
+      // Play silence now, inside the tap: a phone (iOS Safari above all) only
+      // lets an audio element play later, after the clip arrives, if it
+      // already started playing during a tap. Without this the first taps
+      // fetched the clip and then failed to play it.
+      voiceAudio.src = silentWav();
+      voiceAudio.play().catch(() => {});
       clip = URL.createObjectURL(await backend.voice(room, scene.id, voice));
       voiceClips.set(key, clip);
       while (voiceClips.size > 12) { const [old, url] = voiceClips.entries().next().value; URL.revokeObjectURL(url); voiceClips.delete(old); }
     }
     if (run !== speechRun) return;
     voiceAudio.src = clip;
-    await voiceAudio.play();
+    try {
+      await voiceAudio.play();
+    } catch (error) {
+      // The browser wouldn't play it outside a tap. The clip is ready now, so
+      // the next tap on Listen plays it at once (from inside that tap).
+      if (error?.name !== "NotAllowedError" || run !== speechRun) throw error;
+      listenReady = true;
+      return;
+    }
   } catch (error) {
     if (run !== speechRun) return;
     // 503 is "no voice key on the server": off for this page. Anything else
@@ -9054,6 +9069,7 @@ async function sayScene(scene, preview = "") {
     sayAll(text); // the browser's voice, so the table still hears it
   } finally {
     if (run === speechRun) voiceLoading = false;
+    drawListen();
   }
 }
 function sayAll(text) {
@@ -9072,12 +9088,36 @@ function readAloud(scene) {
 // On a phone: tap 🔈 by the current scene to hear it (tap again to stop).
 // A private update ("To: …") is read by the browser's voice only.
 $("scene-listen").hidden = !("speechSynthesis" in window || !aiVoiceOff);
+// One tap plays: while the voice is still being made the button says so, and
+// a tap then waits instead of cancelling it (tapping again used to stop the
+// clip it had just asked for, so it took several taps to hear anything).
+let listenReady = false; // a clip arrived but the browser wanted a tap to play it
+let listenTicker = null;
+function drawListen() {
+  const button = $("scene-listen");
+  const loading = voiceLoading;
+  const playing = !loading && speaking();
+  const label = loading ? "⏳ Getting the voice…" : listenReady ? "▶ Tap to play" : playing ? "⏹ Stop" : "🔈 Listen";
+  if (button.textContent !== label) button.textContent = label;
+  button.setAttribute("aria-busy", String(loading));
+  button.setAttribute("aria-label", loading ? "Getting the voice ready" : playing ? "Stop reading aloud" : "Read the current scene aloud");
+  // Keep the label honest until the speech ends (the browser's voice has no
+  // single end event across its pieces).
+  if ((loading || playing) && !listenTicker) listenTicker = setInterval(drawListen, 400);
+  if (!loading && !playing && listenTicker) { clearInterval(listenTicker); listenTicker = null; }
+}
+voiceAudio?.addEventListener("playing", () => drawListen());
+voiceAudio?.addEventListener("ended", () => drawListen());
 $("scene-listen").onclick = () => {
-  if (speaking()) { stopSpeech(); return; }
+  if (voiceLoading) { drawListen(); return; } // still being made: this tap waits for it
+  const wasReady = listenReady;
+  listenReady = false;
+  if (!wasReady && speaking()) { stopSpeech(); drawListen(); return; }
   const scene = myScene();
-  if (!scene) return;
+  if (!scene) { drawListen(); return; }
   if (sceneAudience(scene.text)) sayAll(plainSpeech(sceneText(scene)));
   else sayScene(scene);
+  drawListen();
 };
 function drawBoard() {
   if (!boardMode || !state) return;
