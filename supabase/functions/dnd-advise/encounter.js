@@ -1651,11 +1651,16 @@ export function sceneMood(text, combat = false) {
 const d20Label = label => /\b(save|check|initiative|attack|to hit)\b|\((DC|AC) \d+\)/i.test(label)
   || SKILLS.some(([skill]) => new RegExp("^" + skill + "\\b", "i").test(String(label).trim()));
 export function sessionStats(actions = [], names = []) {
-  const stats = new Map(names.map(name => [name, { name, dealt: 0, taken: 0, hits: 0, crits: 0, d20: [], nat20: 0, nat1: 0, healed: 0, biggest: 0 }]));
+  const stats = new Map(names.map(name => [name, { name, dealt: 0, taken: 0, hits: 0, crits: 0, d20: [], nat20: 0, nat1: 0, healed: 0, biggest: 0, votes: 0 }]));
+  // Inspiration votes ("⭐ Vote: Mira · vote 41"): the newest ballot per voter
+  // per vote counts for the one voted for (never for yourself).
+  const ballots = new Map();
   for (const { name, text } of actions) {
     const entry = stats.get(name);
     if (!entry) continue;
     const raw = String(text ?? "");
+    const ballot = raw.match(/^⭐ Vote: (.+) · vote (\S+)$/u);
+    if (ballot) { ballots.set(ballot[2] + "\u0001" + name, ballot[1]); continue; }
     const hit = raw.match(/^🎯 hit .+? for (\d+) damage/u);
     // The attack card marks a crit ", critical"; typed hit reports say "critical hit".
     if (hit) { entry.dealt += Number(hit[1]); entry.hits++; entry.biggest = Math.max(entry.biggest, Number(hit[1])); if (/\bcritical\b/i.test(raw)) entry.crits++; continue; }
@@ -1676,6 +1681,11 @@ export function sessionStats(actions = [], names = []) {
       if (value === 20) entry.nat20++;
       if (value === 1) entry.nat1++;
     }
+  }
+  for (const [key, target] of ballots) {
+    const voter = key.split("\u0001")[1];
+    const entry = [...stats.values()].find(row => String(row.name).replace(/^The /, "").trim().toLowerCase().toLowerCase() === String(target).replace(/^The /, "").trim().toLowerCase());
+    if (entry && entry.name !== voter) entry.votes++;
   }
   const rows = [...stats.values()].map(entry => ({ ...entry, rolls: entry.d20.length, average: entry.d20.length ? Math.round(entry.d20.reduce((a, b) => a + b, 0) / entry.d20.length * 10) / 10 : null }));
   const best = (score, minimum = 1) => {
@@ -1698,6 +1708,7 @@ export function sessionStats(actions = [], names = []) {
     ["🛡️ Iron Wall", best(row => row.taken), row => row.taken + " damage taken"],
     ["🔥 Hot Hand", best(row => row.rolls >= 3 ? row.average : 0, 1), row => "averaged " + row.average + " on the d20"],
     ["🩹 Field Medic", best(row => row.healed), row => row.healed + " HP healed"],
+    ["⭐ Fan Favorite", best(row => row.votes), row => row.votes + " Inspiration vote" + (row.votes > 1 ? "s" : "")],
     ["💀 Cursed Dice", best(row => row.nat1), row => row.nat1 + " natural 1" + (row.nat1 > 1 ? "s" : "")],
     ["😬 Worst Luck", unlucky, row => "averaged " + row.average + " on the d20"]
   ].filter(([, winner]) => winner).map(([title, winner, why]) => ({ title, name: winner.name, text: title + ": " + short(winner.name) + " (" + why(winner) + ")" }));

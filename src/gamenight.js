@@ -522,3 +522,83 @@ export function builtInBallad(title, names, awards = []) {
   lines.push("So raise your cups and roll once more, the night is nearly through,", "The story isn't over yet: next time, it's up to you.");
   return { title: "The Ballad of " + (String(title ?? "").trim() || "Tonight"), lines };
 }
+
+// ── Inspiration votes ───────────────────────────────────────────────────
+// The DM opens a vote ("⭐ Inspiration vote: …"), every phone votes for
+// someone else at the table, and the DM closes it: the most votes earn 5e
+// Inspiration (advantage on one roll), ties all earn it. A vote is a story
+// post by the voter's character tagged with the vote's update id, so the
+// newest ballot per voter counts; the app hides ballots from the story and
+// the AI DM doesn't answer them. Using it is "⭐ Uses Inspiration …".
+export const INSPIRE = "⭐ ";
+export const VOTE_OPEN = "⭐ Inspiration vote: ";
+export const VOTE_BALLOT = "⭐ Vote: ";
+export const INSPIRE_WON = "⭐ Inspiration: ";
+export const INSPIRE_USED = "⭐ Uses Inspiration";
+export const isInspirePost = text => String(text ?? "").startsWith(INSPIRE);
+const voteClean = text => String(text ?? "").replace(/\s+/g, " ").trim();
+export const voteScene = (question = "") => VOTE_OPEN + (voteClean(question).slice(0, 120) || "who had the best moment?") + " Vote on your phone.";
+export const voteBallot = (name, round) => VOTE_BALLOT + voteClean(name).slice(0, 60) + " · vote " + String(round ?? "");
+export function parseBallot(text) {
+  const match = String(text ?? "").match(/^⭐ Vote: (.+) · vote (\S+)$/u);
+  return match ? { name: match[1], round: match[2] } : null;
+}
+const sameName = (a, b) => short(a).toLowerCase() === short(b).toLowerCase();
+// The newest ballot per voter for one vote: Map(voter → name voted for).
+// Votes for yourself or for someone not in names don't count.
+export function ballots(actions, round, names = []) {
+  const votes = new Map();
+  for (const action of [...(actions ?? [])].sort((a, b) => Number(a.id) - Number(b.id))) {
+    const ballot = parseBallot(action.text);
+    if (!ballot || ballot.round !== String(round)) continue;
+    const target = names.find(name => sameName(name, ballot.name));
+    if (!target || sameName(target, action.name)) continue;
+    votes.set(action.name, target);
+  }
+  return votes;
+}
+// The vote in play: the newest vote update and whether a result came after
+// it. Returns null, or { round, question, open, votes (Map), counts
+// [{ name, votes }] most first, leaders [names], top }.
+export function voteNow(scenes, actions, names = []) {
+  const list = scenes ?? [];
+  let index = -1;
+  for (let i = list.length - 1; i >= 0; i--) if (String(list[i].text).startsWith(VOTE_OPEN)) { index = i; break; }
+  if (index < 0) return null;
+  const opened = list[index];
+  const open = !list.slice(index + 1).some(scene => String(scene.text).startsWith(INSPIRE_WON));
+  const votes = ballots(actions, opened.id, names);
+  const tally = new Map(names.map(name => [name, 0]));
+  for (const target of votes.values()) tally.set(target, (tally.get(target) ?? 0) + 1);
+  const counts = [...tally].map(([name, count]) => ({ name, votes: count })).sort((a, b) => b.votes - a.votes);
+  const top = counts[0]?.votes ?? 0;
+  const question = String(opened.text).slice(VOTE_OPEN.length).replace(/ Vote on your phone\.$/, "").trim();
+  return { round: String(opened.id), question, open, votes, counts, top, leaders: top ? counts.filter(entry => entry.votes === top).map(entry => entry.name) : [] };
+}
+const joinNames = list => list.length > 1 ? list.slice(0, -1).join(", ") + " and " + list.at(-1) : list[0] ?? "";
+export function voteResultScene(leaders = [], top = 0) {
+  const names = leaders.map(short).filter(Boolean);
+  if (!names.length) return INSPIRE_WON + "no votes came in, so nobody earns it this time.";
+  const votes = top + " vote" + (top === 1 ? "" : "s");
+  return INSPIRE_WON + (names.length > 1
+    ? "Tie! " + joinNames(names) + " each earn Inspiration (" + votes + " each): advantage on one roll of their choice."
+    : names[0] + " earns Inspiration (" + votes + "): advantage on one roll of their choice.");
+}
+// Who a result update names, out of the party.
+export function inspirationWinners(text, names = []) {
+  const raw = String(text ?? "");
+  if (!raw.startsWith(INSPIRE_WON)) return [];
+  const head = raw.slice(INSPIRE_WON.length).split(/ each earn | earns /)[0];
+  if (head === raw.slice(INSPIRE_WON.length)) return [];
+  return names.filter(name => new RegExp("(^|[\\s,!])" + short(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?=$|[\\s,])", "i").test(head));
+}
+export const useInspiration = (what = "") => INSPIRE_USED + " for advantage" + (voteClean(what) ? " on " + voteClean(what).slice(0, 40) : "") + ".";
+// Whether this character holds Inspiration now: won after they last used it.
+// (5e: you have it or you don't; a second win doesn't stack.)
+export function inspirationHeld(scenes, actions, name, names = [name]) {
+  if (!name) return false;
+  const won = Math.max(0, ...(scenes ?? []).filter(scene => inspirationWinners(scene.text, names).some(winner => sameName(winner, name))).map(scene => Number(scene.created) || 0));
+  if (!won) return false;
+  const used = Math.max(0, ...(actions ?? []).filter(action => sameName(action.name, name) && String(action.text).startsWith(INSPIRE_USED)).map(action => Number(action.created) || 0));
+  return won > used;
+}
