@@ -1,0 +1,2057 @@
+// DM encounter tracker: enemy templates and pure helpers. The live encounter
+// is kept on the DM's device (localStorage), never sent to players.
+import { roll, parse, critExpression } from "./dice.js";
+import { lookupRule } from "./rules.js";
+import { castParts } from "./cast.js";
+
+// Standard 5e (SRD 5.1) stat lines, summarized. attacks: [name, to-hit,
+// damage, rider?]. A rider is what else a hit does: extra damage, a save the
+// target makes, or both ({ damage, type, save, dc, half, effect }).
+// saves: saving throw bonuses in the order Str, Dex, Con, Int, Wis, Cha.
+const ASSASSIN_POISON = { damage: "7d6", type: "poison", save: "Con", dc: 15, half: true };
+export const templates = [
+  { name: "Guard", cr: "1/8", ac: 16, hp: "2d8+2", init: 1, speed: 30, saves: [1, 1, 1, 0, 0, 0], attacks: [["Spear", 3, "1d6+1"]],
+    abilities: "Chain shirt and shield. Spear can be thrown (20/60 ft)." },
+  { name: "Bandit", cr: "1/8", ac: 12, hp: "2d8+2", init: 1, speed: 30, saves: [0, 1, 1, 0, 0, 0], attacks: [["Scimitar", 3, "1d6+1"], ["Light crossbow", 3, "1d8+1"]],
+    abilities: "Crossbow range 80/320 ft." },
+  { name: "Thug", cr: "1/2", ac: 11, hp: "5d8+10", init: 0, speed: 30, saves: [2, 0, 2, 0, 0, 0], attacks: [["Mace (×2)", 4, "1d6+2"], ["Heavy crossbow", 2, "1d10"]],
+    abilities: "Multiattack: two mace attacks. Pack Tactics: advantage when an ally is within 5 ft of the target." },
+  { name: "Bandit Captain", routine: [0, 1], cr: "2", ac: 15, hp: "10d8+20", init: 3, speed: 30, saves: [4, 5, 2, 2, 2, 2], attacks: [["Scimitar (×2)", 5, "1d6+3"], ["Dagger", 5, "1d4+3"]],
+    abilities: "Multiattack: two scimitars and a dagger. Parry (reaction): +2 AC against one melee hit it can see." },
+  { name: "Spy", cr: "1", ac: 12, hp: "6d8", init: 2, speed: 30, saves: [0, 2, 0, 1, 2, 3], attacks: [["Shortsword (×2)", 4, "1d6+2"], ["Hand crossbow", 4, "1d6+2"]],
+    abilities: "Cunning Action: Dash, Disengage, or Hide as a bonus action. Sneak Attack +2d6 once per turn with advantage or an ally adjacent." },
+  { name: "Veteran", cr: "3", ac: 17, hp: "9d8+18", init: 1, speed: 30, saves: [3, 1, 2, 0, 0, 0], attacks: [["Longsword (×2)", 5, "1d8+3"], ["Heavy crossbow", 3, "1d10+1"]],
+    abilities: "Multiattack: two longsword attacks (plus a shortsword if drawn)." },
+  { name: "Mage", cr: "6", ac: 12, hp: "9d8", init: 2, speed: 30, saves: [-1, 2, 0, 6, 4, 0], attacks: [["Dagger", 5, "1d4+2"], ["Fire Bolt (spell)", 6, "2d10"], ["Fireball (spell)", 0, "0", { damage: "8d6", type: "fire", save: "Dex", dc: 14, half: true }]],
+    abilities: "Spell DC 14, +6. Mage Armor (AC 15). Spells: Misty Step, Counterspell, Fireball (8d6, Dex save), Ice Storm, Greater Invisibility, Cone of Cold (8d8, Con save)." },
+  { name: "Goblin", cr: "1/4", ac: 15, hp: "2d6", init: 2, speed: 30, saves: [-1, 2, 0, 0, -1, -1], attacks: [["Scimitar", 4, "1d6+2"], ["Shortbow", 4, "1d6+2"]],
+    abilities: "Nimble Escape: Disengage or Hide as a bonus action." },
+  { name: "Wolf", cr: "1/4", ac: 13, hp: "2d8+2", init: 2, speed: 40, saves: [1, 2, 1, -4, 1, -2], attacks: [["Bite", 4, "2d4+2", { save: "Str", dc: 11, effect: "knocked prone" }]],
+    abilities: "Bite: DC 11 Strength save or knocked prone. Pack Tactics. Keen Hearing and Smell." },
+  { name: "Ogre", cr: "2", ac: 11, hp: "7d10+21", init: -1, speed: 40, saves: [4, -1, 3, -3, -2, -2], attacks: [["Greatclub", 6, "2d8+4"], ["Javelin", 6, "2d6+4"]],
+    abilities: "Large. Javelin range 30/120 ft." },
+  // Tougher foes for a level 10 party (challenge 5 to 8).
+  { name: "Gladiator", cr: "5", ac: 16, hp: "15d8+45", init: 2, speed: 30, saves: [7, 5, 6, 0, 1, 2], attacks: [["Spear (×3)", 7, "2d6+4"], ["Shield Bash", 7, "2d4+4", { save: "Str", dc: 15, effect: "knocked prone" }]],
+    abilities: "Multiattack: three melee attacks (or two ranged spear throws, 20/60 ft). Shield Bash: DC 15 Strength save or knocked prone. Parry (reaction): +3 AC against one melee hit it can see." },
+  { name: "Troll", routine: [0, 1], cr: "5", ac: 15, hp: "8d10+40", init: 1, speed: 30, saves: [4, 1, 5, -2, -1, -2], attacks: [["Claw (×2)", 7, "2d6+4"], ["Bite", 7, "1d6+4"]],
+    abilities: "Large. Multiattack: a bite and two claws. Regeneration: regains 10 HP at the start of its turn unless it took acid or fire damage since its last turn; it only dies at 0 HP if it doesn't regenerate. Keen Smell." },
+  { name: "Hill Giant", cr: "5", ac: 13, hp: "10d12+40", init: -1, speed: 40, saves: [5, -1, 4, -3, -1, -2], attacks: [["Greatclub (×2)", 8, "3d8+5"], ["Rock", 8, "3d10+5"]],
+    abilities: "Huge. Multiattack: two greatclub attacks. Rock range 60/240 ft." },
+  { name: "Wraith", cr: "5", ac: 13, hp: "9d8+27", init: 3, speed: 60, saves: [-2, 3, 3, 1, 2, 2], attacks: [["Life Drain", 6, "4d8+3", { save: "Con", dc: 14, effect: "max HP drops by the damage until a long rest" }]],
+    abilities: "Flies (60 ft) and moves through creatures and objects. Life Drain is necrotic: DC 14 Constitution save or the target's max HP drops by the damage until a long rest. Resists most nonmagical weapon damage; immune to necrotic and poison. Sunlight: disadvantage on attacks and Perception." },
+  { name: "Oni", cr: "7", ac: 16, hp: "13d10+39", init: 0, speed: 30, saves: [4, 3, 6, 2, 4, 5], attacks: [["Glaive (×2)", 7, "2d10+4"]],
+    abilities: "Large; flies 30 ft. Multiattack: two glaive attacks. Regenerates 10 HP a turn while above 0 HP. Innate spells (DC 13): darkness, invisibility, charm person, cone of cold (8d8, Con save), gaseous form, sleep. Can change shape." },
+  { name: "Stone Giant", cr: "7", ac: 17, hp: "11d12+55", init: 2, speed: 40, saves: [6, 5, 8, 0, 4, -1], attacks: [["Greatclub (×2)", 9, "3d8+6"], ["Rock", 9, "4d10+6", { save: "Str", dc: 17, effect: "knocked prone" }]],
+    abilities: "Huge. Multiattack: two greatclub attacks. Rock (60/240 ft): DC 17 Strength save or knocked prone. Rock Catching (reaction): DC 10 Dex save to catch a thrown rock." },
+  { name: "Assassin", cr: "8", ac: 15, hp: "12d8+24", init: 3, speed: 30, saves: [0, 6, 2, 4, 0, 0], attacks: [["Shortsword (×2)", 6, "1d6+3", ASSASSIN_POISON], ["Light crossbow", 6, "1d8+3", ASSASSIN_POISON]],
+    abilities: "Multiattack: two shortsword attacks. Each hit also deals 7d6 poison (DC 15 Constitution save for half). Sneak Attack +4d6 once a turn. Assassinate: advantage against anyone who hasn't acted yet, and any hit on a surprised creature is a critical. Evasion." },
+  { name: "Young Green Dragon", routine: [0, 1], cr: "8", ac: 18, hp: "16d10+48", init: 1, speed: 40, saves: [4, 4, 6, 3, 4, 5], attacks: [["Claw (×2)", 7, "2d6+4"], ["Bite", 7, "2d10+4", { damage: "2d6", type: "poison" }], ["Poison Breath", 0, "0", { damage: "12d6", type: "poison", save: "Con", dc: 14, half: true, recharge: 5 }]],
+    abilities: "Large; flies 80 ft, swims 40 ft. Multiattack: a bite and two claws; the bite adds 2d6 poison. Poison Breath (recharge 5–6): 30-ft cone, DC 14 Constitution save, 12d6 poison, half on a save. Amphibious. Immune to poison." },
+  // More standard foes, so the DM can pick one and add a group in one tap.
+  { name: "Skeleton", cr: "1/4", ac: 13, hp: "2d8+4", init: 2, speed: 30, saves: [0, 2, 2, -2, -1, -3], attacks: [["Shortsword", 4, "1d6+2"], ["Shortbow", 4, "1d6+2"]],
+    abilities: "Undead. Vulnerable to bludgeoning; immune to poison. Shortbow range 80/320 ft." },
+  { name: "Zombie", cr: "1/4", ac: 8, hp: "3d8+9", init: -2, speed: 20, saves: [1, -2, 3, -4, 0, -3], attacks: [["Slam", 3, "1d6+1"]],
+    abilities: "Undead Fortitude: dropped to 0 by anything but radiant damage or a critical hit, it makes a Con save (DC 5 + the damage) and stays at 1 HP on a success. Immune to poison." },
+  { name: "Orc", cr: "1/2", ac: 13, hp: "2d8+6", init: 1, speed: 30, saves: [3, 1, 3, -2, 0, 0], attacks: [["Greataxe", 5, "1d12+3"], ["Javelin", 5, "1d6+3"]],
+    abilities: "Aggressive: bonus action to move up to its speed toward an enemy it can see. Javelin range 30/120 ft." },
+  { name: "Hobgoblin", cr: "1/2", ac: 18, hp: "2d8+2", init: 1, speed: 30, saves: [1, 1, 1, 0, 0, -1], attacks: [["Longsword", 3, "1d8+1"], ["Longbow", 3, "1d8+1"]],
+    abilities: "Martial Advantage: once a turn, +2d6 damage to a creature that's within 5 ft of one of its allies. Longbow range 150/600 ft." },
+  { name: "Ghoul", cr: "1", ac: 12, hp: "5d8", init: 2, speed: 30, saves: [1, 2, 0, -2, 0, -2], attacks: [["Claws", 4, "2d4+2", { save: "Con", dc: 10, effect: "paralyzed for 1 minute (repeat the save at the end of each turn); elves are immune" }], ["Bite", 2, "2d6+2"]],
+    abilities: "Undead. Claws: DC 10 Constitution save or paralyzed. Immune to poison and to being charmed." },
+  { name: "Bugbear", cr: "1", ac: 16, hp: "5d8+5", init: 2, speed: 30, saves: [2, 2, 1, -1, 0, -1], attacks: [["Morningstar", 4, "2d8+2"], ["Javelin", 4, "1d6+2"]],
+    abilities: "Surprise Attack: +2d6 damage to a surprised creature on the first round. Long-limbed: melee reach counts as 5 ft more on its turn. Sneaky (Stealth +6)." },
+  { name: "Dire Wolf", cr: "1", ac: 14, hp: "5d10+10", init: 2, speed: 50, saves: [3, 2, 2, -4, 1, -2], attacks: [["Bite", 5, "2d6+3", { save: "Str", dc: 13, effect: "knocked prone" }]],
+    abilities: "Large. Bite: DC 13 Strength save or knocked prone. Pack Tactics. Keen Hearing and Smell." },
+  { name: "Berserker", cr: "2", ac: 13, hp: "9d8+27", init: 1, speed: 30, saves: [3, 1, 3, -1, 0, -1], attacks: [["Greataxe", 5, "1d12+3"]],
+    abilities: "Reckless: at the start of its turn it can attack with advantage, but attacks against it have advantage until its next turn." },
+  { name: "Priest", cr: "2", ac: 13, hp: "5d8+5", init: 0, speed: 30, saves: [0, 0, 1, 1, 3, 1], attacks: [["Mace", 2, "1d6"], ["Guiding Bolt (spell)", 5, "4d6"], ["Sacred Flame (spell)", 0, "0", { damage: "2d8", type: "radiant", save: "Dex", dc: 13 }]],
+    abilities: "Spell DC 13, +5. Sacred Flame (2d8 radiant, Dex save), Spirit Guardians (3d8 radiant, Wis save for half, 15-ft aura), Cure Wounds, Lesser Restoration. Divine Eminence: +3d6 radiant on a melee hit by spending a slot." },
+  { name: "Cult Fanatic", cr: "2", ac: 13, hp: "6d8+6", init: 2, speed: 30, saves: [0, 2, 1, 0, 1, 2], attacks: [["Dagger (×2)", 4, "1d4+2"], ["Inflict Wounds (spell)", 3, "3d10"]],
+    abilities: "Multiattack: two dagger attacks. Spell DC 11, +3: Hold Person, Spiritual Weapon (1d8+1 force), Shield of Faith, Command. Dark Devotion: advantage on saves against being charmed or frightened." },
+  { name: "Knight", cr: "3", ac: 18, hp: "8d8+16", init: 0, speed: 30, saves: [3, 0, 4, 0, 2, 2], attacks: [["Greatsword (×2)", 5, "2d6+3"], ["Heavy crossbow", 2, "1d10"]],
+    abilities: "Multiattack: two greatsword attacks. Brave: advantage on saves against being frightened. Parry (reaction): +2 AC against one melee hit it can see. Leadership (1/rest): allies within 30 ft add 1d4 to attacks and saves for 1 minute." },
+  { name: "Minotaur", routine: [0, 1], cr: "3", ac: 14, hp: "9d10+27", init: 0, speed: 40, saves: [4, 0, 3, -2, 3, -1], attacks: [["Greataxe", 6, "2d12+4"], ["Gore", 6, "2d8+4"]],
+    abilities: "Large. Charge: moving 10 ft straight before a gore adds 2d8 piercing, and the target makes a DC 14 Strength save or is pushed 10 ft and knocked prone. Reckless. Labyrinthine Recall." },
+  { name: "Owlbear", routine: [0, 1], cr: "3", ac: 13, hp: "7d10+21", init: 1, speed: 40, saves: [5, 1, 3, -4, 1, -2], attacks: [["Claws", 7, "2d8+5"], ["Beak", 7, "1d10+5"]],
+    abilities: "Large. Multiattack: a beak and a claws attack. Keen Sight and Smell." },
+  { name: "Werewolf", routine: [0, 1], cr: "3", ac: 12, hp: "9d8+18", init: 1, speed: 40, saves: [2, 1, 2, 0, 0, 0], attacks: [["Claws", 4, "2d4+2"], ["Bite", 4, "1d8+2", { save: "Con", dc: 12, effect: "cursed with werewolf lycanthropy" }]],
+    abilities: "Hybrid form: Multiattack, a bite and a claws attack. Immune to bludgeoning, piercing and slashing from nonmagical, non-silvered weapons. Keen Hearing and Smell." },
+  { name: "Wight", cr: "3", ac: 14, hp: "6d8+18", init: 2, speed: 30, saves: [2, 2, 3, 0, 1, 2], attacks: [["Longsword (×2)", 4, "1d8+2"], ["Life Drain", 4, "1d6+2", { save: "Con", dc: 13, effect: "max HP drops by the damage until a long rest" }]],
+    abilities: "Undead. Multiattack: two longsword attacks, or one plus Life Drain (necrotic). Resists nonmagical weapon damage and necrotic; immune to poison. Sunlight Sensitivity." },
+  { name: "Mummy", cr: "3", ac: 11, hp: "9d8+27", init: -1, speed: 20, saves: [3, -1, 2, -2, 2, 1], attacks: [["Rotting Fist", 5, "2d6+3", { damage: "3d6", type: "necrotic", save: "Con", dc: 12, effect: "cursed with mummy rot (no healing; max HP drops 3d6 every 24 hours)" }]],
+    abilities: "Undead. Multiattack: Dreadful Glare (DC 11 Wis save or frightened; fail by 5+ and paralyzed) and one Rotting Fist. Vulnerable to fire; resists nonmagical weapon damage; immune to necrotic and poison." },
+  { name: "Hell Hound", cr: "3", ac: 15, hp: "7d8+14", init: 1, speed: 50, saves: [3, 1, 2, -2, 1, -2], attacks: [["Bite", 5, "1d8+3", { damage: "2d6", type: "fire" }], ["Fire Breath", 0, "0", { damage: "6d6", type: "fire", save: "Dex", dc: 12, half: true, recharge: 5 }]],
+    abilities: "Fire Breath (recharge 5–6): 15-ft cone, DC 12 Dexterity save, 6d6 fire, half on a save. Pack Tactics. Immune to fire." },
+  { name: "Vampire Spawn", routine: [0, 1], cr: "5", ac: 15, hp: "11d8+33", init: 3, speed: 30, saves: [3, 6, 3, 0, 3, 1], attacks: [["Claws", 6, "2d4+3"], ["Bite", 6, "1d6+3", { damage: "3d6", type: "necrotic" }]],
+    abilities: "Undead. Multiattack: two attacks, only one a bite (the bite needs a grappled, willing or incapacitated target; its necrotic lowers max HP). Regenerates 10 HP a turn unless hit by radiant or in sunlight. Spider Climb. Resists necrotic and nonmagical weapons." },
+  { name: "Earth Elemental", cr: "5", ac: 17, hp: "12d10+60", init: -1, speed: 30, saves: [5, -1, 5, -3, 0, -3], attacks: [["Slam (×2)", 8, "2d8+5"]],
+    abilities: "Large. Multiattack: two slams. Earth Glide: burrows through earth and stone. Siege Monster. Vulnerable to thunder; resists nonmagical weapon damage; immune to poison." },
+  { name: "Fire Elemental", cr: "5", ac: 13, hp: "12d10+36", init: 3, speed: 50, saves: [0, 3, 3, -2, 0, -2], attacks: [["Touch (×2)", 6, "2d6+3"]],
+    abilities: "Large. Multiattack: two touches (fire). A creature or flammable object it touches ignites: 1d10 fire at the start of each turn until doused. Fire Form: touching or hitting it in melee deals 1d10 fire. Immune to fire and poison; resists nonmagical weapons." },
+  { name: "Flesh Golem", cr: "5", ac: 9, hp: "11d8+44", init: -1, speed: 30, saves: [4, -1, 4, -3, 0, -3], attacks: [["Slam (×2)", 7, "2d8+4"]],
+    abilities: "Multiattack: two slams. Berserk below 40 HP (recharge each turn on a 6). Fire makes it flinch (disadvantage until its next turn); lightning heals it. Magic Resistance. Immune to lightning, poison and nonmagical non-adamantine weapons." },
+  { name: "Chimera", routine: [0, 1, 2], cr: "6", ac: 14, hp: "12d10+48", init: 0, speed: 30, saves: [4, 0, 4, -4, 2, 0], attacks: [["Bite", 7, "2d6+4"], ["Horns", 7, "1d12+4"], ["Claws", 7, "2d6+4"], ["Fire Breath", 0, "0", { damage: "7d8", type: "fire", save: "Dex", dc: 15, half: true, recharge: 5 }]],
+    abilities: "Large; flies 60 ft. Multiattack: bite, horns and claws. Fire Breath (recharge 5–6): 15-ft cone, DC 15 Dexterity save, 7d8 fire, half on a save." },
+  { name: "Cyclops", cr: "6", ac: 14, hp: "12d12+60", init: 0, speed: 30, saves: [6, 0, 5, -1, 0, 0], attacks: [["Greatclub (×2)", 9, "3d8+6"], ["Rock", 9, "4d10+6"]],
+    abilities: "Huge. Multiattack: two greatclub attacks. Poor Depth Perception: disadvantage on attacks against targets more than 30 ft away. Rock range 30/120 ft." },
+  { name: "Frost Giant", cr: "8", ac: 15, hp: "12d12+60", init: -1, speed: 40, saves: [6, -1, 8, -1, 3, 4], attacks: [["Greataxe (×2)", 9, "3d12+6"], ["Rock", 9, "4d10+6"]],
+    abilities: "Huge. Multiattack: two greataxe attacks. Rock range 60/240 ft. Immune to cold." },
+  { name: "Hydra", cr: "8", ac: 15, hp: "15d12+75", init: 1, speed: 30, saves: [5, 1, 5, -4, 0, -1], attacks: [["Bite (×5)", 8, "1d10+5"]],
+    abilities: "Huge; swims 30 ft. Five heads, one bite each. 25+ damage in one turn severs a head; at the end of its turn two grow back for each lost unless it took fire damage, and it heals 10 per head regrown. Dies with no heads. Extra reaction per head beyond one." },
+  { name: "Fire Giant", cr: "9", ac: 18, hp: "13d12+78", init: -1, speed: 30, saves: [7, 3, 10, 0, 2, 5], attacks: [["Greatsword (×2)", 11, "6d6+7"], ["Rock", 11, "4d10+7"]],
+    abilities: "Huge. Multiattack: two greatsword attacks. Rock range 60/240 ft. Immune to fire." },
+  { name: "Young Red Dragon", routine: [0, 1], cr: "10", ac: 18, hp: "17d10+85", init: 0, speed: 40, saves: [6, 4, 9, 1, 4, 8], attacks: [["Claw (×2)", 10, "2d6+6"], ["Bite", 10, "2d10+6", { damage: "1d6", type: "fire" }], ["Fire Breath", 0, "0", { damage: "16d6", type: "fire", save: "Dex", dc: 17, half: true, recharge: 5 }]],
+    abilities: "Large; flies 80 ft. Multiattack: a bite and two claws. Fire Breath (recharge 5–6): 30-ft cone, DC 17 Dexterity save, 16d6 fire, half on a save. Immune to fire. Blindsight 30 ft." },
+  { name: "Stone Golem", cr: "10", ac: 17, hp: "17d10+85", init: -1, speed: 30, saves: [6, -1, 5, -4, 0, -5], attacks: [["Slam (×2)", 10, "3d8+6"], ["Slow", 0, "0", { save: "Wis", dc: 17, effect: "slowed for 1 minute (repeat the save at the end of each turn)", recharge: 5 }]],
+    abilities: "Large. Multiattack: two slams. Slow (recharge 5–6): DC 17 Wisdom save or slowed for 1 minute. Magic Resistance. Immune to poison, psychic and nonmagical non-adamantine weapons." },
+  { name: "Vampire", legendary: 3, cr: "13", ac: 16, hp: "17d8+68", init: 4, speed: 30, saves: [4, 9, 4, 3, 7, 9], attacks: [["Unarmed Strike (×2)", 9, "1d8+4"], ["Bite", 9, "1d6+4", { damage: "3d6", type: "necrotic" }]],
+    abilities: "Boss. Multiattack: two attacks, only one a bite (lowers max HP; the target needs to be grappled, willing or incapacitated). Charm: DC 17 Wis save. Regenerates 20 HP a turn unless hit by radiant or in sunlight. Legendary Resistance 3/day; 3 legendary actions (move, unarmed strike, bite). Resists necrotic and nonmagical weapons." }
+];
+
+// How tough a stock enemy is for the party: from its challenge rating
+// against the party's level (one of four groups in the quick-add list).
+export function crValue(cr) {
+  const [top, bottom] = String(cr ?? "").split("/").map(Number);
+  return bottom ? top / bottom : Number.isFinite(top) ? top : null;
+}
+export const TIERS = ["Minions", "Soldiers", "Elites", "Bosses"];
+export function enemyTier(template, partyLevel = 10) {
+  const cr = crValue(template?.cr);
+  if (cr === null) return null;
+  const share = cr / Math.max(1, partyLevel);
+  return share <= 0.1 ? "Minions" : share <= 0.35 ? "Soldiers" : share <= 0.75 ? "Elites" : "Bosses";
+}
+
+// One enemy turn: which attacks it makes, each as many times as its "(×2)"
+// says. A stat block's routine names them (a dragon's claws and bite);
+// otherwise it's the first attack. Returns [[attack, times], …].
+export function swingCount(label) {
+  return Number(String(label).match(/\([×x](\d)\)/i)?.[1] ?? 1);
+}
+// A spell with a saving throw instead of an attack roll: the attack's own
+// damage is "0" and its rider carries the save and the damage (Fireball:
+// ["Fireball", 0, "0", { save: "Dex", dc: 15, damage: "8d6", type: "fire", half: true }]).
+export const isSaveSpell = attack => String(attack?.[2] ?? "").trim() === "0" && Boolean(attack?.[3]?.save);
+// A move that comes back on a d6 roll ("Fire Breath (recharge 5–6)"): a
+// spell-like attack whose rider says { recharge: 5 }.
+export const rechargeOf = attack => isSaveSpell(attack) ? Math.max(0, Math.min(6, Math.round(Number(attack[3]?.recharge) || 0))) : 0;
+// The start of an enemy's turn: each recharge move it has used rolls a d6 and
+// comes back on its number or higher. If one is ready, the turn is that move
+// (a dragon breathes whenever it can); otherwise the usual routine. spent is
+// the indexes of the recharge moves still used up, to keep on the enemy.
+// Returns { picks: [[attack, times]], spent, rolls: [{ name, die, back }], used }.
+export function planTurn(enemy, d6 = () => 1 + Math.floor(Math.random() * 6)) {
+  const attacks = enemy?.attacks ?? [];
+  const spent = new Set((Array.isArray(enemy?.spent) ? enemy.spent : []).filter(index => rechargeOf(attacks[index])));
+  const rolls = [];
+  for (const index of [...spent]) {
+    const die = d6();
+    const back = die >= rechargeOf(attacks[index]);
+    rolls.push({ name: attacks[index][0], die, back });
+    if (back) spent.delete(index);
+  }
+  const used = attacks.findIndex((attack, index) => rechargeOf(attack) > 0 && !spent.has(index));
+  if (used >= 0) {
+    spent.add(used);
+    return { picks: [[attacks[used], 1]], spent: [...spent], rolls, used };
+  }
+  return { picks: enemyRoutine(enemy), spent: [...spent], rolls, used: null };
+}
+
+// ── Reactions to an enemy's hit: what on the target's sheet could change it.
+// Shield (+5 AC until their next turn) turns a hit that beat their AC by less
+// than 5 into a miss; Uncanny Dodge halves the damage. Never a critical hit
+// for Shield (a natural 20 always hits). ──
+export const HIT_REACTIONS = [
+  { name: "Shield", effect: "miss", applies: ({ total, critical, ac }) => !critical && Number.isFinite(ac) && total < ac + 5 },
+  { name: "Uncanny Dodge", effect: "half", applies: () => true }
+];
+// The ability names on a sheet ("combat | Shield, Magic Missile — …"), lower case.
+export function sheetNames(moves) {
+  return new Set(String(moves ?? "").split("\n").map(line => line.trim()).filter(line => line && !/^check\s*\|/i.test(line))
+    .flatMap(line => (line.includes("|") ? line.slice(line.indexOf("|") + 1) : line).split(" — ")[0].split(/,\s*/))
+    .map(name => name.trim().toLowerCase()).filter(Boolean));
+}
+export function hitReaction(moves, hit) {
+  const names = sheetNames(moves);
+  const found = HIT_REACTIONS.find(reaction => names.has(reaction.name.toLowerCase()) && reaction.applies(hit));
+  return found ? { name: found.name, effect: found.effect } : null;
+}
+// The ask goes to the table as the target's own line; their phone offers it,
+// and their answer comes back the same way for the DM's phone to settle.
+// Each ask carries a short id ("· ask k3f9q") and its answer repeats it, so an
+// answer settles exactly the hits it was asked about.
+export const reactionAskText = (source, total, ac, reaction, id) => "⚡ Reaction? " + source + " hits (" + total + " vs AC " + ac + "): "
+  + reaction.name + (reaction.effect === "miss" ? " (+5 AC) would make it miss." : " would halve the damage.") + " · ask " + id;
+const ASK_ID = /· ask ([a-z0-9]+)\s*$/u;
+export function reactionAskFrom(text) {
+  const value = String(text ?? "");
+  const match = value.match(/^⚡ Reaction\? (.+) hits \((\d+) vs AC ([^)]+)\): (Shield|Uncanny Dodge)\b/u);
+  const id = value.match(ASK_ID)?.[1];
+  return match && id ? { source: match[1], total: Number(match[2]), ac: match[3], name: match[4], id } : null;
+}
+export const reactionUsedText = (name, id) => "⚡ uses " + name + " (reaction) · ask " + id;
+export const REACTION_DECLINED = "⚡ takes the hit (no reaction)";
+export const reactionDeclinedText = (id, why = "") => REACTION_DECLINED + (why ? ": " + why : "") + " · ask " + id;
+export function reactionAnswer(text) {
+  const value = String(text ?? "");
+  const id = value.match(ASK_ID)?.[1];
+  if (!id) return null;
+  const used = value.match(/^⚡ uses (Shield|Uncanny Dodge) \(reaction\)/u);
+  if (used) return { used: true, name: used[1], id };
+  return value.startsWith(REACTION_DECLINED) ? { used: false, id } : null;
+}
+
+// The lair's effect this round: they take turns, one a round.
+export const lairAction = (enemy, round) => enemy?.lair?.length ? enemy.lair[(Math.max(1, Number(round) || 1) - 1) % enemy.lair.length] : null;
+// A boss's second phase starts the first time it's at half HP or less (and
+// still standing).
+export const phaseDue = enemy => Boolean(enemy?.phase) && !enemy.phased && enemy.hp > 0 && enemy.hp <= Math.floor((enemy.maxHp ?? 0) / 2);
+export const phaseLine = enemy => "🔥 " + enemy.name + " is bloodied, and the fight changes: " + enemy.phase;
+// Legendary actions come back at the start of the boss's own turn. Its
+// "stamp" is the round its latest turn began in: this round once the order
+// has reached it, otherwise last round. legendaryLeft compares against it.
+export function legendaryStamp(order, turn, round, key) {
+  const mine = order.findIndex(entry => entry.key === key);
+  const now = order.findIndex(entry => entry.key === turn);
+  if (mine < 0 || now < 0) return round;
+  return now >= mine ? round : round - 1;
+}
+// Legendary actions left since the boss's last turn began: used is
+// { round: the stamp they were used under, count } (or nothing yet).
+export function legendaryLeft(enemy, used, round) {
+  const per = Math.max(0, Math.min(3, Number(enemy?.legendary) || 0));
+  if (!per || (enemy?.hp ?? 1) <= 0) return 0;
+  return used?.round === round ? Math.max(0, per - (Number(used.count) || 0)) : per;
+}
+export function enemyRoutine(enemy) {
+  const attacks = enemy?.attacks ?? [];
+  const picks = (Array.isArray(enemy?.routine) && enemy.routine.length ? enemy.routine : [0]).filter(index => attacks[index]);
+  return [...new Set(picks)].map(index => [attacks[index], swingCount(attacks[index][0])]);
+}
+
+// Rolls (or reads) hit points: "2d8+2" is rolled per enemy, "11" is fixed.
+export function hitPoints(value, random) {
+  const text = String(value).trim();
+  if (/^\d+$/.test(text)) return Math.max(1, Number(text));
+  const result = parse(text) && roll(text, random ? { random } : {});
+  return result ? Math.max(1, result.total) : 1;
+}
+
+let counter = 0;
+const newId = () => Date.now().toString(36) + "-" + (counter++).toString(36);
+
+// Creates `count` enemies from a stat line: "Guard 1", "Guard 2"… (no number
+// when there's only one).
+// Names stay unique in the encounter (a second "Bandit" becomes "Bandit 2"),
+// because players report hits by name.
+export function createEnemies(stats, count = 1, random, existing = []) {
+  const total = Math.max(1, Math.min(30, Math.floor(Number(count) || 1)));
+  const taken = new Set(existing.map(enemy => enemy.name));
+  const nextName = () => {
+    if (total === 1 && !taken.has(stats.name)) return stats.name;
+    let number = 1;
+    while (taken.has(stats.name + " " + number) || (number === 1 && taken.has(stats.name))) number++;
+    return stats.name + " " + number;
+  };
+  return Array.from({ length: total }, () => {
+    const max = hitPoints(stats.hp, random);
+    const name = nextName();
+    taken.add(name);
+    return {
+      id: newId(),
+      name,
+      ac: Number(stats.ac) || 10,
+      hp: max,
+      maxHp: max,
+      init: Number(stats.init) || 0,
+      speed: Number(stats.speed) || 30,
+      ...(Array.isArray(stats.routine) ? { routine: stats.routine.filter(Number.isInteger) } : {}),
+      attacks: (stats.attacks ?? []).filter(([name]) => name).map(([name, hit, damage, rider]) =>
+        rider ? [String(name), Number(hit) || 0, String(damage || ""), rider] : [String(name), Number(hit) || 0, String(damage || "")]),
+      abilities: String(stats.abilities ?? ""),
+      saves: normalizeSaves(stats.saves),
+      // A boss's legendary actions: one attack each, at the end of another
+      // creature's turn, this many per round (0 for most enemies).
+      ...(Number(stats.legendary) > 0 ? { legendary: Math.min(3, Math.round(Number(stats.legendary))) } : {}),
+      ...(String(stats.cr ?? "").trim() ? { cr: String(stats.cr).trim().slice(0, 6) } : {}),
+      // A boss's lair: up to three effects with a saving throw, one each
+      // round at initiative 20 (each like a save spell: [name, 0, "0", rider]).
+      ...(Array.isArray(stats.lair) && stats.lair.some(isSaveSpell) ? { lair: stats.lair.filter(isSaveSpell).slice(0, 3) } : {}),
+      // What changes when it first drops to half HP ("she shatters the mirrors").
+      ...(String(stats.phase ?? "").trim() ? { phase: String(stats.phase).trim().slice(0, 200) } : {}),
+      initiative: null
+    };
+  });
+}
+
+// ── Enemy saving throws ──
+export const SAVE_ABILITIES = ["Str", "Dex", "Con", "Int", "Wis", "Cha"];
+// Six bonuses (an array in Str…Cha order, or { Dex: 2, … }), missing ones +0.
+export function normalizeSaves(saves) {
+  if (Array.isArray(saves)) return SAVE_ABILITIES.map((_, index) => Math.round(Number(saves[index]) || 0));
+  return SAVE_ABILITIES.map(ability => Math.round(Number(saves?.[ability]) || 0));
+}
+// "Dex +2, Con +5" ↔ the six bonuses (anything not named is +0).
+export function parseSaves(text) {
+  const found = {};
+  for (const match of String(text ?? "").matchAll(/\b(str|dex|con|int|wis|cha)\w*\s*([+\-−]?\s*\d+)/gi)) {
+    const ability = match[1][0].toUpperCase() + match[1].slice(1, 3).toLowerCase();
+    found[ability] = Number(match[2].replace(/[\s]/g, "").replace("−", "-"));
+  }
+  return normalizeSaves(found);
+}
+export const formatSaves = saves => normalizeSaves(saves).map((value, index) => SAVE_ABILITIES[index] + " " + (value >= 0 ? "+" : "") + value).join(", ");
+export const saveBonus = (enemy, ability) => normalizeSaves(enemy?.saves)[SAVE_ABILITIES.indexOf(ability)] ?? 0;
+
+// An enemy's save against a player's spell: d20 + bonus against the DC.
+// Damage: all of it on a failure; half (or none) on a success.
+export function enemySave(enemy, { ability, dc, amount, half }, random) {
+  const bonus = saveBonus(enemy, ability);
+  const result = roll("d20" + (bonus >= 0 ? "+" : "") + bonus, random ? { random } : {});
+  const saved = result.total >= dc;
+  return { total: result.total, natural: result.natural, bonus, saved, damage: saved ? (half ? Math.floor(amount / 2) : 0) : amount };
+}
+
+export function applyHp(enemy, change) {
+  const hp = Math.max(0, Math.min(enemy.maxHp, enemy.hp + change));
+  return { ...enemy, hp };
+}
+
+export function status(enemy) {
+  if (enemy.hp <= 0) return "down";
+  if (enemy.hp <= enemy.maxHp / 2) return "bloodied";
+  return "ok";
+}
+
+export function standing(enemies) {
+  return enemies.filter(enemy => enemy.hp > 0).length;
+}
+
+// Rolls initiative for every enemy and returns them sorted high to low.
+export function rollInitiative(enemies, random) {
+  return enemies
+    .map(enemy => ({ ...enemy, initiative: roll("d20" + (enemy.init >= 0 ? "+" : "") + enemy.init, random ? { random } : {}).total }))
+    .sort((a, b) => b.initiative - a.initiative || b.init - a.init);
+}
+
+// ── Combat mode (shared with every phone) ──
+
+// What players may see of an enemy: never HP, AC, or attacks.
+export function publicEnemies(enemies) {
+  return enemies.map(enemy => ({
+    id: enemy.id,
+    name: enemy.name,
+    initiative: enemy.initiative,
+    status: status(enemy),
+    conditions: enemy.conditions ?? []
+  }));
+}
+
+// One initiative order from the party (their recorded rolls) and the enemies.
+// Highest first; ties go to the party; anyone who hasn't rolled goes last.
+// Turn keys: "pc:<index>" and "en:<id>".
+// A character the DM has sat out of this fight (elsewhere in the story) is
+// stored as "out" in place of an initiative: no turn, no initiative prompt.
+export const SITTING_OUT = "out";
+export const isSittingOut = (combat, index) => combat?.party?.[index] === SITTING_OUT;
+export function sittingOut(combat, party) {
+  return party.map((_, index) => index).filter(index => isSittingOut(combat, index));
+}
+
+export function combatOrder(combat, party) {
+  if (!combat) return [];
+  const rolls = combat.party ?? {};
+  const players = party.map((character, index) => ({
+    key: "pc:" + index, kind: "pc", character: index, name: character.name,
+    initiative: Number.isFinite(rolls[index]) ? rolls[index] : null, status: "ok", conditions: []
+  })).filter(entry => rolls[entry.character] !== SITTING_OUT);
+  const foes = (combat.enemies ?? []).map(enemy => ({
+    key: "en:" + enemy.id, kind: "enemy", name: enemy.name,
+    initiative: Number.isFinite(enemy.initiative) ? enemy.initiative : null,
+    status: enemy.status ?? "ok", conditions: enemy.conditions ?? []
+  }));
+  const rank = entry => entry.initiative ?? -Infinity;
+  return [...players, ...foes]
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => rank(b.entry) - rank(a.entry) || (a.entry.kind === "pc" ? -1 : 0) - (b.entry.kind === "pc" ? -1 : 0) || a.index - b.index)
+    .map(({ entry }) => entry);
+}
+
+// The next turn after `turn`, skipping enemies that are down. Moving past the
+// end of the order starts a new round. direction -1 steps back.
+export function nextTurn(order, turn, round = 1, direction = 1) {
+  const live = order.filter(entry => entry.status !== "down");
+  if (!live.length) return { turn: null, round };
+  // Find the current turn in the full order, so a combatant who just went
+  // down still marks the place to step from.
+  const at = order.findIndex(entry => entry.key === turn);
+  if (at < 0) return { turn: live[direction > 0 ? 0 : live.length - 1].key, round };
+  let index = at;
+  for (let step = 0; step < order.length; step++) {
+    index += direction;
+    if (index >= order.length) { index = 0; round += 1; }
+    if (index < 0) {
+      if (round <= 1) return { turn: live[0].key, round: 1 };
+      index = order.length - 1;
+      round -= 1;
+    }
+    if (order[index].status !== "down") return { turn: order[index].key, round };
+  }
+  return { turn: live[0].key, round };
+}
+
+// Which turn comes after the current one (for the "you're up next" heads-up).
+export function upNext(order, turn) {
+  const at = order.findIndex(entry => entry.key === turn);
+  if (at < 0) return null;
+  for (let step = 1; step <= order.length; step++) {
+    const entry = order[(at + step) % order.length];
+    if (entry.status !== "down") return entry.key;
+  }
+  return null;
+}
+
+// ── Party hit points ──
+
+// Max HP from a sheet's "HP" line ("75 max with the cloak · …" → 75).
+export function maxHpFromSheet(text) {
+  const match = String(text ?? "").match(/\d+/);
+  const value = match ? Number(match[0]) : NaN;
+  return value >= 1 && value <= 999 ? value : null;
+}
+
+// Same rule as the database: damage (negative) uses temp HP first; healing
+// stops at max.
+export function changePartyHp(record, change) {
+  if (change < 0) {
+    return { ...record, temp: Math.max(0, record.temp + change), hp: Math.max(0, record.hp - Math.max(0, -change - record.temp)) };
+  }
+  return { ...record, hp: Math.min(record.max, record.hp + change) };
+}
+
+export function partyHpStatus(record) {
+  if (!record) return "unknown";
+  if (record.hp <= 0) return "down";
+  if (record.hp <= record.max / 2) return "bloodied";
+  return "ok";
+}
+
+// The combat numbers a player needs at a glance, read from their sheet
+// (combat: [[label, text]], rolls: [[label, value]]). A confirmed AC saved
+// with their HP replaces the sheet's.
+export function combatStats(sheet, record) {
+  const combat = Object.fromEntries(sheet?.combat ?? []);
+  const rolls = Object.fromEntries(sheet?.rolls ?? []);
+  const first = text => String(text ?? "").match(/[+-]?\d+/)?.[0] ?? null;
+  const sheetAc = first(combat.AC);
+  const unsure = /\bor\b|–|-\d|\bif\b|unconfirmed|TBD|\?/i.test(combat.AC ?? "") || /\*/.test(rolls.AC ?? "");
+  const passive = String(combat.Passive ?? combat["Passive Perception"] ?? "").match(/(?:Perception\s*)?(\d+)/)?.[1] ?? null;
+  const dcLabel = Object.keys(rolls).find(label => /\bDC\b/.test(label));
+  const stats = [
+    ["AC", record?.ac ? String(record.ac) : sheetAc, !record?.ac && unsure],
+    ["Initiative", rolls.Initiative ?? combat.Initiative ?? null, false],
+    ["Speed", first(combat.Speed) ? first(combat.Speed) + " ft" : null, false],
+    ["Passive Perc.", passive, /if/i.test(combat["Passive Perception"] ?? "")],
+    [dcLabel ? dcLabel.replace(/^Spell save DC$/, "Spell DC") : "Save DC", dcLabel ? rolls[dcLabel] : null, false],
+    ["Proficiency", combat.Proficiency ?? null, false]
+  ];
+  return stats.filter(([, value]) => value).map(([label, value, unconfirmed]) => ({ label, value: String(value).replace(/\*$/, ""), unconfirmed }));
+}
+
+// 5e concentration save after damage: DC 10 or half the damage, if higher.
+export const concentrationDc = damage => Math.max(10, Math.floor(damage / 2));
+
+// ── Attacks against the party ──
+
+// A character's AC for the DM: the number set on the Party HP card, or the
+// sheet's. An unconfirmed sheet AC ("20 plate + shield, or 18 half plate") is
+// a range, low to high, shown with a "?" so nobody takes it as fact.
+export function acRange(sheet, record) {
+  if (record?.ac) return { low: record.ac, high: record.ac, unconfirmed: false, text: String(record.ac) };
+  const stat = combatStats(sheet).find(entry => entry.label === "AC");
+  const first = Number.parseInt(stat?.value ?? "", 10);
+  if (!Number.isFinite(first)) return null;
+  if (!stat.unconfirmed) return { low: first, high: first, unconfirmed: false, text: String(first) };
+  const source = String(Object.fromEntries(sheet?.combat ?? []).AC ?? "") + " " + String(Object.fromEntries(sheet?.rolls ?? []).AC ?? "");
+  const numbers = [first, ...[...source.matchAll(/\d+/g)].map(match => Number(match[0])).filter(value => value >= 10 && value <= 30)];
+  const low = Math.min(...numbers);
+  const high = Math.max(...numbers);
+  return { low, high, unconfirmed: true, text: (low === high ? String(low) : low + "–" + high) + "?" };
+}
+
+// Did an enemy's attack hit? A natural 20 always hits (a critical); a
+// natural 1 always misses; otherwise it hits if the total meets the AC. With
+// an unconfirmed AC range, a total inside the range is "unsure": the DM decides.
+export function attackOutcome(toHit, ac) {
+  if (toHit.critical) return "crit";
+  if (toHit.fumble) return "miss";
+  const range = typeof ac === "object" && ac ? ac : { low: ac, high: ac };
+  if (!Number.isFinite(range.low) || !Number.isFinite(range.high)) return "unknown";
+  if (toHit.total >= range.high) return "hit";
+  if (toHit.total < range.low) return "miss";
+  return "unsure";
+}
+
+// Players tell the DM about damage they dealt through a story line in this
+// exact shape, which the DM's phone reads back to offer "Apply".
+// The optional detail says how ("with Greataxe, 19 to hit" or "with
+// Fireball, DC 17 Dex save, half on a save").
+export const hitReportText = (enemy, amount, detail = "") =>
+  ("🎯 hit " + enemy + " for " + amount + " damage" + (detail ? " — " + detail : "")).slice(0, 300);
+// A to-hit roll waiting for the DM's call, as at the table: "🎯 attacks
+// Vault Warden — with Longsword, 23 to hit". The DM's tap appends the call
+// ("· ✓ DM: hit" or "· ✗ DM: miss"), which the player's card reads to go on
+// to damage or stop.
+const VERDICT = / · (✓ DM: hit|✗ DM: miss)$/u;
+export const attackAskText = (enemy, detail) => ("🎯 attacks " + enemy + " — " + detail).slice(0, 300);
+export function parseAttackAsk(text) {
+  const raw = String(text ?? "");
+  const verdict = raw.match(VERDICT)?.[1];
+  const match = raw.replace(VERDICT, "").match(/^🎯 attacks (.+?) — (.+)$/u);
+  if (!match) return null;
+  const toHit = match[2].match(/(\d+) to hit/);
+  return { enemy: match[1], detail: match[2], toHit: toHit ? Number(toHit[1]) : null,
+    verdict: verdict ? (verdict.startsWith("✓") ? "hit" : "miss") : null };
+}
+export const attackVerdictText = (text, verdict) =>
+  String(text ?? "").replace(VERDICT, "") + (verdict === "hit" ? " · ✓ DM: hit" : " · ✗ DM: miss");
+
+// A to-hit roll typed into the story box ("rolled a 25 to hit", "23 to hit,
+// does it hit?") instead of rolled on the Attack card. Returns the total so
+// the card can send it to the DM to call, or null for anything else.
+export function parseTypedToHit(text) {
+  const match = String(text ?? "").trim().match(/^(?:i\s+)?(?:rolled?\s+|got\s+)?(?:an?\s+)?(\d{1,2})\s*(?:to\s+hit|on\s+(?:the|my)\s+attack)\b[\s\S]{0,40}$/i);
+  return match ? Number(match[1]) : null;
+}
+
+// The DM's phone marks a hit it applied (or dismissed) on the story line
+// itself, so a second DM screen at the same table never applies it again.
+const HANDLED_MARK = / · ✓ DM (applied|dismissed)$/u;
+export const hitHandledText = (text, how = "applied") => String(text ?? "").replace(HANDLED_MARK, "") + " · ✓ DM " + how;
+export function parseHitReport(text) {
+  const handled = HANDLED_MARK.test(String(text ?? ""));
+  const match = String(text ?? "").replace(HANDLED_MARK, "").match(/^🎯 hit (.+?) for (\d{1,3}) damage(?: — (.+))?$/u);
+  if (!match) return null;
+  const detail = match[3] ?? "";
+  const toHit = detail.match(/(\d+) to hit/);
+  return {
+    enemy: match[1], amount: Number(match[2]), detail, handled,
+    toHit: toHit ? Number(toHit[1]) : null,
+    crit: /critical/i.test(detail),
+    halfOnSave: /half on a save/i.test(detail),
+    // "Dex save, DC 17": the enemy's save against a spell, which the DM can
+    // roll in one tap. "DC 16 Strength save or knocked prone" (a maneuver):
+    // the damage lands either way and the save only decides the effect.
+    save: (() => {
+      const found = detail.match(/\b(Str|Dex|Con|Int|Wis|Cha) save, DC (\d+)/i);
+      if (found) return { ability: found[1][0].toUpperCase() + found[1].slice(1).toLowerCase(), dc: Number(found[2]) };
+      const rider = detail.match(/\bDC (\d+) (Str|Dex|Con|Int|Wis|Cha)[a-z]* save(?: or ([^(),]+))?/i);
+      return rider ? { ability: rider[2][0].toUpperCase() + rider[2].slice(1).toLowerCase(), dc: Number(rider[1]), rider: true, effect: rider[3]?.trim() ?? "" } : null;
+    })()
+  };
+}
+
+// Attacks written into an enemy's notes ("Musket +6 (2d8+2 piercing, range
+// 80)", "two pincers +8 (2d8+4 slashing)") when the attack fields were left
+// empty, so the DM's turn card still has an attack to tap. Up to two.
+export function attacksFromNotes(text) {
+  const found = [];
+  const pattern = /([A-Za-z][A-Za-z' ]{1,30}?)\s*\+(\d{1,2})(?:\s*to hit)?\s*\((\d*d\d+(?:\s*[+-]\s*\d+)?)/g;
+  for (const match of String(text ?? "").matchAll(pattern)) {
+    const name = match[1].trim().replace(/^(?:and|or|with|a|an)\s+/i, "");
+    if (!name) continue;
+    found.push([name[0].toUpperCase() + name.slice(1), Number(match[2]), match[3].replace(/\s+/g, "")]);
+    if (found.length === 2) break;
+  }
+  return found;
+}
+
+// A story line as a reader at the TV board should see it: a plain sentence
+// for the attack bookkeeping ("🎯 attacks X — with Y, 18 to hit · ✓ DM: hit"),
+// or null for lines nobody needs to read (a dismissed hit). kind sorts the
+// look: hit, miss, call (a to-hit the DM called a hit; its damage line usually
+// follows), pending (waiting for the DM), turn, or action (anything else).
+export function chronicleLine(name, text) {
+  const who = String(name ?? "").replace(/^The /, "");
+  const raw = String(text ?? "");
+  if (/^⏭️/u.test(raw)) return { kind: "turn", who, text: who + " ends their turn" };
+  const ask = parseAttackAsk(raw);
+  if (ask) {
+    const weapon = ask.detail.match(/^with (.+?), \d+ to hit/)?.[1] ?? "";
+    const how = weapon ? " with " + weapon : "";
+    if (ask.verdict === "miss") return { kind: "miss", who, enemy: ask.enemy, text: who + " attacks " + ask.enemy + how + " and misses" };
+    if (ask.verdict === "hit") return { kind: "call", who, enemy: ask.enemy, text: who + " hits " + ask.enemy + how };
+    return { kind: "pending", who, enemy: ask.enemy, text: who + " attacks " + ask.enemy + how + "…" };
+  }
+  if (/ · ✓ DM dismissed$/u.test(raw)) return null;
+  const hit = parseHitReport(raw);
+  if (hit) {
+    const weapon = hit.detail.match(/^with ([^,]+)/)?.[1] ?? "";
+    // A spell with a save: the DM decides what lands (half, or none), so say
+    // what was rolled, not what was dealt.
+    if (hit.save && !hit.save.rider) {
+      return { kind: "hit", who, enemy: hit.enemy, text: who + " casts " + (weapon || "a spell") + " on " + hit.enemy + ": " + hit.amount
+        + " damage rolled, " + hit.save.ability + " save " + (hit.halfOnSave ? "for half" : "to avoid it") };
+    }
+    return { kind: "hit", who, enemy: hit.enemy,
+      text: who + (hit.crit ? " lands a critical hit on " : " hits ") + hit.enemy + (weapon ? " with " + weapon : "") + " for " + hit.amount + " damage" };
+  }
+  const missed = raw.match(/^🎯 missed (.+?) with (.+?)(?: \((.+)\))?$/u);
+  if (missed) return { kind: "miss", who, enemy: missed[1], text: who + " misses " + missed[1] + " with " + missed[2] + (missed[3] === "natural 1" ? " (rolled a 1)" : "") };
+  return { kind: "action", who, text: raw };
+}
+
+// One of a character's attacks with the options they've switched on: the
+// to-hit roll (or the save the target makes), and the damage dice, doubled
+// on a critical hit.
+export function buildAttack(attack, options = [], { crit = false, extraCritDice = 0 } = {}) {
+  const usable = attack.hit === undefined || attack.hit === null ? [] : options; // options are for attack rolls
+  const hit = (attack.hit ?? 0) + usable.reduce((sum, option) => sum + (option.hit ?? 0), 0);
+  const mode = usable.some(option => option.mode === "advantage") ? "advantage" : "normal";
+  const base = attack.damage + usable.map(option => option.damage ?? "").join("");
+  return {
+    save: attack.save ? attack.save + " save, DC " + attack.dc + (attack.half ? ", half on a save" : ", nothing on a save") : null,
+    toHit: attack.save ? null : "d20" + (hit >= 0 ? "+" : "") + hit,
+    hitBonus: attack.save ? null : hit,
+    mode,
+    damage: crit ? critExpression(base, extraCritDice) : base
+  };
+}
+
+// ── Death saves (5e): d20, 10+ succeeds; a 1 counts as two failures; a 20
+// brings the character back with 1 HP. Three successes: stable. Three
+// failures: dead. ──
+export function deathSave(saves, natural) {
+  const current = { successes: saves?.successes ?? 0, failures: saves?.failures ?? 0 };
+  if (natural === 20) return { successes: 0, failures: 0, outcome: "revived" };
+  const next = natural >= 10
+    ? { ...current, successes: Math.min(3, current.successes + 1) }
+    : { ...current, failures: Math.min(3, current.failures + (natural === 1 ? 2 : 1)) };
+  return { ...next, outcome: next.failures >= 3 ? "dead" : next.successes >= 3 ? "stable" : null };
+}
+
+// ── Ability modifiers ──
+
+// The six abilities from a sheet: score, modifier, and saving throw.
+export function abilityMods(sheet) {
+  const saves = Object.fromEntries((sheet?.saves ?? []).map(([ability, value, note]) => [ability, { value, proficient: Boolean(note) }]));
+  return (sheet?.abilities ?? []).map(([ability, score, mod]) => {
+    const save = Number.parseInt(String(saves[ability]?.value ?? "").replace("−", "-"), 10);
+    return { ability, score, mod, save: Number.isFinite(save) ? save : mod, proficient: saves[ability]?.proficient ?? false };
+  });
+}
+
+const signed = value => (value >= 0 ? "+" : "−") + Math.abs(value);
+const proficiencyOf = sheet => Number.parseInt(Object.fromEntries(sheet?.combat ?? []).Proficiency ?? "0", 10) || 0;
+
+// How an attack's numbers are made: "d20 + STR +4 + Prof +4 = +8" and
+// "1d12 + STR +4". Options switched on are added at the end.
+export function attackBreakdown(attack, sheet, options = []) {
+  const mod = abilityMods(sheet).find(entry => entry.ability === attack.ability)?.mod ?? 0;
+  const parts = attack.ability ? [[attack.ability, mod]] : [];
+  if (attack.save) {
+    return {
+      hit: null,
+      dc: "DC " + attack.dc + " = 8 + " + (attack.ability ?? "") + " " + signed(mod) + " + Prof " + signed(proficiencyOf(sheet)),
+      damage: attack.damage + (attack.addMod === false || !attack.ability ? "" : " (includes " + attack.ability + " " + signed(mod) + ")")
+    };
+  }
+  parts.push(["Prof", proficiencyOf(sheet)], ...(attack.bonus ?? []));
+  const extraHit = options.filter(option => option.hit);
+  const total = parts.reduce((sum, [, value]) => sum + value, 0) + extraHit.reduce((sum, option) => sum + option.hit, 0);
+  const dice = attack.damage.match(/^\d*d\d+(?:\+\d*d\d+)*/)?.[0] ?? attack.damage;
+  const flat = attack.damage.slice(dice.length);
+  const damageParts = [dice];
+  if (attack.addMod !== false && attack.ability) damageParts.push(attack.ability + " " + signed(mod));
+  else if (flat) damageParts.push(flat.replace(/^\+/, "+"));
+  for (const [name, value] of attack.damageBonus ?? []) damageParts.push(name + " " + signed(value));
+  for (const option of options.filter(option => option.damage)) damageParts.push(option.name.replace(/ \(.*\)$/, "") + " " + option.damage);
+  return {
+    hit: "d20 + " + [...parts, ...extraHit.map(option => [option.name, option.hit])].map(([name, value]) => name + " " + signed(value)).join(" + ") + " = " + signed(total),
+    dc: null,
+    damage: damageParts.join(" + ")
+  };
+}
+
+// ── Limited resources: spell slots and per-rest features ──
+// State: { used: { "slot:3": 1, "Rage": 2, … }, raging: false }.
+// Spell slots: a leveled spell uses a slot of its level or higher; cantrips
+// are free; all slots come back on a long rest.
+
+export const slotKey = level => "slot:" + level;
+
+// Hit Dice from the sheet's combat line ("10d10"), healing d10 + Con each.
+export const HIT_DICE = "Hit Dice";
+export function hitDice(sheet) {
+  const found = String(Object.fromEntries(sheet?.combat ?? [])[HIT_DICE] ?? "").match(/(\d+)\s*d\s*(\d+)/i);
+  if (!found) return null;
+  const con = abilityMods(sheet).find(entry => entry.ability === "CON")?.mod ?? 0;
+  return { max: Number(found[1]), die: Number(found[2]), con, roll: "1d" + found[2] + (con ? (con > 0 ? "+" : "") + con : "") };
+}
+
+export function resourceMax(sheet, key) {
+  if (key === HIT_DICE) return hitDice(sheet)?.max ?? 0;
+  for (const resource of sheet?.resources ?? []) {
+    if (resource.slots && key.startsWith("slot:")) return resource.slots[key.slice(5)] ?? 0;
+    if (resource.name === key) return resource.max;
+  }
+  return 0;
+}
+
+export const resourceLeft = (sheet, state, key) => Math.max(0, resourceMax(sheet, key) - (state?.used?.[key] ?? 0));
+
+export function spendResource(sheet, state, key, amount = 1) {
+  const used = { ...(state?.used ?? {}) };
+  used[key] = Math.max(0, Math.min(resourceMax(sheet, key), (used[key] ?? 0) + amount));
+  return { ...state, used };
+}
+
+// A short rest refills "per short rest" features; a long rest refills
+// everything (spell slots too) and gives back half your Hit Dice (at least
+// one). Either ends a rage: it lasts a minute at most.
+export function rest(sheet, state, kind) {
+  const used = { ...(state?.used ?? {}) };
+  const dice = hitDice(sheet);
+  if (kind === "long" && dice && used[HIT_DICE]) {
+    used[HIT_DICE] = Math.max(0, used[HIT_DICE] - Math.max(1, Math.floor(dice.max / 2)));
+    if (!used[HIT_DICE]) delete used[HIT_DICE];
+  }
+  for (const resource of sheet?.resources ?? []) {
+    if (resource.per === "never") continue; // potions, javelins: only the DM gives more
+    if (kind !== "long" && resource.per !== "short") continue;
+    if (resource.slots) for (const level of Object.keys(resource.slots)) delete used[slotKey(level)];
+    else delete used[resource.name];
+  }
+  return { ...state, used, raging: false };
+}
+
+// The slot levels a spell can be cast with right now (its own level or higher, with a slot left).
+export function castableLevels(attack, sheet, state) {
+  if (!attack?.slot) return [];
+  const slots = (sheet?.resources ?? []).find(resource => resource.slots)?.slots ?? {};
+  return Object.keys(slots).map(Number).filter(level => level >= attack.slot && resourceLeft(sheet, state, slotKey(level)) > 0);
+}
+
+// Casting at a higher level: extra damage dice per level above the spell's own.
+export function upcastAttack(attack, level) {
+  const extra = attack?.upcast && level > attack.slot ? level - attack.slot : 0;
+  if (!extra) return attack;
+  const [, count, sides] = attack.upcast.match(/(\d*)d(\d+)/);
+  return { ...attack, damage: attack.damage.replace(/^(\d*)d(\d+)/, (_, base, baseSides) =>
+    baseSides === sides ? (Number(base || 1) + extra * Number(count || 1)) + "d" + sides : _ + "+" + extra * Number(count || 1) + "d" + sides) };
+}
+
+// The sheet abilities a character can't use right now, as "Name: why" lines:
+// leveled spells with no slot of that level or higher left, and features
+// whose uses are spent (resource.covers lists which abilities need them).
+const ORDINALS = { 1: "1st", 2: "2nd", 3: "3rd", 4: "4th", 5: "5th", 6: "6th", 7: "7th", 8: "8th", 9: "9th" };
+export function moveNames(character) {
+  return String(character?.moves ?? "").split("\n")
+    .filter(line => line.trim() && !/^check\s*\|/i.test(line))
+    .flatMap(line => (line.includes("|") ? line.slice(line.indexOf("|") + 1) : line).split(" — ")[0].split(/,\s*/))
+    .map(name => name.trim()).filter(Boolean);
+}
+export function spentAbilities(character, sheet, state) {
+  const spent = new Map();
+  const slots = (sheet?.resources ?? []).find(resource => resource.slots)?.slots;
+  if (slots) {
+    for (const name of moveNames(character)) {
+      const rule = lookupRule(name);
+      // A leveled spell, or a feature that spends a slot (Primeval Awareness: slot 1).
+      const needs = rule?.section === "spells" ? rule.level : rule?.slot;
+      if (!(needs > 0)) continue;
+      const open = Object.keys(slots).map(Number).some(level => level >= needs && resourceLeft(sheet, state, slotKey(level)) > 0);
+      if (!open) spent.set(name, name + ": no " + ORDINALS[needs] + "-level or higher spell slot left");
+    }
+  }
+  // covers: the abilities a resource pays for; an entry can be [name, cost]
+  // when one use takes more than one (Death Mark: 2 Shadow Energy).
+  for (const resource of sheet?.resources ?? []) {
+    if (resource.slots) continue;
+    const left = resourceLeft(sheet, state, resource.name);
+    const back = resource.per === "never" ? "until the DM gives more" : "until a " + (resource.per === "short" ? "short or long" : "long") + " rest";
+    for (const cover of resource.covers ?? [resource.name]) {
+      const [name, cost = 1] = Array.isArray(cover) ? cover : [cover];
+      if (left >= cost) continue;
+      spent.set(name, name + ": " + (left ? "needs " + cost + " " + resource.name + ", " + left + " left" : "no " + resource.name + " left") + " " + back);
+    }
+  }
+  return [...spent.values()];
+}
+
+// The DM's encounter after loading the copy saved with the table. A change on
+// this device that the table hasn't confirmed ("dirty", or a save still
+// waiting to go) always wins; otherwise the table's copy is the newest (it may
+// come from the DM's other device). Clocks are never compared: a phone's clock
+// can be minutes off the server's.
+// Returns "keep" (nothing to do), "push" (save this device's copy) or "cloud".
+export function pickEncounter({ cloud, local, dirty, pending, savedHere }) {
+  if (pending) return "keep";
+  if (dirty) return "push";
+  if (cloud && Array.isArray(cloud.enemies)) {
+    return JSON.stringify(cloud.enemies) === JSON.stringify(local ?? []) ? "keep" : "cloud";
+  }
+  return savedHere ? "push" : "keep";
+}
+
+// What a rider adds to a hit, in words: "+7d6 poison (DC 15 Con save for
+// half)" or "DC 11 Str save or knocked prone".
+export function riderText(rider) {
+  if (!rider) return "";
+  const save = rider.save ? "DC " + rider.dc + " " + rider.save + " save" : "";
+  if (rider.damage) return "+" + rider.damage + " " + (rider.type ?? "") + (save ? " (" + save + (rider.half ? " for half" : " or none") + ")" : "");
+  return save + (rider.effect ? " or " + rider.effect : "");
+}
+
+// ── Roll requests outside combat ─────────────────────────────────────────
+// The DM asks a character for a roll; it rides in the story as that
+// character's line ("🎲 DM asks: Dexterity check, DC 12"), so it works on
+// both backends with no new table. The player's phone answers it with one
+// tap ("🎲 Dexterity check (DC 12): 17 …").
+export const SKILLS = [
+  ["Acrobatics", "DEX"], ["Animal Handling", "WIS"], ["Arcana", "INT"], ["Athletics", "STR"], ["Deception", "CHA"],
+  ["History", "INT"], ["Insight", "WIS"], ["Intimidation", "CHA"], ["Investigation", "INT"], ["Medicine", "WIS"],
+  ["Nature", "INT"], ["Perception", "WIS"], ["Performance", "CHA"], ["Persuasion", "CHA"], ["Religion", "INT"],
+  ["Sleight of Hand", "DEX"], ["Stealth", "DEX"], ["Survival", "WIS"]
+];
+export const ABILITY_FULL = { STR: "Strength", DEX: "Dexterity", CON: "Constitution", INT: "Intelligence", WIS: "Wisdom", CHA: "Charisma" };
+const ASK = /^🎲 DM asks: (.+?)(?:, (DC|AC) (\d+))?(?: — (.+))?$/u;
+
+// roll: a skill name, "Dexterity check", "Wisdom save", or "Attack roll".
+export function rollAskText(roll, target = null, note = "") {
+  const goal = target?.value ? ", " + (target.kind === "AC" ? "AC" : "DC") + " " + Number(target.value) : "";
+  return "🎲 DM asks: " + roll + goal + (note ? " — " + String(note).trim() : "");
+}
+// Reads the DM tool's wording ("Strength save", "Dexterity check", "Insight")
+// and the ways a DM types it by hand: "Strength saving throw", "Str save",
+// "Wisdom (Insight) check", "Insight check", so the phone fills in the bonus.
+const abilityNamed = word => Object.entries(ABILITY_FULL)
+  .find(([short, full]) => full.toLowerCase() === word.toLowerCase() || short.toLowerCase() === word.toLowerCase())?.[0] ?? null;
+const skillNamed = name => SKILLS.find(([skill]) => skill.toLowerCase() === String(name).trim().toLowerCase()) ?? null;
+export function parseRollAsk(text) {
+  const match = String(text ?? "").match(ASK);
+  if (!match) return null;
+  const roll = match[1].trim();
+  const target = match[2] ? { kind: match[2], value: Number(match[3]) } : null;
+  const note = match[4] ?? "";
+  if (/^attack roll$/i.test(roll)) return { roll, kind: "attack", ability: null, target, note };
+  const save = roll.match(/^(\w+) sav(?:e|ing throw)$/i);
+  if (save && abilityNamed(save[1])) return { roll, kind: "save", ability: abilityNamed(save[1]), target, note };
+  // "Wisdom (Insight) check", "Insight check", "Sleight of Hand check", or just "Insight".
+  const paren = roll.match(/^\w+ \(([^)]+)\)(?: check)?$/i);
+  const skill = skillNamed(paren?.[1] ?? roll.replace(/ check$/i, ""));
+  if (skill) return { roll, kind: "skill", skill: skill[0], ability: skill[1], target, note };
+  const check = roll.match(/^(\w+)(?: check)?$/i);
+  if (check && abilityNamed(check[1])) return { roll, kind: "check", ability: abilityNamed(check[1]), target, note };
+  return { roll, kind: "skill", ability: null, target, note };
+}
+// A rider's saving throw the autopilot asked a character for (an enemy's hit
+// that also says "DC 13 Con save"): "saved" or "failed" once their roll
+// is posted after the ask (the dice tray marks it against the DC), else null.
+// name is the character's full name; after is the last action id before the
+// ask; used holds the ids of rolls that already settled another rider (two
+// poisoned stabs need two saves). Returns { result, id } or null.
+export function riderSaveAnswer(actions, name, ask, after, used = []) {
+  const label = "🎲 " + rollAskLabel(ask) + ":";
+  const taken = new Set((used ?? []).map(Number));
+  const answer = (actions ?? []).filter(action => action.name === name && Number(action.id) > Number(after) && !taken.has(Number(action.id)) && String(action.text).startsWith(label))
+    .sort((x, y) => Number(x.id) - Number(y.id))[0];
+  if (!answer) return null;
+  const total = Number(String(answer.text).slice(label.length).trim().match(/^-?\d+/)?.[0]);
+  if (!Number.isFinite(total)) return null;
+  return { result: total >= ask.target.value ? "saved" : "failed", id: Number(answer.id) };
+}
+// Whether rage's resistance (bludgeoning, piercing, slashing) likely covers an
+// enemy attack, from its name: a weapon or claw yes; a spell or an energy
+// attack (Fire Bolt, Life Drain, Frost Breath) no. The autopilot halves a hit
+// on a raging character only when this says yes.
+export function rageResists(label) {
+  return !/\b(fire|flame|burn|frost|cold|ice|lightning|shock|shocking|thunder|acid|poison|venom|necrotic|radiant|psychic|force|drain|breath|blast|ray|touch|spell|bolt of)\b/i.test(String(label ?? ""));
+}
+// The roll's label on the answer line, and whether it beat the DC or AC.
+export const rollAskLabel = ask => ask.roll + (ask.target ? " (" + ask.target.kind + " " + ask.target.value + ")" : "");
+export function rollAskVerdict(ask, total) {
+  if (!ask?.target) return "";
+  return total >= ask.target.value ? " · ✓ meets " + ask.target.kind + " " + ask.target.value : " · ✗ under " + ask.target.kind + " " + ask.target.value;
+}
+// A group request's results: for each character asked (with this exact
+// line), their first answer after it, its total and whether it beat the DC.
+// actions: the story's player lines ({ id, character, text }), oldest first.
+// request (optional): { after, who } for one request: only ask lines after
+// that story id, for those characters, count, so an identical earlier request
+// (or another group) doesn't mix in. An attack roll's answer names the weapon
+// ("🎲 Attack roll (AC 15) · Greataxe: 18").
+export function rollAskResults(actions, askText, request = null) {
+  const ask = parseRollAsk(askText);
+  if (!ask) return [];
+  const head = "🎲 " + rollAskLabel(ask);
+  const after = Number(request?.after ?? -Infinity);
+  const who = Array.isArray(request?.who) ? new Set(request.who.map(Number)) : null;
+  const results = new Map();
+  for (const action of actions ?? []) {
+    const text = String(action.text ?? "");
+    if (text === askText) {
+      if (Number(action.id) > after && (!who || who.has(Number(action.character)))) results.set(action.character, { character: action.character, answered: false });
+      continue;
+    }
+    const entry = results.get(action.character);
+    if (!entry || entry.answered || !text.startsWith(head)) continue;
+    const rest = text.slice(head.length);
+    if (!rest.startsWith(":") && !rest.startsWith(" · ")) continue; // another roll that starts the same way
+    const total = Number(rest.slice(rest.indexOf(":") + 1).match(/-?\d+/)?.[0]);
+    Object.assign(entry, { answered: true, total: Number.isFinite(total) ? total : null,
+      pass: /✓ meets/u.test(text) ? true : /✗ under/u.test(text) ? false : null });
+  }
+  return [...results.values()];
+}
+// A character's bonus for an ask, from the full sheet: a skill, a check
+// (ability modifier), or a save. null when the sheet doesn't say.
+export function rollAskBonus(ask, sheet) {
+  if (!ask || !sheet) return null;
+  const mods = abilityMods(sheet);
+  if (ask.kind === "save") return mods.find(entry => entry.ability === ask.ability)?.save ?? null;
+  if (ask.kind === "check") return mods.find(entry => entry.ability === ask.ability)?.mod ?? null;
+  if (ask.kind === "skill") {
+    const skill = (sheet.skills ?? []).find(([name]) => name.toLowerCase() === (ask.skill ?? ask.roll).toLowerCase());
+    const bonus = skill ? Number.parseInt(String(skill[2]).replace("−", "-"), 10) : NaN;
+    if (Number.isFinite(bonus)) return bonus;
+    return ask.ability ? mods.find(entry => entry.ability === ask.ability)?.mod ?? null : null;
+  }
+  return null;
+}
+
+// ── TV board ─────────────────────────────────────────────────────────────
+// The DM's post in screen-sized passages, read like captions: paragraphs,
+// with a long one split at sentence ends so no passage runs off the screen.
+export function scenePassages(text, max = 320) {
+  const passages = [];
+  for (const paragraph of String(text ?? "").split(/\n\s*\n|\n/).map(part => part.trim()).filter(Boolean)) {
+    if (paragraph.length <= max) { passages.push(paragraph); continue; }
+    let current = "";
+    const sentences = (paragraph.match(/[^.!?]+[.!?]+["'”’)]*\s*|[^.!?]+$/g) ?? [paragraph])
+      // A sentence longer than a passage breaks between words.
+      .flatMap(sentence => sentence.length <= max ? [sentence] : sentence.match(new RegExp(".{1," + max + "}(\\s|$)", "g")) ?? [sentence]);
+    for (const sentence of sentences) {
+      if (current && (current + sentence).length > max) { passages.push(current.trim()); current = ""; }
+      current += sentence;
+    }
+    if (current.trim()) passages.push(current.trim());
+  }
+  return passages.length ? passages : [""];
+}
+// "Previously on…": a recap the host posts to open a night, from the last
+// chapter of the campaign history (its title and summary, without the lists
+// of threads and people), or the history's last paragraphs when it has no
+// chapters. Trimmed at a sentence end so the TV and the voice read it whole.
+export const PREVIOUSLY = "🎬 Previously on…";
+export function previouslyOn(history, max = 700) {
+  const text = String(history ?? "").replace(/\r/g, "").trim();
+  if (!text) return "";
+  const chapters = text.split(/^(?=## )/m).map(part => part.trim()).filter(part => part.startsWith("## "));
+  let title = "";
+  let body = "";
+  if (chapters.length) {
+    const [heading, ...rest] = chapters.at(-1).split("\n");
+    title = heading.replace(/^##\s*/, "").split(/\s+[—–-]\s+/).slice(1).join(" — ").trim();
+    body = rest.join("\n").split(/\n\s*\n/).map(part => part.trim())
+      .filter(part => part && !/^(open threads|people and places)\s*:/i.test(part) && !/^[-*] /.test(part)).join(" ");
+  } else {
+    const paragraphs = text.split(/\n\s*\n/).map(part => part.trim()).filter(part => part && !part.startsWith("#"));
+    body = "";
+    for (const paragraph of paragraphs.reverse()) {
+      if (body && (paragraph.length + body.length) > max) break;
+      body = body ? paragraph + " " + body : paragraph;
+    }
+  }
+  body = body.replace(/\s+/g, " ").trim();
+  if (body.length > max) {
+    const cut = body.slice(0, max);
+    const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
+    body = end > max / 3 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, "") + "…";
+  }
+  if (!body) return "";
+  return PREVIOUSLY + (title ? " " + title : "") + "\n\n" + body;
+}
+// A posted recap: its title (may be empty) and the story, or null.
+export function previouslyParts(text) {
+  const raw = String(text ?? "");
+  if (!raw.startsWith(PREVIOUSLY)) return null;
+  const [first, ...rest] = raw.split("\n");
+  return { title: first.slice(PREVIOUSLY.length).trim(), body: rest.join("\n").trim() };
+}
+
+// One story line as a moment on the board: what a spectator wants to see
+// ("Roan · Dexterity check · 24 ✓"), not the bookkeeping behind it.
+export function boardMoment(name, text) {
+  const who = String(name ?? "").replace(/^The /, "");
+  const raw = String(text ?? "");
+  const ask = raw.match(/^🎲 DM asks: (.+?)(?:, (DC|AC) (\d+))?(?: — (.+))?$/u);
+  if (ask) return { kind: "ask", who, text: ask[1] + (ask[2] ? " · " + ask[2] + " " + ask[3] : ""), note: ask[4] ?? "" };
+  const roll = raw.match(/^🎲 (.+?): (\d+) \((.*?)\)(?: · (✓|✗) (?:meets|under) (DC|AC) (\d+))?$/u);
+  if (roll) {
+    const label = roll[1].replace(/ \((?:DC|AC) \d+\)/, "").replace(/ \(d\d+[^)]*\)$/, "").replace(/^Attack roll · /, "");
+    return { kind: "roll", who, text: label, total: Number(roll[2]), natural: /d20: 20\b/.test(roll[3]) ? 20 : /d20: 1\b/.test(roll[3]) ? 1 : null,
+      verdict: roll[4] === "✓" ? "success" : roll[4] === "✗" ? "fail" : null };
+  }
+  const heal = raw.match(/^💚 (?:regains (\d+) HP|heals (.+?) for (\d+) HP) \((.+)\)$/u);
+  if (heal) return { kind: "heal", who, text: heal[1] ? "regains " + heal[1] + " HP" : "heals " + heal[2].replace(/^The /, "") + " for " + heal[3] + " HP", note: heal[4] };
+  if (/^(😤|✨|⚡|🧠|🥵|is |has |🛌|💤)/u.test(raw) || /^is no longer /.test(raw)) return { kind: "status", who, text: raw.replace(/\s*[\p{Extended_Pictographic}\u{FE0F}]+\s*$/u, "") };
+  return chronicleLine(name, text);
+}
+
+// ── Split-party scenes ───────────────────────────────────────────────────
+// A DM update for part of the party starts with "🔒 To: The White Wizard"
+// (names comma-separated) on its own line. It needs no new storage, reads
+// plainly in the campaign history and to Claude, and each phone shows the
+// newest update meant for its character (or for everyone) as its scene.
+export const AUDIENCE_PREFIX = "🔒 To: ";
+const plainName = name => String(name ?? "").trim().toLowerCase().replace(/^the\s+/, "");
+export function sceneAudience(text) {
+  const value = String(text ?? "");
+  if (!value.startsWith(AUDIENCE_PREFIX)) return null;
+  const end = value.indexOf("\n");
+  const names = value.slice(AUDIENCE_PREFIX.length, end < 0 ? undefined : end).split(",").map(name => name.trim()).filter(Boolean);
+  return names.length ? { names, body: end < 0 ? "" : value.slice(end + 1).trim() } : null;
+}
+export function addressScene(text, names) {
+  const body = String(sceneAudience(text)?.body ?? text).trim();
+  return names?.length ? AUDIENCE_PREFIX + names.join(", ") + "\n" + body : body;
+}
+export const sceneIsFor = (scene, name) => {
+  const audience = sceneAudience(scene?.text);
+  return !audience || audience.names.some(entry => plainName(entry) === plainName(name));
+};
+// The newest scene this character should see; null if none yet.
+export function sceneFor(scenes, name) {
+  for (let index = (scenes ?? []).length - 1; index >= 0; index--) if (sceneIsFor(scenes[index], name)) return scenes[index];
+  return null;
+}
+
+// ── Speech fixes: names the browser's speech-to-text keeps mishearing ──
+// Applied on the DM's phone to each update before it's posted. Whole words
+// or phrases only, any case, longest first, in one pass (so "white maze"
+// becomes "White Wizard", not "white mage"); "maze's" becomes "mage's".
+export const DEFAULT_CORRECTIONS = [
+  ["white maze", "White Wizard"],
+  ["white may", "White Wizard"],
+  ["dumb dumb", "Dum Dum"],
+  ["dumdum", "Dum Dum"],
+  ["jay peso", "JPeso"],
+  ["j peso", "JPeso"],
+  ["terrace", "Arcturus"],
+  ["maze", "mage"]
+];
+// "heard → meant" lines (→, ->, or =), one per line, as the DM edits them.
+export function parseCorrections(text) {
+  return String(text ?? "").split("\n").map(line => line.split(/\s*(?:→|->|=)\s*/))
+    .filter(parts => parts.length === 2 && parts[0].trim() && parts[1].trim())
+    .map(([heard, meant]) => [heard.trim(), meant.trim()]);
+}
+export const formatCorrections = list => list.map(([heard, meant]) => heard + " → " + meant).join("\n");
+export function correctTranscript(text, corrections = DEFAULT_CORRECTIONS) {
+  const pairs = corrections.filter(([heard, meant]) => String(heard).trim() && String(meant).trim())
+    .map(([heard, meant]) => [String(heard).trim().toLowerCase().replace(/\s+/g, " "), String(meant).trim()])
+    .sort((a, b) => b[0].length - a[0].length);
+  if (!pairs.length) return String(text ?? "");
+  const meant = new Map(pairs);
+  const escape = phrase => phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+");
+  const pattern = new RegExp("(?<![\\p{L}\\p{N}'])(?:" + pairs.map(([heard]) => escape(heard)).join("|") + ")(?![\\p{L}\\p{N}])", "giu");
+  return String(text ?? "").replace(pattern, match => meant.get(match.toLowerCase().replace(/\s+/g, " ")) ?? match);
+}
+
+// Claude's text for the table, tidied: a missing space after a sentence
+// ("door.Practice") is put back, and a runaway tail of one- or two-word
+// sentences ("Go.Enjoy.End.Done.Fine.Okay.") is cut off.
+export function tidyModelText(text) {
+  const spaced = String(text ?? "").replace(/([a-z\)\]])\.(?=[A-Z])/g, "$1. ").trim();
+  const sentences = spaced.match(/[^.!?]+[.!?]+["”']?\s*|[^.!?]+$/g) ?? [];
+  const short = sentence => sentence.trim().split(/\s+/).length <= 2;
+  for (let start = 0; start < sentences.length; start++) {
+    let run = 0;
+    while (start + run < sentences.length && short(sentences[start + run])) run += 1;
+    if (run >= 4) return sentences.slice(0, start).join("").trim();
+    start += run;
+  }
+  return spaced;
+}
+
+// AI DM autopilot pace (out of a fight). Quick is the default: the DM
+// answers as soon as the rolls it asked for are in, or once a few posts have
+// come in, after a short beat. Patient waits for everyone at the table.
+export const AI_DM_PACES = {
+  quick: { others: 30000, beat: 1500, rollWait: 120000, posts: 3, rollsFirst: true },
+  normal: { others: 60000, beat: 6000, rollWait: 180000, posts: 4, rollsFirst: true },
+  patient: { others: 90000, beat: 12000, rollWait: 180000, posts: Infinity, rollsFirst: false }
+};
+// What the autopilot does now. owed: rolls still owed, each { who, label, age }
+// (ms since it was asked); fresh: new posts since the last DM turn, each
+// { name, roll, age } (roll: it answers a roll request); asked: who the last
+// DM turn asked to roll; present: who's at the table.
+// Returns { go: true, why } or { go: false, wait } (a line for the card).
+export function aiDmReady({ fresh = [], owed = [], asked = [], present = [], pace = "quick" }) {
+  const p = AI_DM_PACES[pace] ?? AI_DM_PACES.quick;
+  const short = name => String(name).replace(/^The /, "");
+  if (!fresh.length) {
+    return { go: false, wait: owed.length ? "waiting for " + owed.map(o => short(o.who) + "'s " + o.label).join(", ") + "." : "waiting for the players to act." };
+  }
+  // A roll still owed holds the turn, unless that player has rolled since
+  // the request (a roll typed under another name still answers it). A roll
+  // posted before the request (while Claude was writing it) doesn't count.
+  const rolledSince = o => fresh.some(post => post.roll && post.name === o.who && !(Number(post.id) <= Number(o.id)));
+  const holding = owed.filter(o => o.age < p.rollWait && !rolledSince(o));
+  const rolled = new Set(fresh.filter(post => post.roll).map(post => post.name));
+  if (holding.length) return { go: false, wait: "waiting for " + holding.map(o => short(o.who) + "'s " + o.label).join(", ") + "." };
+  const newest = Math.min(...fresh.map(post => post.age));
+  const oldest = Math.max(...fresh.map(post => post.age));
+  const settle = why => newest >= p.beat ? { go: true, why } : { go: false, wait: why.replace(/:.*/, "") + ": answering in a moment." };
+  // The rolls it asked for are all in: answer them now.
+  if (p.rollsFirst && asked.length && asked.every(name => rolled.has(name))) return settle("The rolls are in: took a DM turn.");
+  const acted = new Set(fresh.map(post => post.name));
+  const quiet = present.filter(name => !acted.has(name));
+  if (!quiet.length) return settle("Everyone had acted: took a DM turn.");
+  if (fresh.length >= p.posts) return settle(fresh.length + " new posts: took a DM turn.");
+  if (oldest >= p.others) return settle("Waited long enough: took a DM turn.");
+  return { go: false, wait: "waiting for " + quiet.map(short).join(", ") + " to act (or " + Math.ceil((p.others - oldest) / 1000) + "s)." };
+}
+
+// AI DM difficulty, set by the host per table. The line goes at the top of
+// TABLE STATE on every AI DM turn, so it takes effect at once and explains
+// itself to Claude.
+export const AI_DM_DIFFICULTIES = {
+  easy: "DIFFICULTY: Easy. Set most DCs 8 to 12. Build fights below a fair fight for the party (fewer or weaker enemies). Enemies fight plainly, spread their attacks, and flee or surrender once bloodied. Be generous with clues and second chances; a failed roll costs little.",
+  medium: "DIFFICULTY: Medium. Set most DCs 10 to 15. Build fair fights for the party. Enemies fight sensibly. A failed roll has a real but modest cost.",
+  hard: "DIFFICULTY: Hard. Set most DCs 13 to 18. Build hard fights for the party (more enemies, reinforcements, terrain that favours them). Enemies use tactics: focus the wounded and spellcasters, use cover, and break concentration. Resources run short and failures carry real consequences. Stay fair: every challenge can be overcome, and never kill a character outright without death saves."
+};
+// Which standing character an enemy attacks on the autopilot. targets:
+// [{ hp, max }]. Easy goes after someone not yet bloodied when it can; Hard
+// focuses the most wounded; Medium picks at random. random: 0 to 1.
+export function enemyTargetIndex(targets, difficulty = "medium", random = Math.random()) {
+  if (!targets.length) return -1;
+  const ratio = target => target.max > 0 ? target.hp / target.max : 1;
+  if (difficulty === "hard") return targets.reduce((best, target, index) => ratio(target) < ratio(targets[best]) ? index : best, 0);
+  let pool = targets.map((_, index) => index);
+  if (difficulty === "easy") {
+    const healthy = pool.filter(index => ratio(targets[index]) > 0.5);
+    if (healthy.length) pool = healthy;
+  }
+  return pool[Math.min(pool.length - 1, Math.floor(random * pool.length))];
+}
+
+// Fight narration (AI DM autopilot): what has happened since the DM last
+// spoke. actions: [{ name, text }] posted since then. attacks counts resolved
+// attacks either way (a character's hit or miss, each roll of an enemy's Run
+// turn, or an enemy's hit as "🩸 takes N damage"); crits and death saves are
+// big moments.
+export function fightBeats(actions = []) {
+  const beats = { attacks: 0, crits: 0, deathSaves: 0 };
+  // An enemy's Run turn posts a summary ("⚔️ Ogre attacks Roan (Club): 24
+  // (crit), 9 misses · 17 damage") under its target, then "🩸 takes N damage"
+  // when the damage lands: the summary counts each roll, so that target's
+  // damage line isn't counted again.
+  const summarized = new Set();
+  for (const { name, text } of actions) {
+    const swing = String(text ?? "").match(/^⚔️ .+? attacks .+?\): (.+?)(?: · |$)/u);
+    if (!swing) continue;
+    summarized.add(name);
+    const rolls = swing[1].split(", ");
+    beats.attacks += rolls.length;
+    beats.crits += rolls.filter(roll => /\(crit\)/.test(roll)).length;
+  }
+  for (const { name, text } of actions) {
+    const raw = String(text ?? "");
+    if (/^⚔️ /u.test(raw)) continue;
+    if (/^🩸 takes \d+ damage$/u.test(raw)) { if (!summarized.has(name)) beats.attacks++; continue; }
+    if (/^💀 death save/u.test(raw)) { beats.deathSaves++; continue; }
+    const line = chronicleLine(name, raw);
+    if (line?.kind === "hit" || line?.kind === "miss") {
+      beats.attacks++;
+      if (/critical hit/.test(line.text)) beats.crits++;
+    }
+  }
+  return beats;
+}
+// Whether the DM narrates now, mid-round, and why ("" for not yet). every:
+// attacks between narrations (0: only at big moments and new rounds).
+// newlyDown: who has dropped to 0 HP since the DM last spoke.
+export function fightNarrationDue({ beats, every = 3, newlyDown = [] }) {
+  if (newlyDown.length) return newlyDown.map(name => String(name).replace(/^The /, "")).join(" and ") + (newlyDown.length > 1 ? " are" : " is") + " down";
+  if (!beats.attacks && !beats.deathSaves) return "";
+  if (beats.crits) return "a critical hit";
+  if (beats.deathSaves) return "a death save";
+  if (every > 0 && beats.attacks >= every) return beats.attacks + " attacks since the last update";
+  return "";
+}
+
+// Read aloud with voices: a DM update split into the narrator's lines and
+// quoted speech (an NPC talking), in order. Double quotes of either kind, and
+// single quotes that open after a space and close before punctuation or a
+// space (so "the guard's" isn't speech).
+export function splitSpeech(text) {
+  const parts = [];
+  // (No lookbehind: older iPhone Safari can't parse one.)
+  const pattern = /["“]([^"”]+)["”]|(^|\s)['‘]([^'’]+?)['’](?=[\s.,!?;:]|$)/gu;
+  let last = 0;
+  for (const match of String(text ?? "").matchAll(pattern)) {
+    const start = match.index + (match[2] ?? "").length;
+    const before = String(text).slice(last, start).trim();
+    if (before) parts.push({ text: before, quoted: false });
+    const said = (match[1] ?? match[3]).trim();
+    if (said) parts.push({ text: said, quoted: true });
+    last = match.index + match[0].length;
+  }
+  const rest = String(text ?? "").slice(last).trim();
+  if (rest) parts.push({ text: rest, quoted: false });
+  return parts;
+}
+
+// ── The host's cost card: an estimate in dollars from the token log ──
+// Per million tokens: input, output, cache read, cache write (an hour's
+// lifetime, which the app uses for nearly every cached block). The natural
+// voice is about 1.5 cents a minute, about a thousand characters.
+export const PRICES = {
+  "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 4 },
+  "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.2 }
+};
+export const VOICE_PER_THOUSAND_CHARS = 0.015;
+const COST_LABELS = { run: "AI DM turns", advice: "Ask Claude", question: "Questions to Claude", recap: "Running recap", enemies: "Enemy builder", dm: "DM assistant", adventure: "New adventure", character: "New character", chapter: "Tonight's chapter" };
+// costs: { claude: [{ mode, model, calls, input, output, cacheRead, cacheWrite }], voice: { clips, chars } }.
+// Returns { rows: [{ label, calls, dollars }], total } (biggest first).
+export function costEstimate(costs) {
+  const byLabel = new Map();
+  for (const row of Array.isArray(costs?.claude) ? costs.claude : []) {
+    const price = PRICES[row.model] ?? PRICES["claude-sonnet-5-5"];
+    const dollars = (Number(row.input) * price.input + Number(row.output) * price.output + Number(row.cacheRead) * price.cacheRead + Number(row.cacheWrite) * price.cacheWrite) / 1e6;
+    const label = COST_LABELS[row.mode] ?? row.mode;
+    const entry = byLabel.get(label) ?? { label, calls: 0, dollars: 0 };
+    entry.calls += Number(row.calls) || 0;
+    entry.dollars += Number.isFinite(dollars) ? dollars : 0;
+    byLabel.set(label, entry);
+  }
+  const clips = Number(costs?.voice?.clips) || 0;
+  if (clips) byLabel.set("Natural voice", { label: "Natural voice", calls: clips, dollars: (Number(costs.voice.chars) || 0) / 1000 * VOICE_PER_THOUSAND_CHARS });
+  const rows = [...byLabel.values()].sort((a, b) => b.dollars - a.dollars);
+  return { rows, total: rows.reduce((sum, row) => sum + row.dollars, 0) };
+}
+export const dollars = value => value < 0.01 && value > 0 ? "<$0.01" : "$" + value.toFixed(2);
+
+// ── Effect timers: a spell or feature lasting a set number of rounds ──
+// When a concentration spell or Rage starts in a fight, the caster's phone
+// posts "⏳ Bless (concentration): 10 rounds from round 3 · fight k3x9"; every
+// phone and the TV count it down from the round. The fight tag (the first
+// enemy's id) keeps an earlier fight's timers out of this one. A timer ends
+// early when its caster loses concentration (concentration ones) or ends the
+// rage (Rage), and a new concentration effect replaces the caster's old one.
+export function effectRounds(text, fallback = 10) {
+  const value = String(text ?? "");
+  const hours = value.match(/(\d+)\s*hours?/i);
+  const minutes = value.match(/(\d+)\s*min(?:ute)?s?/i);
+  const rounds = value.match(/(\d+)\s*rounds?/i);
+  if (rounds) return Math.min(999, Number(rounds[1]));
+  if (minutes) return Math.min(999, Number(minutes[1]) * 10);
+  if (hours) return 999;
+  return fallback;
+}
+export const fightTag = combat => String(combat?.enemies?.[0]?.id ?? "").slice(0, 12);
+export const effectLine = (name, rounds, round, fight, concentration = false) =>
+  "⏳ " + String(name).slice(0, 60) + (concentration ? " (concentration)" : "") + ": " + rounds + " rounds from round " + round + " · fight " + fight;
+const EFFECT = /^⏳ (.+?)( \(concentration\))?: (\d+) rounds from round (\d+) · fight (\S+)$/u;
+// The story lines a timer depends on (kept on each phone beyond the latest
+// 40 the room read returns).
+export const effectStoryLine = text => /^(⏳ |🧠 loses concentration|is no longer (concentrating|Concentrating)|😤 ends the rage)/u.test(String(text ?? ""));
+export function parseEffect(text) {
+  const match = String(text ?? "").match(EFFECT);
+  return match ? { name: match[1], concentration: Boolean(match[2]), rounds: Number(match[3]), from: Number(match[4]), fight: match[5] } : null;
+}
+// actions: the story lines, oldest first ({ name, text }). fightIds: every
+// enemy id this phone has seen in the current fight (the tag is the first
+// enemy when the timer started; removing that enemy or rerolling initiative
+// mustn't orphan it). Returns the timers still running this fight:
+// [{ who, name, concentration, left }] (left: rounds remaining, counting this one).
+export function activeEffects(actions, combat, fightIds = []) {
+  const ids = new Set([...(combat?.enemies ?? []).map(enemy => String(enemy.id ?? "").slice(0, 12)), ...fightIds].filter(Boolean));
+  const round = Number(combat?.round) || 0;
+  if (!ids.size || !round) return [];
+  let running = [];
+  for (const action of actions ?? []) {
+    const text = String(action.text ?? "");
+    const effect = parseEffect(text);
+    if (effect && ids.has(effect.fight)) {
+      if (effect.concentration) running = running.filter(entry => !(entry.who === action.name && entry.concentration));
+      running = running.filter(entry => !(entry.who === action.name && entry.name === effect.name));
+      running.push({ who: action.name, ...effect });
+    } else if (/^🧠 loses concentration|^is no longer (concentrating|Concentrating)/u.test(text)) {
+      running = running.filter(entry => !(entry.who === action.name && entry.concentration));
+    } else if (/^😤 ends the rage/u.test(text)) {
+      running = running.filter(entry => !(entry.who === action.name && entry.name === "Rage"));
+    }
+  }
+  return running.map(entry => ({ who: entry.who, name: entry.name, concentration: entry.concentration, left: entry.from + entry.rounds - round }))
+    .filter(entry => entry.left > 0 && entry.left <= 999);
+}
+
+// ── The table journal: open quests and the NPCs the party has met ──
+// Shared by every phone (the host saves it), kept from session to session
+// like party HP. Shape: { quests: [{ id, title, note, done }], npcs: [{ id,
+// name, note, where }] }, capped so it always fits the store.
+export const JOURNAL_QUESTS = 30;
+export const JOURNAL_NPCS = 40;
+const journalText = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+const journalId = value => /^[a-z0-9]{1,16}$/.test(String(value ?? "")) ? String(value) : Math.random().toString(36).slice(2, 10);
+export function cleanJournal(data) {
+  const quests = (Array.isArray(data?.quests) ? data.quests : [])
+    .map(quest => ({ id: journalId(quest?.id), title: journalText(quest?.title, 120), note: journalText(quest?.note, 240), done: quest?.done === true }))
+    .filter(quest => quest.title).slice(-JOURNAL_QUESTS);
+  const npcs = (Array.isArray(data?.npcs) ? data.npcs : [])
+    .map(npc => ({ id: journalId(npc?.id), name: journalText(npc?.name, 60), note: journalText(npc?.note, 200), where: journalText(npc?.where, 80) }))
+    .filter(npc => npc.name).slice(-JOURNAL_NPCS);
+  return { quests, npcs };
+}
+const sameName = (a, b) => journalText(a, 200).toLowerCase().replace(/^the\s+/, "") === journalText(b, 200).toLowerCase().replace(/^the\s+/, "");
+// The AI DM's changes: a quest it names is added, or marked done (matched by
+// name). Returns { journal, changed, changes: ["New quest: …", "Updated: …"] }:
+// changed is true whenever anything differs (a note or place too); nothing is
+// removed.
+export function mergeJournal(journal, { quests = [], npcs = [] } = {}) {
+  const before = JSON.stringify(cleanJournal(journal));
+  const next = cleanJournal(journal);
+  const changes = [];
+  for (const entry of Array.isArray(quests) ? quests : []) {
+    const title = journalText(entry?.title, 120);
+    if (!title) continue;
+    const found = next.quests.find(quest => sameName(quest.title, title));
+    if (!found) {
+      next.quests.push({ id: journalId(), title, note: journalText(entry?.note, 240), done: entry?.done === true });
+      changes.push((entry?.done === true ? "Quest done: " : "New quest: ") + title);
+    } else if (entry?.done === true && !found.done) {
+      found.done = true;
+      changes.push("Quest done: " + found.title);
+    } else if (journalText(entry?.note, 240) && journalText(entry?.note, 240) !== found.note) {
+      found.note = journalText(entry.note, 240);
+      changes.push("Updated quest: " + found.title);
+    }
+  }
+  for (const entry of Array.isArray(npcs) ? npcs : []) {
+    const name = journalText(entry?.name, 60);
+    if (!name) continue;
+    const found = next.npcs.find(npc => sameName(npc.name, name));
+    if (!found) {
+      next.npcs.push({ id: journalId(), name, note: journalText(entry?.note, 200), where: journalText(entry?.where, 80) });
+      changes.push("New NPC: " + name);
+    } else {
+      const note = journalText(entry?.note, 200) || found.note;
+      const where = journalText(entry?.where, 80) || found.where;
+      if (note !== found.note || where !== found.where) {
+        Object.assign(found, { note, where });
+        changes.push("Updated: " + found.name);
+      }
+    }
+  }
+  const merged = cleanJournal(next);
+  return { journal: merged, changed: JSON.stringify(merged) !== before, changes };
+}
+// The journal as Claude reads it (in the AI DM's table state), within max characters.
+export function journalLines(journal, max = 1400) {
+  const { quests, npcs } = cleanJournal(journal);
+  const open = quests.filter(quest => !quest.done);
+  const lines = [
+    ...(open.length ? ["QUESTS OPEN:", ...open.map(quest => "- " + quest.title + (quest.note ? ": " + quest.note : ""))] : []),
+    ...(quests.some(quest => quest.done) ? ["QUESTS DONE: " + quests.filter(quest => quest.done).map(quest => quest.title).join("; ")] : []),
+    ...(npcs.length ? ["NPCS MET:", ...npcs.map(npc => "- " + npc.name + (npc.note ? ": " + npc.note : "") + (npc.where ? " (" + npc.where + ")" : ""))] : [])
+  ];
+  let text = "";
+  for (const line of lines) {
+    if ((text + line + "\n").length > max) break;
+    text += line + "\n";
+  }
+  return text.trim();
+}
+
+// Read-aloud voices, best first. Browsers ship robotic voices alongside good
+// ones: Edge's "Online (Natural)" and other neural voices, Apple's Premium,
+// Enhanced and Siri voices, then Google's. English only; the local language
+// variant (en-US, en-GB…) breaks ties, then the browser's default.
+export function voiceScore(voice, lang = "en-US") {
+  const name = String(voice?.name ?? "");
+  if (!/^en/i.test(voice?.lang ?? "")) return -1;
+  let score = 0;
+  if (/natural|neural/i.test(name)) score += 100;
+  else if (/premium/i.test(name)) score += 90;
+  else if (/enhanced|siri/i.test(name)) score += 80;
+  else if (/online/i.test(name)) score += 70;
+  else if (/^google/i.test(name)) score += 50;
+  // Novelty and old robotic voices (Apple's sound-effect voices, the Eloquence
+  // set, eSpeak) never lead, whatever else they match.
+  if (/compact|espeak|eloquence|novelty|whisper|zarvox|bells|bubbles|cellos|trinoids|organ|bad news|good news|jester|superstar|boing|albert|bahh|wobble|fred|junior|kathy|ralph|princess|hysterical|deranged|grandma|grandpa|eddy|flo\b|reed|rocko|sandy|shelley/i.test(name)) score -= 60;
+  // Apple's and Windows' ordinary voices that still sound human.
+  else if (score < 50 && /^(?:microsoft )?(samantha|daniel|karen|moira|tessa|serena|ava|allison|susan|tom|nicky|aaron|alex|rishi|zira|aria|jenny|guy|libby|sonia|ryan|hazel|mark)\b/i.test(name)) score += 30;
+  if (String(voice.lang).toLowerCase() === String(lang).toLowerCase()) score += 5;
+  if (voice.localService === false) score += 2; // cloud voices are the newer, smoother ones
+  if (voice.default) score += 1;
+  return score;
+}
+export function rankVoices(voices, lang = "en-US") {
+  return [...(voices ?? [])].map(voice => [voice, voiceScore(voice, lang)]).filter(([, score]) => score >= 0)
+    .sort((a, b) => b[1] - a[1] || String(a[0].name).localeCompare(String(b[0].name))).map(([voice]) => voice);
+}
+
+// Action pop-ups: the moments worth a card on everyone's phone, read from a
+// story line the app posted for a character (a potion, healing, an item, a
+// rage, a feature, a condition, a death save, a critical hit, a natural 20
+// or 1). Returns { text, tone } (tone: "up", "item", "power", "down",
+// "status", "gold") or null for everything else (plain attacks, rolls,
+// turn ends, what a player typed).
+export function actionPop(name, text) {
+  const who = String(name ?? "").trim();
+  const raw = String(text ?? "").trim();
+  if (!who || !raw) return null;
+  let match;
+  if ((match = raw.match(/^💚 regains (\d+) HP \((.+)\)$/u))) {
+    const potion = /potion|elixir|draught|tonic/i.test(match[2]);
+    return { text: (potion ? "🧪 " + who + " drinks " + match[2] + ": +" : "💚 " + who + " regains ") + match[1] + " HP" + (potion ? "" : " (" + match[2] + ")"), tone: "up" };
+  }
+  if ((match = raw.match(/^💚 heals (.+?) for (\d+) HP \((.+)\)$/u))) return { text: "💚 " + who + " heals " + match[1] + " for " + match[2] + " HP (" + match[3] + ")", tone: "up" };
+  if ((match = raw.match(/^🎒 uses (.+)$/u))) return { text: (/potion|elixir|draught|tonic/i.test(match[1]) ? "🧪 " : "🎒 ") + who + " uses " + match[1], tone: "item" };
+  if ((match = raw.match(/^🎒 gives (.+?) to (.+)$/u))) return { text: "🤝 " + who + " gives " + match[1] + " to " + match[2], tone: "item" };
+  if ((match = raw.match(/^🎒 found (.+?)(?::.*)?$/u))) return { text: "🎁 " + who + " found " + match[1], tone: "gold" };
+  if ((match = raw.match(/^💰 buys (.+)$/u))) return { text: "💰 " + who + " buys " + match[1], tone: "gold" };
+  if (/^😤 starts raging/u.test(raw)) return { text: "😤 " + who + " flies into a rage!", tone: "power" };
+  if (/^😤 ends the rage/u.test(raw)) return { text: "😮‍💨 " + who + "'s rage ends", tone: "status" };
+  if (/^⚡ uses Action Surge/u.test(raw)) return { text: "⚡ " + who + " surges: one more action!", tone: "power" };
+  if ((match = raw.match(/^✨ uses (.+?)(?: \(.*\))?$/u))) return { text: "✨ " + who + " uses " + match[1], tone: "power" };
+  if (/^🧠 loses concentration/u.test(raw)) return { text: "🧠 " + who + " loses concentration: the spell ends", tone: "down" };
+  if (/^🧠 keeps concentrating/u.test(raw)) return { text: "🧠 " + who + " holds the spell", tone: "status" };
+  if ((match = raw.match(/^💀 death save (\d+): (.+)$/u))) return { text: "💀 " + who + " death save: " + match[1] + " · " + match[2], tone: Number(match[1]) >= 10 ? "status" : "down" };
+  if (/^🛌 takes a long rest/u.test(raw)) return { text: "🛌 " + who + " takes a long rest", tone: "up" };
+  if ((match = raw.match(/^is no longer (.+?)\s*$/u))) return { text: "✅ " + who + " is no longer " + match[1], tone: "up" };
+  if ((match = raw.match(/^is ([A-Z][A-Za-z]+)\b/u))) return { text: "⚠️ " + who + " is " + match[1], tone: "status" };
+  const moment = boardMoment(name, raw);
+  if (moment?.kind === "hit" && / lands a critical hit /.test(moment.text)) return { text: "💥 " + who + moment.text.slice(moment.who.length) + "!", tone: "power" };
+  if (moment?.kind === "roll" && moment.natural === 20) return { text: "🌟 Natural 20! " + who + " · " + moment.text, tone: "gold" };
+  if (moment?.kind === "roll" && moment.natural === 1) return { text: "🙈 Natural 1… " + who + " · " + moment.text, tone: "down" };
+  return null;
+}
+
+// Fight pop-ups: who changed between Healthy, Bloodied and Down since the
+// last snapshot. before/after: { combat, hp } (combat.enemies carry a public
+// status; hp is the party's records by name). Only while a fight is on, and
+// only for someone in both snapshots, so joining or a new fight never fires.
+// Returns [{ key, who, kind: "enemy"|"pc", from, to, text, tone }], where
+// tone is "down", "bloodied" or "up".
+export function statusChanges(before, after, party = []) {
+  if (!before?.combat || !after?.combat) return [];
+  const changes = [];
+  const was = new Map((before.combat.enemies ?? []).map(enemy => [enemy.id, enemy.status]));
+  const enemies = after.combat.enemies ?? [];
+  const left = enemies.filter(enemy => enemy.status !== "down").length;
+  for (const enemy of enemies) {
+    const from = was.get(enemy.id);
+    const to = enemy.status;
+    if (!from || from === to) continue;
+    const text = to === "down" ? "💀 " + enemy.name + (left ? " falls!" : " falls: that's the last of them!")
+      : to === "bloodied" ? "🩸 " + enemy.name + (from === "down" ? " is back up, Bloodied" : " is Bloodied")
+      : "⚠️ " + enemy.name + (from === "down" ? " is back up!" : " looks Healthy again");
+    changes.push({ key: "en:" + enemy.id, who: enemy.name, kind: "enemy", from, to, text, tone: to === "down" ? "down" : to === "bloodied" ? "bloodied" : "up" });
+  }
+  for (const name of party) {
+    const old = before.hp?.[name];
+    const now = after.hp?.[name];
+    if (!old || !now) continue;
+    const from = partyHpStatus(old);
+    const to = partyHpStatus(now);
+    if (from === to) continue;
+    const short = name.replace(/^The /, "the ");
+    const text = to === "down" ? "💀 " + name + " is down! Death saves on their turn"
+      : to === "bloodied" ? (from === "down" ? "💚 " + name + " is back up, Bloodied" : "🩸 " + name + " is Bloodied")
+      : "💚 " + name + (from === "down" ? " is back on their feet" : " is Healthy again");
+    changes.push({ key: "pc:" + name, who: short, kind: "pc", from, to, text, tone: to === "down" ? "down" : to === "bloodied" && from !== "down" ? "bloodied" : "up" });
+  }
+  return changes;
+}
+
+// Speech in short pieces: Chrome stops reading an utterance after about 15
+// seconds, so a long update is cut into sentences (a very long sentence at a
+// comma or space), each under max characters, keeping who's speaking.
+export function speechChunks(text, max = 180) {
+  const chunks = [];
+  // Quoted lines carry who says them (cast.js), so each NPC keeps a voice.
+  for (const part of castParts(text)) {
+    const chunk = piece => part.quoted ? { text: piece, quoted: true, speaker: part.speaker } : { text: piece, quoted: false };
+    let piece = "";
+    for (const sentence of part.text.match(/[^.!?…]+[.!?…]+["'”’)]*\s*|[^.!?…]+$/gu) ?? [part.text]) {
+      let rest = sentence.trim();
+      while (rest.length > max) {
+        const cut = Math.max(rest.lastIndexOf(", ", max), rest.lastIndexOf(" ", max));
+        const at = cut > max / 3 ? cut + 1 : max;
+        if (piece) { chunks.push(chunk(piece)); piece = ""; }
+        chunks.push(chunk(rest.slice(0, at).trim()));
+        rest = rest.slice(at).trim();
+      }
+      if (!rest) continue;
+      if (piece && piece.length + 1 + rest.length > max) { chunks.push(chunk(piece)); piece = rest; }
+      else piece = piece ? piece + " " + rest : rest;
+    }
+    if (piece) chunks.push(chunk(piece));
+  }
+  return chunks;
+}
+
+// Spotlight (AI DM): who at the table has done little lately. posts: the
+// newest player posts, oldest first, each { name, declared } (declared: the
+// character tried something, as opposed to the app's own roll and damage
+// lines). Only says something once there's enough to go on.
+export function spotlightLine(present = [], posts = [], window = 15) {
+  const recent = posts.filter(post => post.declared).slice(-window);
+  if (recent.length < 6 || present.length < 2) return "";
+  const counts = new Map(present.map(name => [name, 0]));
+  for (const post of recent) if (counts.has(post.name)) counts.set(post.name, counts.get(post.name) + 1);
+  const quiet = [...counts].filter(([, count]) => count <= 1).map(([name]) => name);
+  if (!quiet.length || quiet.length === present.length) return "";
+  return "SPOTLIGHT: " + quiet.join(" and ") + (quiet.length > 1 ? " have" : " has") + " done little lately. When it fits the story, give "
+    + "them a hook, a question, or a moment that suits their sheet, without pushing anyone aside.";
+}
+
+// The TV board's mood: a tint for the scene, from the words of the latest
+// update (a fight is always "combat"). Checked in this order, so the first
+// kind of place mentioned wins.
+const MOODS = [
+  ["cold", /\b(ice|icy|frost\w*|frozen|snow\w*|cold|chill\w*|mirror\w*|glass|crystal\w*|moonlit|pale)\b/i],
+  ["fire", /\b(fire|flame\w*|blaze|burning|ember\w*|forge|lava|inferno|smoke)\b/i],
+  ["warm", /\b(tavern|inn|hearth|feast|candle\w*|lantern\w*|casino|market|festival|torch\w*)\b/i],
+  ["wild", /\b(forest|woods?|grove|jungle|meadow|swamp|marsh|vines?|garden)\b/i],
+  ["sea", /\b(sea|ocean|ship|harbou?r|dock\w*|waves?|river|lake|tide|storm)\b/i],
+  ["dark", /\b(cave\w*|tunnel\w*|crypt\w*|tomb\w*|dungeon\w*|sewer\w*|shadow\w*|darkness|catacomb\w*|undead)\b/i]
+];
+export function sceneMood(text, combat = false) {
+  if (combat) return "combat";
+  return MOODS.find(([, words]) => words.test(String(text ?? "")))?.[0] ?? "calm";
+}
+
+// Tonight's stats from the story lines: per character, damage dealt (their
+// hits), damage taken, hits, crits, d20s rolled (checks, saves, attack rolls
+// shared from the dice tray, death saves) with natural 20s and 1s. Then a few
+// awards, each to one character, for the table to cheer.
+const d20Label = label => /\b(save|check|initiative|attack|to hit)\b|\((DC|AC) \d+\)/i.test(label)
+  || SKILLS.some(([skill]) => new RegExp("^" + skill + "\\b", "i").test(String(label).trim()));
+export function sessionStats(actions = [], names = []) {
+  const stats = new Map(names.map(name => [name, { name, dealt: 0, taken: 0, hits: 0, crits: 0, d20: [], nat20: 0, nat1: 0, healed: 0, biggest: 0 }]));
+  for (const { name, text } of actions) {
+    const entry = stats.get(name);
+    if (!entry) continue;
+    const raw = String(text ?? "");
+    const hit = raw.match(/^🎯 hit .+? for (\d+) damage/u);
+    // The attack card marks a crit ", critical"; typed hit reports say "critical hit".
+    if (hit) { entry.dealt += Number(hit[1]); entry.hits++; entry.biggest = Math.max(entry.biggest, Number(hit[1])); if (/\bcritical\b/i.test(raw)) entry.crits++; continue; }
+    // Healing someone else ("💚 heals Logan for 7 HP (Cure Wounds)"); a character's own regain isn't medic work.
+    const healed = raw.match(/^💚 heals .+? for (\d+) HP/u);
+    if (healed) { entry.healed += Number(healed[1]); continue; }
+    const hurt = raw.match(/^🩸 takes (\d+)(?: more)? damage/u);
+    if (hurt) { entry.taken += Number(hurt[1]); continue; }
+    // A d20 from the app's dice ("(d20: 15 + 10)"), a death save, or one rolled
+    // on real dice ("(table dice: 15 + 10)"), which says only the die's face: it
+    // counts when the roll is a d20 roll (a skill, save, check, attack or initiative).
+    const table = raw.match(/^🎲 (.+?): -?\d+ \(table dice: (\d+)/u);
+    const natural = raw.match(/^🎲 .*?\(d20: (\d+)/u)?.[1] ?? raw.match(/^💀 death save (\d+)/u)?.[1]
+      ?? (table && d20Label(table[1]) && Number(table[2]) <= 20 ? table[2] : undefined);
+    if (natural) {
+      const value = Number(natural);
+      entry.d20.push(value);
+      if (value === 20) entry.nat20++;
+      if (value === 1) entry.nat1++;
+    }
+  }
+  const rows = [...stats.values()].map(entry => ({ ...entry, rolls: entry.d20.length, average: entry.d20.length ? Math.round(entry.d20.reduce((a, b) => a + b, 0) / entry.d20.length * 10) / 10 : null }));
+  const best = (score, minimum = 1) => {
+    // Highest score; on a tie, the first in party order (the sort is stable).
+    return rows.filter(row => score(row) >= minimum).sort((a, b) => score(b) - score(a))[0] ?? null;
+  };
+  const short = name => String(name).replace(/^The /, "");
+  // Most valuable player: damage dealt and healing done count in full, damage
+  // soaked for the party counts half, and the dice's best moments add a bonus.
+  const mvp = row => row.dealt + row.healed + Math.round(row.taken / 2) + 5 * row.crits + 5 * row.nat20;
+  const mvpWhy = row => [row.dealt && row.dealt + " dealt", row.healed && row.healed + " healed", row.taken && row.taken + " taken", row.nat20 && row.nat20 + " nat 20" + (row.nat20 > 1 ? "s" : "")].filter(Boolean).join(", ");
+  // Worst luck: the lowest d20 average over three or more rolls, if it's below the die's 10.5.
+  const unlucky = rows.filter(row => row.rolls >= 3 && row.average < 10.5).sort((a, b) => a.average - b.average)[0] ?? null;
+  const awards = [
+    ["🌟 MVP", best(mvp), mvpWhy],
+    ["⚔️ Heavy Hitter", best(row => row.dealt), row => row.dealt + " damage dealt"],
+    ["💥 Biggest Hit", best(row => row.biggest), row => row.biggest + " damage in one blow"],
+    ["🍀 Lucky Dice", best(row => row.nat20), row => row.nat20 + " natural 20" + (row.nat20 > 1 ? "s" : "")],
+    ["🎯 Crit Machine", best(row => row.crits), row => row.crits + " critical hit" + (row.crits > 1 ? "s" : "")],
+    ["🛡️ Iron Wall", best(row => row.taken), row => row.taken + " damage taken"],
+    ["🔥 Hot Hand", best(row => row.rolls >= 3 ? row.average : 0, 1), row => "averaged " + row.average + " on the d20"],
+    ["🩹 Field Medic", best(row => row.healed), row => row.healed + " HP healed"],
+    ["💀 Cursed Dice", best(row => row.nat1), row => row.nat1 + " natural 1" + (row.nat1 > 1 ? "s" : "")],
+    ["😬 Worst Luck", unlucky, row => "averaged " + row.average + " on the d20"]
+  ].filter(([, winner]) => winner).map(([title, winner, why]) => ({ title, name: winner.name, text: title + ": " + short(winner.name) + " (" + why(winner) + ")" }));
+  return { rows: rows.map(({ d20, ...row }) => row), awards };
+}
+
+// ── Inventory and gold, kept on the character's sheet as lines the app
+// already understands: "any | 🎒 Potion of Healing — Action: drink…" for an
+// item and "any | 💰 Gold — 38 gp" for coins. Players ask with a story line
+// ("🎒 uses Potion of Healing", "💰 buys Rope for 1 gp"); the host's phone
+// applies it to the sheets. ──
+const ITEM_LINE = /^any \| 🎒 (.+?)(?: — (.*))?$/u;
+// The gold line also carries the newest request already applied to this
+// character ("· #123"), saved with the change itself, so a request is applied
+// once even from two of the host's devices or after a reload.
+const GOLD_LINE = /^any \| 💰 Gold — (\d+) gp(?: · #(\d+))?$/u;
+export const SHEET_LIMIT = 5000; // what the local party endpoint and dnd_clean_party keep
+const sheetLines = moves => String(moves ?? "").split("\n").map(line => line.trim()).filter(Boolean);
+export function readInventory(moves) {
+  const lines = sheetLines(moves);
+  const goldLine = lines.map(line => line.match(GOLD_LINE)).find(Boolean);
+  const gold = Number(goldLine?.[1] ?? 0);
+  const items = lines.map(line => line.match(ITEM_LINE)).filter(Boolean).map(match => ({ name: match[1].trim(), detail: (match[2] ?? "").trim() }));
+  return { gold, items, upto: Number(goldLine?.[2] ?? 0) };
+}
+const cleanItem = text => String(text ?? "").replace(/[\n|]/g, " ").replace(/ — /g, " - ").replace(/\s+/g, " ").trim().slice(0, 60);
+export function setGold(moves, gold, upto = readInventory(moves).upto) {
+  const lines = sheetLines(moves).filter(line => !GOLD_LINE.test(line));
+  const amount = Math.max(0, Math.min(999999, Math.round(Number(gold) || 0)));
+  const mark = Math.max(0, Math.round(Number(upto) || 0));
+  return [...lines, ...(amount || mark ? ["any | 💰 Gold — " + amount + " gp" + (mark ? " · #" + mark : "")] : [])].join("\n");
+}
+export function addItem(moves, name, detail = "") {
+  const item = cleanItem(name);
+  if (!item) return String(moves ?? "");
+  const about = String(detail ?? "").replace(/[\n|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
+  return [...sheetLines(moves), "any | 🎒 " + item + (about ? " — " + about : "")].join("\n");
+}
+// Removes one item by name (any case); returns null when it isn't there.
+export function takeItem(moves, name) {
+  const lines = sheetLines(moves);
+  const at = lines.findIndex(line => line.match(ITEM_LINE)?.[1].trim().toLowerCase() === cleanItem(name).toLowerCase());
+  if (at < 0) return null;
+  return { moves: lines.filter((_, index) => index !== at).join("\n"), detail: (lines[at].match(ITEM_LINE)[2] ?? "").trim() };
+}
+// Coins from loot ("38 gold pieces", "120 gp") go to gold, not the item list.
+export const coinAmount = item => Number(String(item ?? "").match(/^(\d[\d,]*)\s*(?:gp|gold(?: pieces?| coins?)?)$/i)?.[1].replace(/,/g, "") ?? 0);
+// A player's inventory request, from their story line.
+export function inventoryRequest(text) {
+  const raw = String(text ?? "");
+  let match;
+  if ((match = raw.match(/^🎒 uses (.+)$/u))) return { kind: "use", item: match[1].trim() };
+  if ((match = raw.match(/^🎒 drops (.+)$/u))) return { kind: "drop", item: match[1].trim() };
+  if ((match = raw.match(/^🎒 gives (.+) to (.+)$/u))) return { kind: "give", item: match[1].trim(), to: match[2].trim() };
+  if ((match = raw.match(/^💰 buys (.+) for (\d+) gp$/u))) return { kind: "buy", item: match[1].trim(), gold: Number(match[2]) };
+  if ((match = raw.match(/^💰 sells (.+) for (\d+) gp$/u))) return { kind: "sell", item: match[1].trim(), gold: Number(match[2]) };
+  if ((match = raw.match(/^💰 (pays|gets) (\d+) gp$/u))) return { kind: match[1] === "pays" ? "pay" : "get", gold: Number(match[2]) };
+  return null;
+}
+// Applies one request from `who` (a party member's name) to the party's
+// sheets: [{ name, role, moves }]. Returns { party, note } with a note for the
+// host's log, or { party: null, note } when it can't be done (no such item,
+// not enough gold).
+// With `id` (the request's story line id), a request this character's sheet
+// has already recorded is skipped (`skipped`), and the result records it; a
+// refused one is recorded too (`refused`), so it isn't tried again. A change
+// that would push a sheet past SHEET_LIMIT is refused, leaving gold and items
+// as they were.
+export function applyInventory(party, who, request, id = 0) {
+  const me0 = party.find(member => member.name === who);
+  if (!me0 || !request) return { party: null, note: "" };
+  if (id && readInventory(me0.moves).upto >= id) return { party: null, note: "", skipped: true };
+  const result = changeInventory(party, who, request);
+  const mark = moves => id ? setGold(moves, readInventory(moves).gold, id) : moves;
+  if (result.party && result.party.some(member => String(member.moves ?? "").length > SHEET_LIMIT)) {
+    result.party = null;
+    result.note = String(who).replace(/^The /, "") + ": a sheet is full, so that didn't go through.";
+  }
+  if (result.party) return { party: result.party.map(member => member.name === who ? { ...member, moves: mark(member.moves) } : member), note: result.note };
+  return { party: id ? party.map(member => member.name === who ? { ...member, moves: mark(member.moves) } : { ...member }) : null, note: result.note, refused: true };
+}
+function changeInventory(party, who, request) {
+  const next = party.map(member => ({ ...member }));
+  const me = next.find(member => member.name === who);
+  const short = name => String(name).replace(/^The /, "");
+  const gold = readInventory(me.moves).gold;
+  if (request.kind === "use" || request.kind === "drop") {
+    const taken = takeItem(me.moves, request.item);
+    if (!taken) return { party: null, note: short(who) + " has no " + request.item + "." };
+    me.moves = taken.moves;
+    return { party: next, note: short(who) + (request.kind === "use" ? " used " : " dropped ") + request.item + "." };
+  }
+  if (request.kind === "give") {
+    const to = next.find(member => member.name.toLowerCase() === request.to.toLowerCase() || short(member.name).toLowerCase() === request.to.toLowerCase());
+    const taken = takeItem(me.moves, request.item);
+    if (!to || to === me || !taken) return { party: null, note: short(who) + " couldn't give " + request.item + "." };
+    me.moves = taken.moves;
+    to.moves = addItem(to.moves, request.item, taken.detail);
+    return { party: next, note: short(who) + " gave " + request.item + " to " + short(to.name) + "." };
+  }
+  if (request.kind === "buy") {
+    if (request.gold > gold) return { party: null, note: short(who) + " can't afford " + request.item + " (" + request.gold + " gp, has " + gold + ")." };
+    me.moves = addItem(setGold(me.moves, gold - request.gold), request.item);
+    return { party: next, note: short(who) + " bought " + request.item + " for " + request.gold + " gp." };
+  }
+  if (request.kind === "sell") {
+    const taken = takeItem(me.moves, request.item);
+    if (!taken) return { party: null, note: short(who) + " has no " + request.item + " to sell." };
+    me.moves = setGold(taken.moves, gold + request.gold);
+    return { party: next, note: short(who) + " sold " + request.item + " for " + request.gold + " gp." };
+  }
+  if (request.kind === "pay") {
+    if (request.gold > gold) return { party: null, note: short(who) + " doesn't have " + request.gold + " gp." };
+    me.moves = setGold(me.moves, gold - request.gold);
+    return { party: next, note: short(who) + " paid " + request.gold + " gp." };
+  }
+  me.moves = setGold(me.moves, gold + request.gold);
+  return { party: next, note: short(who) + " got " + request.gold + " gp." };
+}
+
+// ── Positions in a fight (theater of the mind): an enemy is in Melee unless
+// a "📍 Near" or "📍 Far" tag says otherwise (kept with its conditions, so
+// every phone, the TV and Claude see it). ──
+export const ZONES = ["Melee", "Near", "Far"];
+export const zoneOf = enemy => (enemy?.conditions ?? []).find(tag => /^📍 /u.test(tag))?.slice(3) ?? "Melee";
+export function withZone(conditions, zone) {
+  const rest = (conditions ?? []).filter(tag => !/^📍 /u.test(tag));
+  return zone && zone !== "Melee" ? [...rest, "📍 " + zone] : rest;
+}
+// "↩️ Guard 2 pulls back out of melee — opportunity attacks!" → "Guard 2".
+export const OPPORTUNITY = name => "↩️ " + name + " pulls back out of melee — opportunity attacks!";
+export const opportunityFrom = text => String(text ?? "").match(/^↩️ (.+) pulls back out of melee/u)?.[1] ?? null;
+// A picture handout: "🖼️ caption" and an https link on the next line.
+export function handout(text) {
+  const match = String(text ?? "").match(/^🖼️ ?(.*)\n(https:\/\/\S+)\s*$/u);
+  return match ? { caption: match[1].trim(), url: match[2] } : null;
+}
+
+// ── Level-up: the character's level from their role line, and the new sheet
+// with nothing the player owns lost. Claude is asked to copy every line, but
+// any 🎒 item or 💰 gold line of the old sheet it left out is put back, and
+// the sheet stays within what's stored (whole lines dropped from the end of
+// the abilities, never the belongings). ──
+export const roleLevel = role => Number(String(role ?? "").match(/\bLevel (\d{1,2})\b/i)?.[1]) || null;
+export function levelupSheet(oldMoves, newMoves, max = 5000) {
+  const lines = text => String(text ?? "").split("\n").map(line => line.trim()).filter(Boolean);
+  const owned = line => /[🎒💰]/u.test(line);
+  const fresh = lines(newMoves);
+  const kept = lines(oldMoves).filter(line => owned(line) && !fresh.includes(line));
+  const abilities = fresh.filter(line => !owned(line));
+  const belongings = [...fresh.filter(owned), ...kept];
+  while (abilities.length && [...abilities, ...belongings].join("\n").length > max) abilities.pop();
+  return [...abilities, ...belongings].join("\n");
+}
+// What the host's phone asks for; the server finds the sheet by the name after
+// "Level up " (levelupTarget in src/advice.js).
+export const levelupPrompt = (name, level, wishes = "") => ("Level up " + name + " to level " + level + "." + (String(wishes).trim() ? " " + String(wishes).trim() : "")).slice(0, 600);
+
+// ── The battle map: a 12 × 8 grid of 5-ft squares. tokens: { "pc:<name>":
+// [x, y], "en:<enemy id>": [x, y] }. Distance is the 5e default: every
+// square, diagonal or not, is 5 ft. ──
+export const MAP_COLS = 12;
+export const MAP_ROWS = 8;
+export const mapFeet = (a, b) => 5 * Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
+export function cleanMap(raw) {
+  const tokens = {};
+  for (const [key, spot] of Object.entries(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {})) {
+    if (!/^(pc|en):.{1,60}$/.test(key) || !Array.isArray(spot)) continue;
+    const [x, y] = spot.map(Number);
+    if (Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x < MAP_COLS && y >= 0 && y < MAP_ROWS) tokens[key] = [x, y];
+  }
+  return tokens;
+}
+export const tokenAt = (tokens, x, y) => Object.keys(tokens).find(key => tokens[key][0] === x && tokens[key][1] === y) ?? null;
+// An enemy's zone from the map: Melee within 5 ft of a character, Near within
+// 30 ft, Far beyond; null when no character is on the map.
+export function zoneFromMap(spot, partySpots) {
+  if (!spot || !partySpots.length) return null;
+  const nearest = Math.min(...partySpots.map(other => mapFeet(spot, other)));
+  return nearest <= 5 ? "Melee" : nearest <= 30 ? "Near" : "Far";
+}
+// The nearest free square to (x, y), searching outward; null if the map is full.
+export function freeSquare(tokens, x, y) {
+  for (let ring = 0; ring < Math.max(MAP_COLS, MAP_ROWS); ring++) {
+    for (let dy = -ring; dy <= ring; dy++) for (let dx = -ring; dx <= ring; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx >= 0 && nx < MAP_COLS && ny >= 0 && ny < MAP_ROWS && !tokenAt(tokens, nx, ny)) return [nx, ny];
+    }
+  }
+  return null;
+}
+// "Place everyone": the party along the left, enemies by their zone (Melee
+// next to the party, Near mid-map, Far at the back). Only tokens not on the
+// map yet move. Returns [[key, x, y]] in order.
+export function mapSetup(tokens, partyKeys, enemyZones) {
+  const placed = { ...tokens };
+  const moves = [];
+  // Down the column from the middle out, then the nearest free square.
+  const rows = Array.from({ length: MAP_ROWS }, (_, i) => Math.floor(MAP_ROWS / 2) - 1 + (i % 2 ? (i + 1) / 2 : -i / 2));
+  const put = (key, x) => {
+    if (placed[key]) return;
+    const row = rows.find(y => y >= 0 && y < MAP_ROWS && !tokenAt(placed, x, y));
+    const spot = row !== undefined ? [x, row] : freeSquare(placed, x, Math.floor(MAP_ROWS / 2) - 1);
+    if (!spot) return;
+    placed[key] = spot;
+    moves.push([key, ...spot]);
+  };
+  for (const key of partyKeys) put(key, 1);
+  const column = { Melee: 2, Near: 6, Far: 10 };
+  for (const [key, zone] of enemyZones) put(key, column[zone] ?? 3);
+  return moves;
+}
+
+// ── Conditions on an enemy's attack (5e) ──
+// A character's conditions as the story tells them: "is Prone ⤵️", "is no
+// longer Prone", "has Exhaustion level 2" lines under their name, replayed
+// in order. names: the condition names the app knows.
+export function storyConditions(actions = [], name, names = []) {
+  const held = new Set();
+  for (const action of [...actions].filter(action => action.name === name).sort((a, b) => Number(a.id) - Number(b.id))) {
+    const text = String(action.text ?? "");
+    const off = text.match(/^is no longer (\w+)/u);
+    const on = !off && text.match(/^is (\w+)\b/u);
+    const said = String(off?.[1] ?? on?.[1] ?? "").toLowerCase();
+    const known = names.find(entry => entry.toLowerCase() === said);
+    if (!known) continue;
+    if (off) held.delete(known); else held.add(known);
+  }
+  return held;
+}
+// Advantage or disadvantage on an enemy's attack roll from conditions on
+// either side; both cancel out. melee: the enemy is within 5 ft (a Prone
+// target is easier up close, harder from afar). A hit from within 5 ft on a
+// Paralyzed or Unconscious target (a character at 0 HP is unconscious) is a
+// critical hit. Returns { mode, why: [reasons], autoCrit }.
+export function enemyAttackMode({ attacker = [], target = [], melee = true, targetDown = false } = {}) {
+  const has = (list, name) => [...list].includes(name);
+  const advantage = [];
+  const disadvantage = [];
+  for (const name of ["Poisoned", "Blinded", "Restrained", "Prone"]) if (has(attacker, name)) disadvantage.push("it is " + name);
+  if (has(attacker, "Invisible")) advantage.push("it is Invisible");
+  for (const name of ["Blinded", "Restrained", "Stunned", "Paralyzed", "Petrified", "Unconscious"]) if (has(target, name)) advantage.push("the target is " + name);
+  if (targetDown && !has(target, "Unconscious")) advantage.push("the target is down (unconscious)");
+  if (has(target, "Prone")) (melee ? advantage : disadvantage).push("the target is Prone" + (melee ? "" : " and it attacks from afar"));
+  if (has(target, "Invisible")) disadvantage.push("the target is Invisible");
+  const mode = advantage.length && !disadvantage.length ? "advantage" : disadvantage.length && !advantage.length ? "disadvantage" : "normal";
+  const autoCrit = melee && (targetDown || has(target, "Paralyzed") || has(target, "Unconscious"));
+  return { mode, why: [...advantage.map(reason => "advantage: " + reason), ...disadvantage.map(reason => "disadvantage: " + reason)], autoCrit };
+}
+// Damage to a character (5e): returns what it does at 0 HP. Damage left over
+// after dropping to 0 that equals or beats max HP kills outright; damage
+// while already at 0 is a death-save failure (two for a critical hit), and
+// instant death if it equals or beats max HP.
+// Temporary HP soak damage first, so only what gets through counts.
+export function damageAtZero(record, amount, crit = false) {
+  if (!record || amount <= 0) return { dead: false, failures: 0 };
+  const through = amount - (record.temp ?? 0);
+  if (record.hp <= 0) return through > 0 ? { dead: through >= record.max, failures: crit ? 2 : 1 } : { dead: false, failures: 0 };
+  const overflow = through - record.hp;
+  return { dead: overflow > 0 && overflow >= record.max, failures: 0 };
+}
+// Evasion (rogue, monk): against a Dexterity save for half damage, nothing on
+// a success and half on a failure. Returns the [failed, saved] amounts.
+export function saveDamage(amount, rider, moves = "") {
+  const evasion = rider?.save === "Dex" && rider?.half && sheetNames(moves).has("evasion");
+  const failed = evasion ? Math.floor(amount / 2) : amount;
+  const saved = evasion ? 0 : rider?.half ? Math.floor(amount / 2) : 0;
+  return { failed, saved, evasion };
+}
+
+// ── Encounter difficulty (5e Dungeon Master's Guide): each enemy's XP by
+// challenge rating, multiplied for how many there are (more foes hit
+// harder than their XP alone), against the party's thresholds. ──
+export const XP_BY_CR = { "0": 10, "1/8": 25, "1/4": 50, "1/2": 100, "1": 200, "2": 450, "3": 700, "4": 1100, "5": 1800, "6": 2300, "7": 2900, "8": 3900,
+  "9": 5000, "10": 5900, "11": 7200, "12": 8400, "13": 10000, "14": 11500, "15": 13000, "16": 15000, "17": 18000, "18": 20000, "19": 22000, "20": 25000,
+  "21": 33000, "22": 41000, "23": 50000, "24": 62000, "25": 75000, "26": 90000, "27": 105000, "28": 120000, "29": 135000, "30": 155000 };
+// Per character, by level: [easy, medium, hard, deadly].
+export const XP_THRESHOLDS = [null, [25, 50, 75, 100], [50, 100, 150, 200], [75, 150, 225, 400], [125, 250, 375, 500], [250, 500, 750, 1100],
+  [300, 600, 900, 1400], [350, 750, 1100, 1700], [450, 900, 1400, 2100], [550, 1100, 1600, 2400], [600, 1200, 1900, 2800],
+  [800, 1600, 2400, 3600], [1000, 2000, 3000, 4500], [1100, 2200, 3400, 5100], [1250, 2500, 3800, 5700], [1400, 2800, 4300, 6400],
+  [1600, 3200, 4800, 7200], [2000, 3900, 5900, 8800], [2100, 4200, 6300, 9500], [2400, 4900, 7300, 10900], [2800, 5700, 8500, 12700]];
+const MULTIPLIERS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
+export function xpMultiplier(count, partySize) {
+  let step = count <= 1 ? 1 : count === 2 ? 2 : count <= 6 ? 3 : count <= 10 ? 4 : count <= 14 ? 5 : 6;
+  if (partySize < 3) step += 1;
+  else if (partySize >= 6) step -= 1;
+  return MULTIPLIERS[Math.max(0, Math.min(MULTIPLIERS.length - 1, step))];
+}
+// enemies: [{ cr, hp }] (those down don't count); levels: the party's levels.
+// Returns { rating: "Trivial" | "Easy" | "Medium" | "Hard" | "Deadly",
+// xp, adjusted, thresholds: [easy, medium, hard, deadly], unrated } or
+// null when there's nothing to rate.
+export function encounterDifficulty(enemies, levels) {
+  const standing = enemies.filter(enemy => (enemy.hp ?? 1) > 0);
+  const rated = standing.filter(enemy => XP_BY_CR[String(enemy.cr ?? "").trim()] !== undefined);
+  const party = levels.map(level => Math.max(1, Math.min(20, Math.round(Number(level) || 1))));
+  if (!rated.length || !party.length) return null;
+  const xp = rated.reduce((sum, enemy) => sum + XP_BY_CR[String(enemy.cr).trim()], 0);
+  const adjusted = Math.round(xp * xpMultiplier(rated.length, party.length));
+  const thresholds = [0, 1, 2, 3].map(step => party.reduce((sum, level) => sum + XP_THRESHOLDS[level][step], 0));
+  const rating = adjusted >= thresholds[3] ? "Deadly" : adjusted >= thresholds[2] ? "Hard" : adjusted >= thresholds[1] ? "Medium" : adjusted >= thresholds[0] ? "Easy" : "Trivial";
+  return { rating, xp, adjusted, thresholds, unrated: standing.length - rated.length };
+}
+
+// ── The map's terrain, movement and areas ──
+// terrain: { image: an https link under the grid, walls: [[x, y]], difficult: [[x, y]] }.
+export function cleanTerrain(raw) {
+  const value = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const squares = list => (Array.isArray(list) ? list : []).map(spot => Array.isArray(spot) ? spot.map(Number) : [])
+    .filter(([x, y]) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x < MAP_COLS && y >= 0 && y < MAP_ROWS)
+    .filter((spot, index, all) => all.findIndex(other => other[0] === spot[0] && other[1] === spot[1]) === index).slice(0, MAP_COLS * MAP_ROWS);
+  const image = /^https:\/\/\S{1,490}$/.test(String(value.image ?? "")) ? String(value.image) : "";
+  return { image, walls: squares(value.walls), difficult: squares(value.difficult), fog: value.fog === true };
+}
+// ── Fog of war: what the party can see. A square is in sight when a straight
+// line from a character's square (centre to centre) reaches it without
+// passing through a wall or squeezing between two walls that touch at a
+// corner. Walls themselves can be seen; what's behind them can't. ──
+export function lineOfSight(from, to, walls) {
+  const wall = walls instanceof Set ? walls : new Set(walls.map(([x, y]) => spotKey(x, y)));
+  const [x0, y0] = from, [x1, y1] = to;
+  const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 8;
+  let [cx, cy] = from;
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    // Math.round on the halfway point would favour one side: a hair off centre decides.
+    const nx = Math.round(x0 + (x1 - x0) * t + 1e-9), ny = Math.round(y0 + (y1 - y0) * t + 1e-9);
+    if (nx === cx && ny === cy) continue;
+    if (nx === x1 && ny === y1) {
+      if (nx !== cx && ny !== cy && wall.has(spotKey(nx, cy)) && wall.has(spotKey(cx, ny))) return false;
+      return true;
+    }
+    if (wall.has(spotKey(nx, ny))) return false;
+    if (nx !== cx && ny !== cy && wall.has(spotKey(nx, cy)) && wall.has(spotKey(cx, ny))) return false;
+    cx = nx; cy = ny;
+  }
+  return !(x1 !== cx && y1 !== cy && wall.has(spotKey(x1, cy)) && wall.has(spotKey(cx, y1)));
+}
+// Every square any of the eyes (characters' squares) can see, as "x,y" keys.
+export function visibleSquares(eyes, walls = []) {
+  const wall = new Set(walls.map(([x, y]) => spotKey(x, y)));
+  const seen = new Set();
+  for (let y = 0; y < MAP_ROWS; y++) for (let x = 0; x < MAP_COLS; x++) {
+    if (eyes.some(eye => lineOfSight(eye, [x, y], wall))) seen.add(spotKey(x, y));
+  }
+  return seen;
+}
+const spotKey = (x, y) => x + "," + y;
+// Where a creature can get to this turn from start with feet of movement:
+// each square is 5 ft (diagonals too), difficult terrain costs double, walls
+// and blocked squares (enemies' spaces) can't be entered or passed through.
+// Returns a Map "x,y" → feet spent. occupied squares can be passed but not
+// ended in, so they're left out of the result.
+export function reachable(start, feet, { walls = [], difficult = [], blocked = [], occupied = [] } = {}) {
+  const wall = new Set([...walls, ...blocked].map(([x, y]) => spotKey(x, y)));
+  const slow = new Set(difficult.map(([x, y]) => spotKey(x, y)));
+  const taken = new Set(occupied.map(([x, y]) => spotKey(x, y)));
+  const best = new Map([[spotKey(...start), 0]]);
+  const queue = [[...start, 0]];
+  while (queue.length) {
+    queue.sort((a, b) => a[2] - b[2]);
+    const [x, y, spent] = queue.shift();
+    if (spent > (best.get(spotKey(x, y)) ?? Infinity)) continue;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if ((!dx && !dy) || nx < 0 || ny < 0 || nx >= MAP_COLS || ny >= MAP_ROWS || wall.has(spotKey(nx, ny))) continue;
+      const cost = spent + (slow.has(spotKey(nx, ny)) ? 10 : 5);
+      if (cost > feet || cost >= (best.get(spotKey(nx, ny)) ?? Infinity)) continue;
+      best.set(spotKey(nx, ny), cost);
+      queue.push([nx, ny, cost]);
+    }
+  }
+  best.delete(spotKey(...start));
+  for (const key of taken) best.delete(key);
+  return best;
+}
+// Areas of effect on the grid, measured from square centres: a radius
+// around a point (Fireball), a cone from the caster towards a square (as
+// wide as it is long: 53°), or a 5-ft-wide line.
+export const AREAS = [
+  { id: "r10", label: "10-ft radius", shape: "radius", feet: 10 },
+  { id: "r15", label: "15-ft radius (Spirit Guardians)", shape: "radius", feet: 15 },
+  { id: "r20", label: "20-ft radius (Fireball)", shape: "radius", feet: 20 },
+  { id: "c15", label: "15-ft cone (Burning Hands)", shape: "cone", feet: 15 },
+  { id: "c30", label: "30-ft cone (a breath weapon)", shape: "cone", feet: 30 },
+  { id: "c60", label: "60-ft cone (Cone of Cold)", shape: "cone", feet: 60 },
+  { id: "l60", label: "60-ft line", shape: "line", feet: 60 },
+  { id: "l100", label: "100-ft line (Lightning Bolt)", shape: "line", feet: 100 }
+];
+export function areaSquares(area, origin, target) {
+  const cells = [];
+  const reach = area.feet / 5;
+  for (let y = 0; y < MAP_ROWS; y++) for (let x = 0; x < MAP_COLS; x++) {
+    if (area.shape === "radius") {
+      if (Math.hypot(x - target[0], y - target[1]) <= reach) cells.push([x, y]);
+      continue;
+    }
+    const [ox, oy] = origin;
+    const dir = [target[0] - ox, target[1] - oy];
+    const length = Math.hypot(...dir);
+    const rel = [x - ox, y - oy];
+    if (!length || (!rel[0] && !rel[1])) continue;
+    const along = (rel[0] * dir[0] + rel[1] * dir[1]) / length;
+    if (area.shape === "cone") {
+      const distance = Math.hypot(...rel);
+      if (distance <= reach + 0.25 && along > 0 && along / distance >= Math.cos(Math.atan(0.5)) - 1e-9) cells.push([x, y]);
+    } else {
+      const across = Math.abs(rel[0] * dir[1] - rel[1] * dir[0]) / length;
+      if (along > 0 && along <= reach + 0.25 && across <= 0.5) cells.push([x, y]);
+    }
+  }
+  return cells;
+}
+
+// ── Shield lasts until the start of the caster's next turn ──
+// mark: { round, turn } when it was cast (the turn key then). Up while the
+// fight hasn't reached the caster's next turn: later this round if their
+// turn comes after the one it was cast in, otherwise next round.
+export function shieldUp(mark, order, turn, round, casterKey) {
+  if (!mark) return false;
+  const at = key => order.findIndex(entry => entry.key === key);
+  const cast = at(mark.turn);
+  const mine = at(casterKey);
+  const now = at(turn);
+  if (mine < 0) return round === mark.round; // not in the order: this round only
+  const endRound = mine > cast ? mark.round : mark.round + 1;
+  if (round < mark.round) return false;
+  return round < endRound || (round === endRound && now < mine);
+}
+
+// ── A level-up's numbers for a built-in sheet ──
+// The app's own sheets (src/campaign.js) carry the attack bonuses, save DCs
+// and spell slots the Combat tab uses. A level-up keeps the new proficiency
+// bonus and slots as one line on the character's saved sheet ("any | ⚙️
+// Level numbers — Proficiency +5; Slots 4/3/3/3/2/1"), and every phone puts
+// them on the built-in sheet: attack bonuses, save DCs and "Spell attack" /
+// "Spell save DC" move with proficiency, and the slots are replaced.
+const NUMBERS_LINE = /^any \| ⚙️ Level numbers — (.*)$/mu;
+export function readNumbers(moves) {
+  const line = String(moves ?? "").match(NUMBERS_LINE)?.[1];
+  if (!line) return null;
+  const proficiency = Number(line.match(/Proficiency \+?(\d+)/)?.[1]);
+  const slots = line.match(/Slots ([\d/]+)/)?.[1]?.split("/").map(Number).filter(Number.isFinite) ?? null;
+  return { ...(proficiency >= 2 && proficiency <= 6 ? { proficiency } : {}), ...(slots?.length ? { slots: slots.slice(0, 9) } : {}) };
+}
+export function numbersLine({ proficiency, slots }) {
+  const kept = (slots ?? []).slice(0, 9);
+  while (kept.length && !kept[kept.length - 1]) kept.pop(); // no trailing empty levels
+  const parts = [proficiency ? "Proficiency +" + proficiency : "", kept.length ? "Slots " + kept.join("/") : ""].filter(Boolean);
+  return parts.length ? "any | ⚙️ Level numbers — " + parts.join("; ") : "";
+}
+export function withNumbersLine(moves, numbers) {
+  const lines = String(moves ?? "").split("\n").filter(line => !NUMBERS_LINE.test(line.trim()));
+  const line = numbersLine(numbers);
+  return [...lines, ...(line ? [line] : [])].join("\n");
+}
+export function sheetWithNumbers(base, numbers) {
+  if (!base || !numbers) return base;
+  const baseProficiency = Number.parseInt(Object.fromEntries(base.combat ?? []).Proficiency ?? "", 10);
+  const delta = numbers.proficiency && Number.isFinite(baseProficiency) ? numbers.proficiency - baseProficiency : 0;
+  const bump = value => (Number.parseInt(value, 10) + delta >= 0 ? "+" : "") + (Number.parseInt(value, 10) + delta);
+  return {
+    ...base,
+    attacks: (base.attacks ?? []).map(attack => ({ ...attack,
+      ...(Number.isFinite(attack.hit) ? { hit: attack.hit + delta } : {}),
+      ...(Number.isFinite(attack.dc) ? { dc: attack.dc + delta } : {}) })),
+    combat: (base.combat ?? []).map(([label, value]) => label === "Proficiency" && delta ? [label, "+" + numbers.proficiency] : [label, value]),
+    rolls: (base.rolls ?? []).map(([label, value]) => delta && label === "Spell attack" ? [label, bump(value)]
+      : delta && label === "Spell save DC" ? [label, String(Number.parseInt(value, 10) + delta)] : [label, value]),
+    resources: (base.resources ?? []).map(resource => resource.slots && numbers.slots
+      ? { ...resource, slots: Object.fromEntries(numbers.slots.map((count, i) => [i + 1, count]).filter(([, count]) => count > 0)) } : resource)
+  };
+}
