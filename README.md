@@ -117,6 +117,22 @@ Anyone can sign in (it's the UFC app's login), but only the group's DMs can **st
 - **Claude prompt:** edit `src/advice.js`, copy it to `supabase/functions/dnd-advise/advice.js` (`npm test` fails until they match), then redeploy: `supabase functions deploy dnd-advise --use-api --project-ref gkccophrdqtqcowmblre`.
 - **Allowed origins** for the edge function default to `https://andyrbrett.github.io` and `http://localhost:4173`. Override them with the `DND_ALLOWED_ORIGINS` secret.
 
+### Pre-game check
+
+The day before a game (or any time), check that a hosted table is ready. It makes no Claude calls and changes nothing:
+
+```
+node scripts/pregame.mjs <table code> --sql
+```
+
+Run the SQL it prints with the Supabase SQL editor or tool (it reads as the host and rolls itself back), save the result as `result.json`, then:
+
+```
+node scripts/pregame.mjs <table code> --report result.json
+```
+
+prints a short report to post in #dnd. It checks that the table is open, the AI DM and the server autopilot are on, nothing holds the autopilot or makes it back off, the server sweep (the `dnd_autopilot` cron job) runs and reaches `dnd-advise`, its key is in Vault, the AI DM and Ask Claude allowances have room, and that a screen's refresh answers with the newest update. Where it can connect, it also loads the site and sends `dnd-advise` a preflight. A closed table makes the SQL stop with an error, which is itself the answer.
+
 ## Local version (one laptop, same Wi-Fi)
 
 The original setup still works without any accounts: a Node server on the laptop, with players on the same Wi-Fi.
