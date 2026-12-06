@@ -472,8 +472,10 @@ async function serverTurn(code: string, uid: string, room: Record<string, any>, 
   const posts = turnPosts(turn, room.party ?? []);
   const asked: string[] = [];
   const markNow = (round = 0) => ({ after: seen, asked, round, down: downNow(room, enemies) });
+  let posted = false;
   try {
     await asHost(code, "post_scene", { text: posts.scene });
+    posted = true;
     for (const ask of posts.asks) {
       await asHost(code, "post_action", { character: ask.index, text: ask.text });
       asked.push(ask.name);
@@ -508,7 +510,9 @@ async function serverTurn(code: string, uid: string, room: Record<string, any>, 
     }
     return markNow(0);
   } catch (error) {
-    (error as { mark?: unknown }).mark = markNow(0);
+    // Only once the update reached the table do its posts count as answered;
+    // otherwise the old mark stands and the turn is tried again.
+    if (posted) (error as { mark?: unknown }).mark = markNow(0);
     throw error;
   }
 }
