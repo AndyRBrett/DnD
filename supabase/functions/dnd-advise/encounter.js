@@ -1253,6 +1253,33 @@ export function effectRounds(text, fallback = 10) {
   return fallback;
 }
 export const fightTag = combat => String(combat?.enemies?.[0]?.id ?? "").slice(0, 12);
+// Turn boundaries in the story, read the same way by every driver (a host
+// screen or the server), so one that takes over mid-fight neither repeats a
+// turn nor loses one.
+const TURN_DONE = "⏭️ ends their turn";
+// Whether an enemy's turn already ran: its attack line is the newest story
+// line once the lines that follow from it (damage, saves, conditions) are
+// passed, with no turn ended, attack asked or other enemy's attack since.
+export function enemyTurnTaken(actions, name) {
+  const newest = [...(actions ?? [])].sort((a, b) => Number(b.id) - Number(a.id)).slice(0, 30);
+  for (const action of newest) {
+    const text = String(action.text ?? "");
+    if (text.startsWith("⚔️ " + name + " attacks ") || text.startsWith("⚔️ " + name + " unleashes ")) return true;
+    if (text === TURN_DONE || text.startsWith("⚔️ ") || text.startsWith("🎯 ")) return false;
+  }
+  return false;
+}
+// Where a driver taking over a fight starts reading turn ends: the newest
+// boundary that isn't the current player's own (another character's end of
+// turn, or an enemy's attack), so an end of turn the current player sent
+// just before the takeover still moves the fight on. null when there's none.
+export function turnEndCursor(actions, turn) {
+  const ids = (actions ?? []).filter(action => {
+    const text = String(action.text ?? "");
+    return (text === TURN_DONE && turn !== "pc:" + action.character) || text.startsWith("⚔️ ");
+  }).map(action => Number(action.id) || 0);
+  return ids.length ? Math.max(...ids) : null;
+}
 export const effectLine = (name, rounds, round, fight, concentration = false) =>
   "⏳ " + String(name).slice(0, 60) + (concentration ? " (concentration)" : "") + ": " + rounds + " rounds from round " + round + " · fight " + fight;
 const EFFECT = /^⏳ (.+?)( \(concentration\))?: (\d+) rounds from round (\d+) · fight (\S+)$/u;

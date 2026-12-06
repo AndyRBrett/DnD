@@ -7,7 +7,7 @@
 // with the service role. advice.js is a copy of src/advice.js (npm test checks).
 import { storyReady, newestActionId, tableText, turnPosts, lootPlan, journalAfter, fightJoin, downNow, logWith, publicEnemies,
   fightMemory, attackCalls, hitPlans, hitLine, handledText, initiativeStep, nextStep, turnEnded, enemyTarget, enemyTurn, landHit,
-  saveAnswer, saveAskText, narrationDue, roundDue, alreadyRan, conditionLine } from "./autopilot.js";
+  saveAnswer, saveAskText, narrationDue, roundDue, alreadyRan, conditionLine, turnEndCursor } from "./autopilot.js";
 import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish, MERCHANT_MODE, merchantRequest, readMerchant, readRiddle, readBallad } from "./advice.js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -545,7 +545,7 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
     memory.fight = fight;
     memory.saves = [];
     memory.enemyRan = null;
-    memory.turnEnd = fight.seen;
+    memory.turnEnd = turnEndCursor(room.actions, room.combat?.turn) ?? fight.seen;
     log("Running the fight from the server.");
   }
   const saveEnemies = async () => {
@@ -572,7 +572,7 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
       }
       used.push(answer.id);
       const amount = answer.result === "failed" ? Number(ruling.failed) || 0 : Number(ruling.saved) || 0;
-      if (amount > 0) await hurt(code, room, ruling.index, amount, false, tell);
+      if (amount > 0) room = await hurt(code, room, ruling.index, amount, false, tell);
       if (answer.result === "failed" && ruling.condition) await tell(ruling.index, conditionLine(ruling.condition, ruling.source));
       log(String(ruling.name).replace(/^The /, "") + (answer.result === "failed" ? " failed" : " made") + " the " + ruling.save.roll + " (" + ruling.source + ")" + (amount ? ": " + amount + " damage." : "."));
     }

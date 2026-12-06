@@ -8,7 +8,7 @@ import { parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES,
   publicEnemies, combatOrder, isSittingOut, parseAttackAsk, attackVerdictText, parseHitReport, hitHandledText,
   applyHp, enemySave, planTurn, isSaveSpell, swingCount, enemyAttackMode, storyConditions, attackOutcome, acRange,
   rageResists, saveDamage, damageAtZero, riderSaveAnswer, nextTurn, enemyTargetIndex, fightBeats, fightNarrationDue,
-  zoneOf, ABILITY_FULL, readNumbers, sheetWithNumbers, fightTag, rechargeOf } from "./encounter.js";
+  zoneOf, ABILITY_FULL, readNumbers, sheetWithNumbers, fightTag, rechargeOf, enemyTurnTaken, turnEndCursor } from "./encounter.js";
 import { roll, critExpression } from "./dice.js";
 import { sheets as baseSheets } from "./campaign.js";
 import { conditions as CONDITIONS } from "./rules.js";
@@ -391,8 +391,5 @@ export const roundDue = (room, mark) => room.combat.round > (mark?.round ?? 0) &
 
 // The newest story line is this enemy's attack: a screen ran its turn just
 // before handing over, so the server doesn't run it again.
-export function alreadyRan(room, enemy) {
-  const newest = [...(room?.actions ?? [])].sort((a, b) => ids(b.id) - ids(a.id))[0];
-  return Boolean(newest) && String(newest.text).startsWith("⚔️ " + enemy.name + " ");
-}
-export { swingCount };
+export const alreadyRan = (room, enemy) => enemyTurnTaken(room?.actions, enemy.name);
+export { swingCount, turnEndCursor };

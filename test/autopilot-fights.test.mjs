@@ -156,3 +156,29 @@ test("the server's fight step and its migration", async () => {
   const app = await read("src/app.js");
   assert.match(app, /out\.on = aiDmEnabled\(\);/);
 });
+
+test("a driver taking over mid-fight neither repeats an enemy's turn nor loses an ended turn", async () => {
+  const { enemyTurnTaken, turnEndCursor } = await import("../src/encounter.js");
+  // The live order: the attack, its save ask, the save, the damage.
+  const ran = [
+    { id: 1101, character: 0, text: "⚔️ Hollow Bell Keeper unleashes Third Toll on White Wizard: Con save, DC 15" },
+    { id: 1102, character: 0, text: "🎲 DM asks: Constitution save, DC 15 — Hollow Bell Keeper's Third Toll" },
+    { id: 1103, character: 0, text: "🎲 Constitution save (DC 15): 20 (d20: 18 + 2) · ✓ meets DC 15" },
+    { id: 1104, character: 0, text: "🩸 takes 9 damage" }];
+  assert.equal(enemyTurnTaken(ran, "Hollow Bell Keeper"), true);
+  assert.equal(enemyTurnTaken([...ran, { id: 1105, character: 3, text: "🎯 attacks Hollow Bell Keeper — with Unarmed strike, 18 to hit" }], "Hollow Bell Keeper"), false);
+  assert.equal(enemyTurnTaken([...ran, { id: 1105, character: 1, text: END_TURN }], "Hollow Bell Keeper"), false);
+  assert.equal(enemyTurnTaken([...ran, { id: 1105, character: 0, text: "⚔️ Goblin 1 attacks Rogue (Scimitar): 9" }], "Hollow Bell Keeper"), false);
+  assert.equal(enemyTurnTaken(ran, "Hollow Bell"), false); // "Goblin" is not "Goblin Boss"
+  // The current player's end of turn, sent just before the takeover, still counts.
+  const actions = [{ id: 50, character: 1, text: END_TURN }, { id: 55, character: 0, text: "🎯 attacks Goblin 1" }, { id: 60, character: 0, text: END_TURN }];
+  assert.equal(turnEndCursor(actions, "pc:0"), 50);
+  assert.equal(turnEndCursor(actions, "pc:1"), 60);
+  assert.equal(turnEndCursor([{ id: 40, character: 0, text: END_TURN }, { id: 41, character: 0, text: "⚔️ Goblin 1 attacks Rogue" }], "pc:0"), 41);
+  assert.equal(turnEndCursor([{ id: 40, character: 0, text: END_TURN }], "pc:0"), null);
+  assert.deepEqual(turnEnded({ combat: { turn: "pc:0" }, actions }, turnEndCursor(actions, "pc:0")), { newest: 60, now: true });
+  const index = await read("supabase/functions/dnd-advise/index.ts");
+  assert.match(index, /memory\.turnEnd = turnEndCursor\(room\.actions, room\.combat\?\.turn\) \?\? fight\.seen;/);
+  assert.match(index, /if \(amount > 0\) room = await hurt\(/);
+  assert.match(await read("src/app.js"), /if \(enemyTurnTaken\(state\.actions, enemy\.name\)\) return true;/);
+});
