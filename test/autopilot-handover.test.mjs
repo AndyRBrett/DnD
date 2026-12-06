@@ -115,6 +115,11 @@ test("a reaction the screen asked is the server's to settle after a hand-over, a
   assert.match(app, /openRulings\(\)\.filter\(entry => entry\.ask && shared\.used\.settled\.includes\(entry\.ask\)\)/);
   assert.match(app, /if \(ruling\?\.ask && !usedNow\(\)\?\.settled\?\.includes\(ruling\.ask\)\) usedSave\(shared => usedSettle\(shared, \{ id: ruling\.ask, index: ruling\.index \}, false\)\);/);
   assert.match(app, /const sharedWait = aiDmSharedWait\(now\);/);
+  // A screen that asked and then handed the fight over doesn't land the answer
+  // too: it reads answers only while it drives, and skips any already settled.
+  const answers = app.slice(app.indexOf("function settleReactionAnswers(fresh)"), app.indexOf('$("oa-go").onclick'));
+  assert.ok(answers.indexOf("if (!apDrives()) return;") > 0 && answers.indexOf("if (!apDrives()) return;") < answers.indexOf("reactionAnswerSeen = Math.max"), "the answers stay unread while watching");
+  assert.match(answers, /if \(usedNow\(\)\?\.settled\?\.includes\(String\(answer\.id\)\)\) continue;/);
 });
 
 test("Shield and a used reaction carry over a hand-over in either direction, and come back at the caster's turn", () => {

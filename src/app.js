@@ -3357,6 +3357,9 @@ function checkReactionAsks(fresh) {
 let reactionAnswerSeen = null;
 function settleReactionAnswers(fresh) {
   if (!Array.isArray(fresh.actions)) return;
+  // While the server runs the fight, it settles the answer from the shared
+  // record; this screen leaves the answers unread until it drives again.
+  if (!apDrives()) return;
   const newest = Math.max(0, ...fresh.actions.map(action => Number(action.id) || 0));
   if (reactionAnswerSeen === null) { reactionAnswerSeen = newest; return; }
   const fresher = fresh.actions.filter(action => Number(action.id) > reactionAnswerSeen).sort((a, b) => Number(a.id) - Number(b.id));
@@ -3364,6 +3367,8 @@ function settleReactionAnswers(fresh) {
   for (const action of fresher) {
     const answer = reactionAnswer(action.text);
     if (!answer) continue;
+    // One the server already settled never lands again here.
+    if (usedNow()?.settled?.includes(String(answer.id))) continue;
     // Every hit the ask covers: Shield's +5 AC holds for the rest of that turn.
     for (const ruling of openRulings().filter(entry => entry.ask === answer.id)) {
       const option = answer.used ? ruling.options.findIndex(entry => entry.reaction === answer.name) : 0;
