@@ -2507,6 +2507,7 @@ function stageDice(faces) {
 }
 function previewDice() {
   drawTablePrompt(); // the real-dice box asks for the right number
+  drawInspireDice();
   const parsed = parseDice($("dice-expression").value.trim() || "d20");
   if (!parsed) return stageDice([]);
   const faces = parsed.dice.flatMap(die => Array.from({ length: die.count }, () => ({ sides: die.sides })));
@@ -4308,22 +4309,51 @@ function drawBallot() {
   box.querySelector(".chip-row").replaceChildren(...buttons);
 }
 // Holding Inspiration: a callout on the phone and a button in the dice tray.
+// The room read keeps only the latest 30 updates and 40 posts, so who holds it
+// comes from the whole session (read once a visit, and again when a new award
+// or use shows up), merged with the live read.
+let inspireLog = { room: null, scenes: [], actions: [], seen: null, busy: false };
+const inspireKey = () => [...(state?.scenes ?? []).filter(scene => String(scene.text).startsWith("⭐ Inspiration: ")).map(scene => "s" + scene.id),
+  ...(state?.actions ?? []).filter(action => String(action.text).startsWith("⭐ Uses Inspiration")).map(action => "a" + action.id)].join(",");
+function inspireLoad() {
+  if (!state || !backend.sessionLog || inspireLog.busy) return;
+  const key = inspireKey();
+  if (inspireLog.room === room && inspireLog.seen === key) return;
+  const at = room;
+  inspireLog.busy = true;
+  backend.sessionLog(at).then(log => {
+    inspireLog = { room: at, scenes: log?.scenes ?? [], actions: log?.actions ?? [], seen: key, busy: false };
+  }).catch(() => {
+    inspireLog = { ...inspireLog, room: at, seen: key, busy: false };
+  }).finally(() => { if (at === room) drawInspiration(false); });
+}
+const mergeById = (older, live) => [...new Map([...older, ...live].map(entry => [String(entry.id), entry])).values()];
 function myInspiration() {
   const index = myIndex();
   const me = index !== null ? partyName(index) : null;
-  return me && state && !ended ? inspirationHeld(state.scenes ?? [], state.actions ?? [], me, partyNames()) : false;
+  if (!me || !state || ended) return false;
+  const whole = inspireLog.room === room;
+  return inspirationHeld(whole ? mergeById(inspireLog.scenes, state.scenes ?? []) : state.scenes ?? [],
+    whole ? mergeById(inspireLog.actions, state.actions ?? []) : state.actions ?? [], me, partyNames());
 }
-function drawInspiration() {
+function drawInspiration(load = true) {
+  if (load) inspireLoad();
   $("inspire-held").hidden = !myInspiration();
   drawInspireDice();
 }
+// Advantage only changes a single d20 (dice.js): no button on damage or healing.
+function singleD20() {
+  const parsed = parseDice($("dice-expression").value.trim() || "d20");
+  const faces = parsed ? parsed.dice.reduce((count, die) => count + die.count, 0) : 0;
+  return Boolean(parsed) && faces === 1 && parsed.dice[0].sides === 20 && parsed.dice[0].sign === 1;
+}
 function drawInspireDice() {
   const button = $("dice-inspire");
-  button.hidden = !myInspiration() || !votePlay() || dice.locked || dice.mode === "advantage";
+  button.hidden = !myInspiration() || !votePlay() || dice.locked || dice.mode === "advantage" || !singleD20();
 }
 $("dice-inspire").onclick = async () => {
   const index = myIndex();
-  if (index === null || !myInspiration()) return;
+  if (index === null || !myInspiration() || !singleD20()) { drawInspireDice(); return; }
   $("dice-inspire").disabled = true;
   try {
     await backend.postAction(room, index, useInspiration($("dice-for-text").value || dice.label || ""));
