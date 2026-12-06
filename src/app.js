@@ -9968,9 +9968,13 @@ const aiDmSeen = new Map(); // action id → when this phone first saw it
 // The switches, the adventure notes and the mark (the last DM turn) are saved
 // in the database, with this phone's storage as a cache the code reads, so
 // any of the host's screens (or the server) picks up where another left off.
-// One driver at a time: an open, visible host screen running the autopilot
-// holds a 30-second lease and renews it; a screen that locks or goes to the
-// background lets it lapse. Locally (no database) this screen always drives.
+// One driver at a time, and it's the server wherever the server autopilot is
+// set up (migration 0037): an open, visible host screen running the autopilot
+// asks for the lease every few seconds but only watches, and gets a 30-second
+// lease (renewed while it stays in view) only as a fallback, when the server
+// isn't set up or hasn't picked the table up in a minute. A screen that locks
+// or goes to the background lets it lapse. Locally (no database) this screen
+// always drives.
 // Each page load is its own screen (never copied from session storage: a
 // duplicated tab inherits that, and two tabs sharing one id would both hold
 // the lease). A page that unloads lets its lease go.
@@ -9979,17 +9983,22 @@ let apMissing = false; // the database has no autopilot functions yet
 let apSkew = 0; // the server's clock minus this phone's
 let apHeld = false; // this screen holds the lease
 let apLease = null; // who holds it ("screen:…", "server"), if anyone
+let apWatching = false; // the server drives: this screen only watches (migration 0037)
 let apBeatAt = 0;
 let apBeating = false;
 let apPushed = false; // this phone's own settings have been offered to the table once
 let apLogSeen = 0; // the newest server log line shown here (server clock)
 const apShared = () => Boolean(backend.autopilotBeat) && isHost && !apMissing;
 const apDrives = () => !apShared() || apHeld;
+// The server is running it (it holds the lease, or this screen was told to
+// watch while it does, between its steps).
+const apServerDrives = () => apLease === "server" || (apWatching && !String(apLease ?? "").startsWith("screen:"));
 // The row from the database: its settings and mark go into this phone's cache.
 function apApply(row) {
   if (!row) { apMissing = true; return; }
   apSkew = Number(row.now) ? Number(row.now) - Date.now() : apSkew;
   if ("held" in row) apHeld = Boolean(row.held);
+  if ("watching" in row) apWatching = Boolean(row.watching);
   apLease = row.lease ?? null;
   const settings = row.settings ?? {};
   if (!Object.keys(settings).length && !apPushed) {
@@ -10088,9 +10097,9 @@ window.addEventListener("pagehide", () => {
 function drawAiDmShared() {
   const note = $("ai-dm-driver");
   if (!note) return;
-  const other = apShared() && aiDmAuto() && !apHeld && apLease;
+  const other = apShared() && aiDmAuto() && !apHeld && (apLease || apWatching);
   note.hidden = !other;
-  if (other) note.textContent = apLease === "server" ? "The server is running the autopilot right now." : "Another of your screens is running the autopilot right now.";
+  if (other) note.textContent = apServerDrives() ? "The server is running the autopilot. This screen follows along." : "Another of your screens is running the autopilot right now.";
 }
 // The hosted room read doesn't say whether a table is a practice table, and
 // its opening "PRACTICE TABLE" update drops out of the latest 30 on a long
@@ -10751,7 +10760,7 @@ function aiDmTick() {
   apBeat();
   // Another screen (or the server) is driving: this one watches.
   if (!apDrives()) {
-    aiDmWaitingFor(apLease === "server" ? "the server is running it while no screen is." : apLease ? "running on another of your screens." : "starting on this screen…");
+    aiDmWaitingFor(apServerDrives() ? "the server is running it; this screen follows along." : apLease ? "running on another of your screens." : "starting on this screen…");
     return;
   }
   const now = Date.now();
