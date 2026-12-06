@@ -35,5 +35,6 @@ test("joining mid-game: the AI DM card offers it, and every add path can bring t
   assert.ok(app.includes('characterDraft = await backend.dmAsk(room, "character"'), "the editor's character tool still works");
   assert.ok(app.includes('joinDraft = await backend.dmAsk(room, "character"'), "the card builds through the same host-only tool");
   assert.ok(app.includes("if (joining.length) steer = arrivalSteer(joining, steer, Boolean(state?.combat));"), "the next DM turn narrates the arrival");
+  assert.ok(app.includes('aiDmTurn($("ai-dm-steer").value.trim(), "➕ "'), "the arrival turn keeps the host's typed steer");
   assert.equal((app.match(/welcomeNewcomer\(/g) ?? []).length, 3, "defined once, called by the roster add and addToTable");
 });

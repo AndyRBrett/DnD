@@ -10256,7 +10256,7 @@ function welcomeNewcomer(member) {
   keepArrivals([...pendingArrivals().filter(entry => entry.name !== member.name), member].slice(-3));
   const who = member.name.replace(/^The /, "");
   if (!state?.combat && !aiDmBusy) {
-    aiDmTurn("", "➕ " + who + " joined: the DM brought them in.");
+    aiDmTurn($("ai-dm-steer").value.trim(), "➕ " + who + " joined: the DM brought them in."); // the host's typed steer goes with it
   } else {
     aiDmLog("➕ " + who + " joined. The DM brings them in on its next turn" + (state?.combat ? " (they roll initiative and go last until they do)." : "."));
   }
