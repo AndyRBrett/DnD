@@ -409,6 +409,7 @@ test("an AI DM turn carries the sheets and secret notes (cached), the newest rol
   const body = JSON.parse(aiDmRequest("k", { scenes, history: "Earlier: the casino.", actions, party: sheetsFor, notes: "The mage is behind the mirror.", prompt: "Make it tense.", table: "Round 1" }).body);
   const blocks = body.messages[0].content;
   assert.equal(body.system, aiDmSystem);
+  assert.equal(body.output_config.effort, "low"); // a DM turn has to come back fast
   assert.equal(body.output_config.format.schema.required.join(), "narration,to,rolls,combat,loot,milestone,journal_quests,journal_npcs,host_note");
   assert.deepEqual(body.output_config.format.schema.properties.combat.required, ["start", "end", "enemies"]);
   assert.match(blocks[0].text, /^CAMPAIGN HISTORY/);

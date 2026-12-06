@@ -1057,7 +1057,7 @@ export function tidyModelText(text) {
 // answers as soon as the rolls it asked for are in, or once a few posts have
 // come in, after a short beat. Patient waits for everyone at the table.
 export const AI_DM_PACES = {
-  quick: { others: 30000, beat: 3000, rollWait: 120000, posts: 3, rollsFirst: true },
+  quick: { others: 30000, beat: 1500, rollWait: 120000, posts: 3, rollsFirst: true },
   normal: { others: 60000, beat: 6000, rollWait: 180000, posts: 4, rollsFirst: true },
   patient: { others: 90000, beat: 12000, rollWait: 180000, posts: Infinity, rollsFirst: false }
 };

@@ -742,7 +742,7 @@ test("the AI DM autopilot answers requested rolls at once and doesn't wait on a 
   assert.equal(aiDmReady({ present, fresh: posted, owed: [{ who: "Roan", label: "Perception", age: 10000 }] }).go, false);
   // ...until it's been owed too long (Quick: 2 minutes).
   assert.equal(aiDmReady({ present, fresh: [{ name: "Arcturus", roll: false, age: 20000 }], owed: [{ who: "Roan", label: "Perception", age: 130000 }] }).go, false); // others not in yet
-  // The rolls it asked for are in: goes after a 3-second beat, without the others.
+  // The rolls it asked for are in: goes after a 1.5-second beat, without the others.
   const rolls = [{ name: "Roan", roll: true, age: 4000 }];
   assert.deepEqual(aiDmReady({ present, fresh: rolls, asked: ["Roan"] }), { go: true, why: "The rolls are in: took a DM turn." });
   assert.match(aiDmReady({ present, fresh: [{ name: "Roan", roll: true, age: 1000 }], asked: ["Roan"] }).wait, /answering in a moment/);

@@ -158,7 +158,8 @@ test("the AI DM's hosted turn is host-only, with its own allowance kept out of t
   assert.ok(dm.indexOf("Only the DM can ask this.") < dm.indexOf("dnd_ai_usage"));
   assert.match(edge, /const AI_DM = -2;/);
   assert.match(dm, /const slot = mode === "run" \? AI_DM : -1;/);
-  assert.match(dm, /character_index=eq\." \+ AI_DM\) >= AI_DM_TABLE_LIMIT/);
+  assert.match(dm, /mode === "run" \? countUsage\("code=eq\." \+ code \+ "&character_index=eq\." \+ AI_DM\)/);
+  assert.match(dm, /if \(dmCount >= AI_DM_TABLE_LIMIT\)/);
   // Players' table and daily counts leave AI DM turns out, in the edge function and in SQL.
   assert.equal((edge.match(/notAiDm\) >= (PLAYER_DAY_LIMIT|TABLE_LIMIT)/g) ?? []).length, 4);
   const sql = await read("supabase/migrations/0022_dnd_ai_dm_allowance.sql");
@@ -558,4 +559,14 @@ test("migration 0033: whispers only to the caller's own character or the host, m
   for (const table of ["dnd_whispers", "dnd_mood"]) assert.match(sql, new RegExp("revoke all on public\\." + table + " from anon, authenticated"));
   assert.match(sql, /revoke all on function public\.dnd_whisper_send\(text, int, text\), public\.dnd_mood_tap\(text, text\), public\.dnd_room_v8\(text\) from public, anon/);
   assert.doesNotMatch(sql, /ufc_|grant (select|insert|update|delete)/i);
+});
+
+test("an AI DM turn doesn't wait on the recap or on its checks one by one", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const edge = await readFile(new URL("../supabase/functions/dnd-advise/index.ts", import.meta.url), "utf8");
+  const dm = edge.slice(edge.indexOf("async function answerDm"));
+  assert.match(dm, /const \[roomResponse, dayCount, dmCount\] = await Promise\.all\(/);
+  assert.ok(dm.indexOf("if (!room.isHost") < dm.indexOf("if (dayCount >= DAY_LIMIT)"), "the counts are acted on only after the host check");
+  assert.match(dm, /if \(mode === "run"\) \{\n      recap = story\.recap;\n      const refreshing = currentRecap\(code, story\)/);
+  assert.match(dm, /EdgeRuntime\?\.waitUntil\(refreshing\)/);
 });
