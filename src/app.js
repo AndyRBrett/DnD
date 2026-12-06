@@ -949,14 +949,20 @@ async function publish(automatic = false) {
 // Phones lock their screens and stop speech recognition when the browser
 // leaves the foreground, so a host on a phone holds a screen wake lock while
 // listening and resumes listening when the tab comes back.
+// The autopilot runs on the host's screen, so that screen holds a wake lock
+// too: a phone that locks itself stops the autopilot until it's picked up.
 let wakeLock;
+let wakeAsking = false;
 let resumeOnReturn = false;
 async function holdScreen() {
-  if (!("wakeLock" in navigator) || document.hidden || wakeLock) return;
+  if (!("wakeLock" in navigator) || document.hidden || wakeLock || wakeAsking) return;
+  wakeAsking = true;
   try {
     wakeLock = await navigator.wakeLock.request("screen");
     wakeLock.addEventListener("release", () => { wakeLock = undefined; });
-  } catch {}
+  } catch {} finally {
+    wakeAsking = false;
+  }
 }
 function releaseScreen() {
   wakeLock?.release().catch(() => {});
@@ -9932,7 +9938,8 @@ $("ai-dm-auto").onchange = () => {
   storage.set(AI_DM_AUTO(), $("ai-dm-auto").checked ? "1" : "0");
   // Starting the autopilot doesn't answer what came before: it waits for new posts.
   if ($("ai-dm-auto").checked && !readJson(AI_DM_MARK(), null)) aiDmMark([]);
-  aiDmLog($("ai-dm-auto").checked ? "Autopilot on." : "Autopilot off.");
+  aiDmLog($("ai-dm-auto").checked ? "Autopilot on. It runs on this screen, so keep this screen open (it stays awake while the autopilot is on)." : "Autopilot off.");
+  if (!$("ai-dm-auto").checked && !listening) releaseScreen();
   if (!$("ai-dm-auto").checked && $("ai-dm-status").textContent.startsWith("Autopilot: ")) $("ai-dm-status").textContent = "";
 };
 const AI_DM_PACE_NOTES = {
@@ -10511,6 +10518,7 @@ function presentNames() {
 // The autopilot: one step per refresh at most, a moment apart.
 function aiDmTick() {
   if (!isHost || ended || !state || aiDmBusy || $("ai-dm").hidden || !aiDmAuto()) return;
+  holdScreen();
   const now = Date.now();
   for (const action of state.actions ?? []) if (!aiDmSeen.has(action.id)) aiDmSeen.set(action.id, now);
   if (!state.combat) aiDmFightSeen = 0;
@@ -10541,7 +10549,12 @@ function aiDmStoryStep(now) {
   // Every roll still owed, from this turn's requests or an earlier one's.
   const owed = (state.party ?? []).flatMap((_, index) => pendingRollAsks(index).filter(({ ask }) => ask.kind !== "attack")
     .map(({ ask, action }) => ({ who: partyName(index) ?? "", label: rollAskLabel(ask), age: age(action) })));
-  const next = aiDmReady({ fresh, owed, asked: mark.asked ?? [], present: [...presentNames()], pace: aiDmPace() });
+  // Who the last DM turn asked to roll, read from the table itself: its roll
+  // requests come after the mark. The screen that didn't take the turn (or
+  // took it on another device) knows them too.
+  const asked = [...new Set([...(mark.asked ?? []), ...(state.actions ?? [])
+    .filter(action => Number(action.id) > mark.after && String(action.text).startsWith("🎲 DM asks")).map(action => action.name)])];
+  const next = aiDmReady({ fresh, owed, asked, present: [...presentNames()], pace: aiDmPace() });
   if (!next.go) {
     aiDmWaitingFor(next.wait);
     return false;

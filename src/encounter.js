@@ -1072,13 +1072,15 @@ export function aiDmReady({ fresh = [], owed = [], asked = [], present = [], pac
   if (!fresh.length) {
     return { go: false, wait: owed.length ? "waiting for " + owed.map(o => short(o.who) + "'s " + o.label).join(", ") + "." : "waiting for the players to act." };
   }
-  const holding = owed.filter(o => o.age < p.rollWait);
+  // A roll still owed holds the turn, unless that player has rolled since
+  // the request (a roll typed under another name still answers it).
+  const rolled = new Set(fresh.filter(post => post.roll).map(post => post.name));
+  const holding = owed.filter(o => o.age < p.rollWait && !rolled.has(o.who));
   if (holding.length) return { go: false, wait: "waiting for " + holding.map(o => short(o.who) + "'s " + o.label).join(", ") + "." };
   const newest = Math.min(...fresh.map(post => post.age));
   const oldest = Math.max(...fresh.map(post => post.age));
   const settle = why => newest >= p.beat ? { go: true, why } : { go: false, wait: why.replace(/:.*/, "") + ": answering in a moment." };
   // The rolls it asked for are all in: answer them now.
-  const rolled = new Set(fresh.filter(post => post.roll).map(post => post.name));
   if (p.rollsFirst && asked.length && asked.every(name => rolled.has(name))) return settle("The rolls are in: took a DM turn.");
   const acted = new Set(fresh.map(post => post.name));
   const quiet = present.filter(name => !acted.has(name));
