@@ -13,7 +13,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -8020,7 +8020,7 @@ function enemyCard(enemy) {
           const askId = reaction ? asked?.id ?? rulingId().slice(-6) : null;
           if (reaction && !asked) turn.reacted = { index, name: reaction.name, id: askId };
           const reactionAmount = reaction?.effect === "half" ? Math.floor(shown.total / 2) : 0;
-          const ruling = { id: rulingId(), hit: landed.id, index, who, source: enemy.name + "'s " + name, crit: outcome === "crit", ...(readRes(index).raging ? { raging: true } : {}),
+          const ruling = { id: rulingId(), hit: landed.id, index, who, source: enemy.name + "'s " + name, crit: outcome === "crit", ...(readRes(index).raging && rageResists(name) ? { raging: true } : {}),
             text: enemy.name + "'s " + name + " → " + verdict.textContent + " · " + shown.total + " damage" + (readRes(index).raging ? " (" + who + " is raging: weapon damage is halved)" : "")
               + (reaction ? " · ⚡ " + who + " may use " + reaction.name + " (asked on their phone)" : ""),
             options: [{ label: "Apply " + shown.total, amount: shown.total, note: "" }, { label: "Half (" + Math.floor(shown.total / 2) + ")", amount: Math.floor(shown.total / 2), note: " (halved)" },
@@ -10547,6 +10547,8 @@ function aiDmTick() {
     if (newest <= aiDmAwait.scene && now < aiDmAwait.until) return;
     aiDmAwait = null;
   }
+  // Out of a fight, a save asked for during it can still come in.
+  if (!state.combat && openRulings().some(ruling => ruling.save && settleRiderSave(ruling))) return;
   if (state.combat ? aiDmFightStep(now) : aiDmStoryStep(now)) aiDmNextStep = Math.max(aiDmNextStep, Date.now() + 1500);
 }
 
@@ -10586,6 +10588,20 @@ let aiDmWaiting = false;
 const RIDER_SAVES_KEY = () => "dnd-rider-saves:" + room; // save rolls that already settled a rider
 const REACTION_WAIT = 60000; // a reaction asked on the target's phone
 const SAVE_WAIT = 120000; // a rider's save asked of the target
+// A rider's save the autopilot asked for, settled by the target's roll once
+// it's posted (in or out of a fight: a late roll after the last enemy fell
+// still counts).
+function settleRiderSave(ruling) {
+  const name = partyName(ruling.index);
+  if (!name || ruling.asked == null) return false;
+  const used = readJson(RIDER_SAVES_KEY(), []);
+  const answer = riderSaveAnswer(state.actions, name, ruling.save, ruling.asked, used);
+  if (!answer) return false;
+  storage.set(RIDER_SAVES_KEY(), JSON.stringify([...used, answer.id].slice(-40))); // one roll settles one rider
+  resolveRuling(ruling.id, answer.result === "failed" ? 0 : 1);
+  aiDmLog(ruling.who + (answer.result === "failed" ? " failed" : " made") + " the " + ruling.save.roll + " (" + ruling.source + ").");
+  return true;
+}
 function aiDmFightStep(now) {
   if (!encounterLoaded) return false;
   // An enemy's attack the app couldn't settle on its own: on autopilot the
@@ -10616,14 +10632,7 @@ function aiDmFightStep(now) {
       aiDmLog("Asked " + ruling.who + " for a " + rollAskLabel(ruling.save) + " (" + ruling.source + ").");
       return true;
     }
-    const used = readJson(RIDER_SAVES_KEY(), []);
-    const answer = riderSaveAnswer(state.actions, name, ruling.save, ruling.asked, used);
-    if (answer) {
-      storage.set(RIDER_SAVES_KEY(), JSON.stringify([...used, answer.id].slice(-40))); // one roll settles one rider
-      resolveRuling(ruling.id, answer.result === "failed" ? 0 : 1);
-      aiDmLog(ruling.who + (answer.result === "failed" ? " failed" : " made") + " the " + ruling.save.roll + " (" + ruling.source + ").");
-      return true;
-    }
+    if (settleRiderSave(ruling)) return true;
   }
   // The fight waits only on this turn: a reaction still being chosen, or a
   // save just asked for (for up to two minutes; after that the fight goes on

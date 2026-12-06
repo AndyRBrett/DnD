@@ -1379,8 +1379,9 @@ test("Run turn lands a hit's extra damage with it, and the autopilot asks for a 
   // A rider with a save: the target is asked to roll it and their roll settles it.
   const step = app.slice(app.indexOf("function aiDmFightStep"), app.indexOf("const call = document.querySelector(\"#hit-list"));
   assert.match(step, /tellTable\(ruling\.index, rollAskText\(ruling\.save\.roll, ruling\.save\.target, ruling\.source\)\)/);
-  assert.match(step, /riderSaveAnswer\(state\.actions, name, ruling\.save, ruling\.asked, used\)/);
-  assert.match(step, /resolveRuling\(ruling\.id, answer\.result === "failed" \? 0 : 1\)/);
+  assert.match(app, /riderSaveAnswer\(state\.actions, name, ruling\.save, ruling\.asked, used\)/);
+  assert.match(app, /resolveRuling\(ruling\.id, answer\.result === "failed" \? 0 : 1\)/);
+  assert.match(step, /if \(settleRiderSave\(ruling\)\) return true;/);
   assert.equal((app.match(/save: riderSave\(rider\)|ruling\.save = riderSave\(rider\)/g) ?? []).length, 2, "both kinds of save rider carry the save");
 });
 
@@ -1417,7 +1418,6 @@ test("on autopilot the AI DM settles every ruling itself; only a player's reacti
   const step = app.slice(app.indexOf("function aiDmFightStep"), app.indexOf("const call = document.querySelector(\"#hit-list"));
   // Rage halves the hit; anything else (an unconfirmed AC, a leftover from an earlier turn) lands as rolled.
   assert.match(step, /const option = ruling\.raging && ruling\.options\?\.\[1\] \? 1 : 0;\s*resolveRuling\(ruling\.id, option\);/);
-  assert.match(app, /crit: outcome === "crit", \.\.\.\(readRes\(index\)\.raging \? \{ raging: true \} : \{\}\)/);
   // A hit whose reaction is being chosen waits (a minute at most), with what it carried.
   assert.match(step, /other\.reaction && other\.hit === ruling\.hit && now - Number\(other\.made \?\? 0\) < REACTION_WAIT\)\) continue;/);
   // The fight waits only on this turn's reaction or a just-asked save (two minutes at most).
@@ -1425,4 +1425,15 @@ test("on autopilot the AI DM settles every ruling itself; only a player's reacti
   assert.match(app, /const REACTION_WAIT = 60000;/);
   assert.match(app, /const SAVE_WAIT = 120000;/);
   assert.ok(!/Waiting for your ruling/.test(step), "never waits on the host's tap");
+});
+
+test("rage halves an enemy's weapon hit on autopilot, not a spell or energy attack; a late save still settles after the fight", async () => {
+  const { rageResists } = await import("../src/encounter.js");
+  for (const name of ["Heavy Crossbow", "Scimitar", "Claw", "Bite", "Sodden Slam", "Brass Rake"]) assert.equal(rageResists(name), true, name);
+  for (const name of ["Fire Bolt", "Life Drain", "Frost Breath", "Cold Lash", "Eldritch Blast", "Ray of Sickness", "Shocking Grasp", "Necrotic Touch"]) assert.equal(rageResists(name), false, name);
+  const { readFile } = await import("node:fs/promises");
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+  assert.match(app, /readRes\(index\)\.raging && rageResists\(name\) \? \{ raging: true \} : \{\}/);
+  const tick = app.slice(app.indexOf("function aiDmTick"), app.indexOf("function aiDmWaitingFor"));
+  assert.match(tick, /if \(!state\.combat && openRulings\(\)\.some\(ruling => ruling\.save && settleRiderSave\(ruling\)\)\) return;/);
 });
