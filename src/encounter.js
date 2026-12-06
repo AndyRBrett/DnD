@@ -401,6 +401,96 @@ export function nextTurn(order, turn, round = 1, direction = 1) {
   return { turn: live[0].key, round };
 }
 
+// ── Enemy turn rules: each enemy takes its turn (its routine, or a ready
+// recharge move) once a round, and only on its own turn while the fight's
+// turn order is running. ran is the round it last took its turn, kept on the
+// enemy's record so every screen and the server see it. Returns "" when the
+// turn may run, otherwise why not (the DM can still overrule it). ──
+// A new fight starts every enemy's turn stamp afresh (a survivor of the last
+// fight that acted in its round 1 mustn't be skipped in this one's).
+export function freshFight(list = []) {
+  return list.map(enemy => {
+    if (!enemy || enemy.ran === undefined) return enemy;
+    const { ran, ...rest } = enemy;
+    return rest;
+  });
+}
+
+export function enemyTurnCheck(enemy, combat, order = []) {
+  if (!enemy || !combat) return "";
+  if ((Number(enemy.hp) || 0) <= 0 && enemy.hp !== undefined) return enemy.name + " is down.";
+  const round = Number(combat.round) || 1;
+  if (Number(enemy.ran) === round) return enemy.name + " already took its turn this round.";
+  const turn = combat.turn;
+  if (turn && turn !== "en:" + enemy.id) {
+    const current = order.find(entry => entry.key === turn);
+    if (current) return "It's " + String(current.name).replace(/^The /, "") + "'s turn, not " + enemy.name + "'s.";
+  }
+  return "";
+}
+
+// Whose turn it is in the fight (an entry of combatOrder), or null when
+// there's no fight or the turn order hasn't started.
+export function fightTurnNow(room, enemies = []) {
+  const combat = room?.combat;
+  if (!combat?.turn) return null;
+  return combatOrder({ ...combat, enemies: publicEnemies(enemies) }, room?.party ?? []).find(entry => entry.key === combat.turn) ?? null;
+}
+
+// The names a narration might call a character by: the full name, without
+// "The", and a last word of its own ("Oslo" for Brother Oslo; not "Dum").
+function callNames(member, party) {
+  const full = String(member?.name ?? "").trim();
+  const bare = full.replace(/^The /, "");
+  const words = bare.split(/\s+/);
+  const last = words.at(-1);
+  const others = party.filter(other => other !== member).flatMap(other => String(other.name).replace(/^The /, "").split(/\s+/));
+  const lastOwn = words.length > 1 && last.length >= 4 && last !== words[0] && !others.includes(last);
+  return [...new Set([full, bare, ...(lastOwn ? [last] : [])])].filter(Boolean);
+}
+const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// A fight narration that ends by calling on someone whose turn it isn't
+// ("Arcturus, your bow is up… What do you do?" on Dum Dum's turn): the
+// closing lines from that call on are cut, and when it's a character's turn
+// they're named instead. current: whose turn it is (fightTurnNow), or null to
+// leave the narration alone. Returns { narration, called } (called: the
+// character wrongly called on, or "").
+export function fixTurnCall(narration, party = [], current = null) {
+  const text = String(narration ?? "");
+  if (!current || !text) return { narration: text, called: "" };
+  let cut = -1;
+  let called = "";
+  for (const member of party) {
+    if (current.kind === "pc" && current.name === member.name) continue;
+    for (const name of callNames(member, party)) {
+      const call = new RegExp("(^|[.!?…][\"”’)]?\\s+)" + escapeRegex(name) + ",\\s", "g");
+      for (const match of text.matchAll(call)) {
+        const at = match.index + match[1].length;
+        // Only a closing call: at most two sentences from it to the end.
+        const after = text.slice(at).trim();
+        if ((after.match(/[.!?…]+["”’)]?(\s|$)/g) ?? []).length > 2) continue;
+        if (cut < 0 || at < cut) { cut = at; called = member.name; }
+      }
+    }
+  }
+  if (cut < 0) return { narration: text, called: "" };
+  let kept = text.slice(0, cut).trim();
+  if (current.kind === "pc") kept = (kept ? kept + " " : "") + String(current.name).replace(/^The /, "") + ", it's your turn.";
+  return { narration: kept || text, called };
+}
+
+// TABLE STATE's fight line: the round, whose turn it is, and who's next, so
+// the AI DM calls on the right one.
+export function fightTurnLine(combat, order = []) {
+  const current = order.find(entry => entry.key === combat?.turn);
+  if (!current) return "Fight: round " + (combat?.round ?? 1) + ", turn order not started";
+  const live = order.filter(entry => entry.status !== "down" || entry === current);
+  const next = live[(live.indexOf(current) + 1) % live.length];
+  return "Fight: round " + combat.round + ", " + current.name + "'s turn" + (current.kind === "enemy" ? " (an enemy: the app runs it)" : "")
+    + (next && next !== current ? "; then " + next.name : "");
+}
+
 // Which turn comes after the current one (for the "you're up next" heads-up).
 export function upNext(order, turn) {
   const at = order.findIndex(entry => entry.key === turn);

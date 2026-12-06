@@ -13,7 +13,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -7423,7 +7423,7 @@ async function toggleCombat() {
       drawCombat();
     } else {
       // Enemies who haven't rolled get initiative now.
-      enemies = enemies.map(enemy => enemy.initiative === null
+      enemies = freshFight(enemies).map(enemy => enemy.initiative === null
         ? { ...enemy, initiative: roll("d20" + (enemy.init >= 0 ? "+" : "") + enemy.init).total } : enemy);
       saveEncounter(); // keeps the rolls with the table too
       storage.set("dnd-combat-start:" + room, String(Math.max(0, ...(state.actions ?? []).map(action => Number(action.id) || 0))));
@@ -7692,6 +7692,13 @@ function setSpent(id, spent) {
   const now = enemies.find(enemy => enemy.id === id);
   if (!now || JSON.stringify(now.spent ?? []) === JSON.stringify(spent)) return;
   enemies = enemies.map(enemy => enemy.id === id ? { ...enemy, spent } : enemy);
+  saveEncounter();
+}
+// The round an enemy took its turn (enemyTurnCheck), with what its turn used up.
+function setTurnTaken(id, spent, round) {
+  const now = enemies.find(enemy => enemy.id === id);
+  if (!now) return;
+  enemies = enemies.map(enemy => enemy.id === id ? { ...enemy, spent, ran: round } : enemy);
   saveEncounter();
 }
 function markSpent(id, attackIndex) {
@@ -8190,12 +8197,22 @@ function enemyCard(enemy) {
         result.hidden = false;
         return;
       }
+      // Once a round, on its own turn: a second tap (or a screen that's
+      // behind) would roll the whole routine again. The DM can overrule.
+      const latest = enemies.find(other => other.id === enemy.id) ?? enemy;
+      const blocked = state?.combat ? enemyTurnCheck(latest, state.combat, combatOrder(state.combat, state.party ?? [])) : "";
+      if (blocked && !confirmTap(run, "Tap again: run it anyway")) {
+        result.replaceChildren(Object.assign(document.createElement("strong"), { className: "verdict", textContent: blocked }));
+        result.hidden = false;
+        return;
+      }
       const index = Number(choice);
       const who = partyName(index).replace(/^The /, "");
       const auto = { rolls: [], damage: 0, open: false };
       const parts = [];
-      const plan = planTurn(enemies.find(other => other.id === enemy.id) ?? enemy);
-      setSpent(enemy.id, plan.spent);
+      const plan = planTurn(latest);
+      if (state?.combat) setTurnTaken(enemy.id, plan.spent, Number(state.combat.round) || 1);
+      else setSpent(enemy.id, plan.spent);
       const rechargeNote = plan.rolls.map(entry => "🎲 " + entry.name + " recharge: " + entry.die + (entry.back ? ", it's back!" : ", not yet")).join("; ");
       if (rechargeNote) parts.push(element("p", "fineprint", rechargeNote));
       for (const [entry, times] of plan.picks) {
@@ -9801,9 +9818,7 @@ function dmTableState() {
   const lines = [];
   const combat = state?.combat;
   if (combat) {
-    const order = liveOrder();
-    const current = order.find(entry => entry.key === combat.turn);
-    lines.push("Fight: round " + combat.round + (current ? ", " + current.name + "'s turn" : ", turn order not started"));
+    lines.push(fightTurnLine(combat, liveOrder()));
   } else lines.push("No fight right now.");
   for (const [index, member] of (state?.party ?? []).entries()) {
     const record = state.hp?.[member.name];
@@ -10284,6 +10299,12 @@ async function aiDmTurn(steer = "", why = "") {
     const turn = await backend.dmAsk(room, "run", steer, table.slice(0, 3000), $("ai-dm-notes").value);
     answered = true;
     turn.narration = tidyModelText(turn.narration) || turn.narration;
+    // In a fight, the narration only calls on whoever's turn it is.
+    const turnCall = fixTurnCall(turn.narration, state?.party ?? [], fightTurnNow(state, enemies));
+    if (turnCall.called) {
+      turn.narration = turnCall.narration;
+      aiDmLog("The DM called on " + turnCall.called.replace(/^The /, "") + " out of turn; that line was left out.");
+    }
     turn.hostNote = tidyModelText(turn.hostNote);
     await backend.postScene(room, turn.to.length ? addressScene(turn.narration, turn.to) : turn.narration);
     const callOut = [];
