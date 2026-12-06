@@ -921,9 +921,18 @@ export async function refreshRecap(apiKey, scenes, actions, recap = null, party 
 export const aiDmSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["narration", "to", "rolls", "combat", "loot", "milestone", "journal_quests", "journal_npcs", "host_note"],
+  required: ["narration", "to", "rolls", "combat", "loot", "milestone", "journal_quests", "journal_npcs", "nemesis", "host_note"],
   properties: {
     narration: { type: "string" },
+    nemesis: {
+      type: "object",
+      additionalProperties: false,
+      required: ["name", "note", "grudge", "escaped", "beaten", "taunt_to", "taunt"],
+      properties: {
+        name: { type: "string" }, note: { type: "string" }, grudge: { type: "string" },
+        escaped: { type: "boolean" }, beaten: { type: "boolean" }, taunt_to: { type: "string" }, taunt: { type: "string" }
+      }
+    },
     journal_quests: {
       type: "array",
       items: {
@@ -991,6 +1000,7 @@ export const aiDmSystem = [
   "loot is usually empty. When the party wins a fight, searches somewhere worth searching, or is rewarded, give what they find: things that fit the story and the enemies, sized for the party's level (mostly coins, gems and consumables such as potions or scrolls; now and then a minor magic item; rarely more). Each item goes to one character by exact name from THE PARTY (spread them around); item is its short name (\"Potion of Healing\", \"38 gold pieces\"); detail is one plain sentence on what it does in play (\"Action: drink to regain 2d4+2 HP\"), or what it is worth. Mention the find in narration. Never take anything away.",
   "milestone is usually an empty string. When the party completes something that matters to the story (a quest done, a villain beaten, a secret uncovered), it is one short sentence naming it, so the host can decide on a level-up.",
   "The party's journal is in TABLE STATE (QUESTS OPEN, QUESTS DONE, NPCS MET): keep names, goals and people consistent with it. journal_quests is usually empty: add a quest (a short title, and a one-line note) when the party takes on a real goal, and repeat an open quest's exact title with done true when they complete it. journal_npcs is usually empty: add someone who matters when the party first meets them (name, one line on who they are or what they want, where), or repeat a known name to update what the party now knows or where they are. Never put secrets the party hasn't learned in the journal: the players read it.",
+  "nemesis: the campaign's one recurring villain, who escapes, remembers and comes back stronger. Every field is usually empty (strings \"\", booleans false). When TABLE STATE has no NEMESIS line and the party makes a real enemy who matters (a boss or lieutenant who survives, or a villain they cross), name them once in nemesis.name with a one-line note of what the party knows about them. Once a NEMESIS line is there, put their exact name in nemesis.name whenever you fill any other nemesis field. grudge: one short line when the party does something this villain will remember (\"Oslo burned their ledger\"). If the nemesis drops to 0 HP (Down in TABLE STATE) and it isn't the story's finale, they escape instead of dying: narrate the getaway and set escaped true. Each time they return, build them stronger: about one CR higher per escape, a new trick, and one more legendary action per escape (up to 3), still fair for THE PARTY. beaten is true only when the party ends them for good. taunt_to and taunt: only when the NEMESIS line says Taunt ready, and only now and then, one or two sentences the nemesis whispers to one character (taunt_to, an exact name from THE PARTY) about something on their Remembers list; the app posts it privately to that player, so never repeat it in narration.",
   "TABLE STATE may begin with a DIFFICULTY line set by the host: follow it for DCs, how big fights are, how cleverly enemies fight, and how costly failure is.",
   "If HOST SAYS appears, follow that direction for this turn.",
   "Use the character sheets for what each character can do and their skills. Use standard 5th edition rules; the host can overrule you.",
@@ -1068,5 +1078,9 @@ export async function readAiDm(response, party = [], onUsage) {
     npcs: (Array.isArray(answer.journal_npcs) ? answer.journal_npcs : []).slice(0, 6)
       .map(entry => ({ name: flat(entry.name, 60), note: flat(entry.note, 200), where: flat(entry.where, 80) })).filter(entry => entry.name)
   };
-  return { narration, to: to.length < names.length ? to : [], rolls, combat, loot, milestone: flat(answer.milestone, 200), journal, hostNote: String(answer.host_note ?? "").trim().slice(0, 800) };
+  const foe = answer.nemesis ?? {};
+  const nemesis = { name: flat(foe.name, 60), note: flat(foe.note, 200), grudge: flat(foe.grudge, 120), escaped: foe.escaped === true, beaten: foe.beaten === true };
+  if (nemesis.name || nemesis.grudge || nemesis.escaped || nemesis.beaten) journal.nemesis = nemesis;
+  const taunt = named(foe.taunt_to) && flat(foe.taunt, 240) ? { to: named(foe.taunt_to), text: flat(foe.taunt, 240) } : null;
+  return { narration, to: to.length < names.length ? to : [], rolls, combat, loot, milestone: flat(answer.milestone, 200), journal, taunt, hostNote: String(answer.host_note ?? "").trim().slice(0, 800) };
 }

@@ -15,7 +15,7 @@ import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -3814,7 +3814,7 @@ async function saveJournal(next) {
   }
 }
 function drawJournal() {
-  const empty = !journal || (!journal.quests.length && !journal.npcs.length);
+  const empty = !journal || (!journal.quests.length && !journal.npcs.length && !journal.nemesis);
   $("journal").hidden = !journal || (empty && !isHost) || ended;
   if ($("journal").hidden) return;
   $("journal-quest-form").hidden = !isHost;
@@ -3845,7 +3845,35 @@ function drawJournal() {
     if (isHost) item.append(remove("Remove " + npc.name, () => saveJournal({ ...journal, npcs: journal.npcs.filter(entry => entry.id !== npc.id) })));
     return item;
   }) : [element("li", "fineprint", "Nobody yet.")]));
+  drawNemesis(remove);
 }
+// The nemesis card: who they are, how often they've escaped and what they
+// remember. Players see it once there is one; the host can name one or
+// retire them.
+function drawNemesis(remove) {
+  const nemesis = cleanNemesis(journal?.nemesis);
+  $("journal-nemesis-box").hidden = !nemesis && !isHost;
+  $("journal-nemesis-form").hidden = !isHost || Boolean(nemesis && !nemesis.beaten);
+  if (!nemesis) {
+    $("journal-nemesis").replaceChildren(element("li", "fineprint", "No nemesis yet. The AI DM picks one when a villain escapes the party, or name one here."));
+    return;
+  }
+  const item = element("li", nemesis.beaten ? "is-done" : "");
+  const text = element("span", "", (nemesis.beaten ? "☠️ " : "") + nemesis.name + (nemesis.note ? ": " + nemesis.note : "")
+    + " · " + (nemesis.beaten ? "beaten for good" : "escaped " + nemesis.escapes + (nemesis.escapes === 1 ? " time" : " times")));
+  for (const grudge of nemesis.grudges) text.append(element("span", "journal-nemesis-grudge", "Remembers: " + grudge));
+  item.append(text);
+  if (isHost) item.append(remove("Retire " + nemesis.name, () => { const { nemesis: _gone, ...rest } = journal; saveJournal(rest); }));
+  $("journal-nemesis").replaceChildren(item);
+}
+$("journal-nemesis-form").onsubmit = event => {
+  event.preventDefault();
+  const name = $("journal-nemesis-name").value.trim();
+  if (!name || !journal) return;
+  const note = $("journal-nemesis-note").value;
+  for (const id of ["journal-nemesis-name", "journal-nemesis-note"]) $(id).value = "";
+  saveJournal(mergeJournal(journal, { nemesis: { name, note } }).journal);
+};
 $("journal-quest-form").onsubmit = event => {
   event.preventDefault();
   const title = $("journal-quest").value.trim();
@@ -10556,7 +10584,8 @@ async function aiDmTurn(steer = "", why = "") {
   const asked = [];
   try {
     const prevMark = readJson(AI_DM_MARK(), null);
-    const table = [AI_DM_DIFFICULTIES[aiDmDifficulty()], state.combat ? "" : aiDmSpotlight(), dmTableState(), journal ? journalLines(journal, 1200) : ""].filter(Boolean).join("\n");
+    const tauntReady = nemesisTauntReady(journal, state?.scenes ?? [], state?.combat ?? null);
+    const table = [AI_DM_DIFFICULTIES[aiDmDifficulty()], state.combat ? "" : aiDmSpotlight(), dmTableState(), journal ? journalLines(journal, 1200, tauntReady) : ""].filter(Boolean).join("\n");
     const turn = await backend.dmAsk(room, "run", steer, table.slice(0, 3000), $("ai-dm-notes").value);
     answered = true;
     turn.narration = tidyModelText(turn.narration) || turn.narration;
@@ -10568,6 +10597,11 @@ async function aiDmTurn(steer = "", why = "") {
     }
     turn.hostNote = tidyModelText(turn.hostNote);
     await backend.postScene(room, turn.to.length ? addressScene(turn.narration, turn.to) : turn.narration);
+    const taunt = tauntReady && turn.taunt ? nemesisTauntScene(journal?.nemesis, turn.taunt.to, turn.taunt.text) : "";
+    if (taunt) {
+      await backend.postScene(room, taunt).catch(() => null);
+      aiDmLog("🦹 Whispered to " + turn.taunt.to.replace(/^The /, "") + ".");
+    }
     const callOut = [];
     for (const roll of turn.rolls) {
       const index = (state?.party ?? []).findIndex(member => member.name === roll.character);
@@ -10586,7 +10620,7 @@ async function aiDmTurn(steer = "", why = "") {
       ...(turn.hostNote ? [element("blockquote", "", "Only you see this: " + turn.hostNote)] : []));
     $("ai-dm-out").hidden = false;
     if (turn.loot?.length) await aiDmLoot(turn.loot);
-    if (journal && (turn.journal?.quests?.length || turn.journal?.npcs?.length)) {
+    if (journal && (turn.journal?.quests?.length || turn.journal?.npcs?.length || turn.journal?.nemesis)) {
       const merged = mergeJournal(journal, turn.journal);
       if (merged.changed) {
         await saveJournal(merged.journal);
@@ -10609,7 +10643,9 @@ async function aiDmTurn(steer = "", why = "") {
     const after = await backend.room(room).catch(() => null);
     const posted = (after?.scenes ?? []).filter(scene => Number(scene.id) > lastScene && String(scene.text).includes(turn.narration.trim().slice(0, 40))).at(-1);
     const requests = (after?.actions ?? []).filter(action => Number(action.id) > seen && String(action.text).startsWith("🎲 DM asks") && asked.includes(action.name));
-    storage.set(AI_DM_LAST(), JSON.stringify({ scene: posted?.id ?? null, actions: requests.map(action => action.id), seen: prevMark }));
+    // The nemesis's whisper, if this turn sent one, comes off with it.
+    const whisper = taunt ? (after?.scenes ?? []).filter(scene => Number(scene.id) > lastScene && String(scene.text).includes(taunt.slice(Math.max(0, taunt.indexOf(NEMESIS_MARK))).slice(0, 60))).at(-1) : null;
+    storage.set(AI_DM_LAST(), JSON.stringify({ scene: posted?.id ?? null, extra: whisper ? [whisper.id] : [], actions: requests.map(action => action.id), seen: prevMark }));
     $("ai-dm-undo").hidden = !posted;
     if (why) aiDmLog(why);
     $("ai-dm-status").textContent = aiDmAuto() ? "Autopilot is on: the next turn comes when everyone has acted." : "Done. When the players have acted or rolled, tap DM, go again.";
@@ -10659,6 +10695,11 @@ $("ai-dm-undo").onclick = async () => {
     if (last.scene !== null && (now.scenes ?? []).some(scene => String(scene.id) === String(last.scene))) await backend.deleteScene(room, last.scene);
     last.scene = null;
     save();
+    for (const id of [...(last.extra ?? [])]) {
+      if ((now.scenes ?? []).some(scene => String(scene.id) === String(id))) await backend.deleteScene(room, id);
+      last.extra = last.extra.filter(other => other !== id);
+      save();
+    }
     for (const id of [...(last.actions ?? [])]) {
       if (backend.deleteAction && (now.actions ?? []).some(action => String(action.id) === String(id))) await backend.deleteAction(room, id);
       last.actions = last.actions.filter(other => other !== id);

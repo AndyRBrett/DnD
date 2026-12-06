@@ -912,6 +912,7 @@ body.in-combat .card-link{display:block}
 .journal-list button{min-height:0;padding:4px 8px;font-size:.8rem}
 .journal-form{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .journal-form input{flex:1 1 140px;min-width:0}
+.journal-nemesis-grudge{display:block;font-size:.85rem;opacity:.8}
 
 /* Effect timers (Combat tab and TV) and the TV's zone map. */
 .effect-timers,.board-effects{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
