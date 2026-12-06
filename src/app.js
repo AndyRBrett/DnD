@@ -14,7 +14,7 @@ import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from ".
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
 import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
-import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening } from "./campaign.js";
+import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
 const HIDDEN_OPTION = { name: "Hidden or unseen", mode: "advantage", lasts: "attack", hidden: true,
@@ -608,8 +608,7 @@ function drawRoster(playing = null) {
   // A table started before a character joined the campaign (JPeso) can add
   // them from the roster, up to eight; a new game can add the ready-made
   // heroes too.
-  const here = new Set(state.party.map(member => member.name));
-  const missing = [...starterParty, ...(isNewGame() ? heroes : [])].filter(member => !here.has(member.name));
+  const missing = joinable();
   if (missing.length && state.party.length < 8) {
     const row = document.createElement("div");
     row.className = "action-row roster-add";
@@ -624,6 +623,7 @@ function drawRoster(playing = null) {
           await backend.saveParty(room, [...state.party.map(({ name, role, moves }) => ({ name, role, moves })), { name: member.name, role: member.role, moves: member.moves }]);
           $("notice").textContent = member.name + " joined the table.";
           await sync();
+          welcomeNewcomer({ name: member.name, role: member.role });
         } catch (error) {
           add.disabled = false;
           $("notice").textContent = /five characters/i.test(error.message) ? "Adding a sixth character needs the latest database update (migration 0019)." : error.message;
@@ -780,6 +780,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   // A character added or removed shifts the list: keep playing the same one.
   const playing = rosterChanged && previous ? previous.party?.[Number($("character").value)]?.name ?? null : null;
   if (rosterChanged || hostChanged) drawRoster(playing);
+  if (rosterChanged || hostChanged) drawJoin();
   // After drawRoster: it restores which character this phone plays, which
   // decides the split-party updates it heard.
   if (!boardMode && !cached) catchUp(fresh);
@@ -10003,6 +10004,9 @@ async function aiDmLoot(loot, log = aiDmLog) {
 async function aiDmTurn(steer = "", why = "") {
   if (aiDmBusy) return false;
   aiDmBusy = true;
+  // Characters who just joined: this turn brings them in.
+  const joining = pendingArrivals().filter(entry => (state?.party ?? []).some(member => member.name === entry.name));
+  if (joining.length) steer = arrivalSteer(joining, steer, Boolean(state?.combat));
   const button = $("ai-dm-form").querySelector("button[type=submit]");
   button.disabled = true;
   $("ai-dm-status").textContent = "The AI DM is reading the table (up to a minute)…";
@@ -10048,6 +10052,7 @@ async function aiDmTurn(steer = "", why = "") {
       aiDmLog("The enemies gave up: fight over.");
     }
     $("ai-dm-steer").value = "";
+    if (joining.length) keepArrivals(pendingArrivals().filter(entry => !joining.includes(entry)));
     await sync();
     aiDmMark(asked, seen);
     // What this turn posted, for Undo: its update and its roll requests,
@@ -10171,6 +10176,7 @@ function drawCharacterMaker() {
   if (state?.party?.length && !$("char-level").dataset.edited) $("char-level").value = String(partyLevel());
   $("char-add").disabled = (state?.party?.length ?? 0) >= 8;
   $("char-add").textContent = (state?.party?.length ?? 0) >= 8 ? "The table is full (eight characters)" : "Add to this table";
+  drawJoin();
 }
 $("char-level").oninput = () => { $("char-level").dataset.edited = "1"; };
 $("char-go").onclick = async () => {
@@ -10195,25 +10201,129 @@ $("char-go").onclick = async () => {
 };
 $("char-add").onclick = async () => {
   if (!characterDraft || (state?.party?.length ?? 0) >= 8) return;
-  // A name already at the table gets the next free numeral (II, III, …): HP,
-  // resources and sheets are all kept by name.
-  const taken = new Set(state.party.map(member => member.name.toLowerCase()));
-  const numerals = ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX"];
-  const name = [characterDraft.name, ...numerals.map(numeral => characterDraft.name + " " + numeral)].find(option => !taken.has(option.toLowerCase()));
   $("char-add").disabled = true;
   try {
-    await backend.saveParty(room, [...state.party.map(({ name, role, moves }) => ({ name, role, moves })), { name, role: characterDraft.role, moves: characterDraft.moves }]);
-    await sync();
-    const index = state.party.findIndex(member => member.name === name);
-    if (index >= 0 && hpAvailable()) await backend.setHp(room, index, { hp: characterDraft.hp, max: characterDraft.hp, temp: 0, ac: characterDraft.ac }).catch(() => {});
+    const name = await addToTable(characterDraft);
     $("char-status").textContent = name + " joined the table. Players pick them from the character list.";
     $("char-out").hidden = true;
     characterDraft = null;
-    await sync();
   } catch (error) {
-    $("char-status").textContent = /five characters/i.test(error.message) ? "Adding a sixth character needs the latest database update (migration 0019)." : error.message;
+    $("char-status").textContent = joinError(error);
   } finally {
     drawCharacterMaker();
+  }
+};
+
+// ── Joining mid-game: from the AI DM card, so a host running the autopilot
+// never has to leave it. A ready-made character is one tap; a new one is
+// Claude's character tool. Either way the AI DM can narrate the arrival on
+// its next turn (straight away out of a fight, if it isn't mid-turn). ──
+// Who can still join: the roster (a table started before someone joined the
+// campaign) and, at a new game, the ready-made heroes.
+function joinable() {
+  const here = new Set((state?.party ?? []).map(member => member.name));
+  return [...starterParty, ...(isNewGame() ? heroes : [])].filter(member => !here.has(member.name));
+}
+const joinError = error => /five characters/i.test(error.message) ? "Adding a sixth character needs the latest database update (migration 0019)." : error.message;
+// Adds one character (a Claude draft or a ready-made sheet) under a free
+// name, sets a draft's HP and AC, and returns the name used.
+async function addToTable(member) {
+  const fresh = await backend.room(room).catch(() => null);
+  const party = (fresh?.party ?? state.party).map(({ name, role, moves }) => ({ name, role, moves }));
+  if (party.length >= 8) throw new Error("The table is full (eight characters).");
+  const name = freeName(member.name, party);
+  await backend.saveParty(room, [...party, { name, role: member.role, moves: member.moves }]);
+  await sync();
+  const index = state.party.findIndex(entry => entry.name === name);
+  if (index >= 0 && Number(member.hp) > 0 && hpAvailable()) {
+    await backend.setHp(room, index, { hp: member.hp, max: member.hp, temp: 0, ac: member.ac }).catch(() => {});
+    await sync();
+  }
+  welcomeNewcomer({ name, role: member.role, backstory: member.backstory });
+  return name;
+}
+// Arrivals the AI DM hasn't narrated yet, kept per table so a reload keeps them.
+const ARRIVALS = () => "dnd-arrivals:" + room;
+const JOIN_ARRIVE = "dnd-join-arrive";
+let arrivals = null;
+const pendingArrivals = () => (arrivals ??= (readJson(ARRIVALS(), []) ?? []).filter(entry => entry && entry.name));
+function keepArrivals(list) {
+  arrivals = list;
+  storage.set(ARRIVALS(), JSON.stringify(list));
+}
+function welcomeNewcomer(member) {
+  if (!isHost || !state?.ai || !aiDmEnabled() || storage.get(JOIN_ARRIVE) === "0") return;
+  keepArrivals([...pendingArrivals().filter(entry => entry.name !== member.name), member].slice(-3));
+  const who = member.name.replace(/^The /, "");
+  if (!state?.combat && !aiDmBusy) {
+    aiDmTurn("", "➕ " + who + " joined: the DM brought them in.");
+  } else {
+    aiDmLog("➕ " + who + " joined. The DM brings them in on its next turn" + (state?.combat ? " (they roll initiative and go last until they do)." : "."));
+  }
+}
+let joinDraft = null;
+function drawJoin() {
+  if (!isHost || !state) return;
+  const full = (state.party?.length ?? 0) >= 8;
+  const ready = full ? [] : joinable();
+  $("join-ready").replaceChildren(...ready.map(member => {
+    const add = element("button", "ghost", "Add " + member.name);
+    add.type = "button";
+    add.title = member.role;
+    add.onclick = async () => {
+      add.disabled = true;
+      try {
+        const name = await addToTable(member);
+        $("join-status").textContent = name + " joined the game. They pick " + name.replace(/^The /, "") + " from the character list on their phone.";
+      } catch (error) {
+        add.disabled = false;
+        $("join-status").textContent = joinError(error);
+      }
+    };
+    return add;
+  }));
+  $("join-ready").hidden = !ready.length;
+  if (state.party?.length && !$("join-level").dataset.edited) $("join-level").value = String(partyLevel());
+  $("join-go").disabled = full;
+  $("join-add").disabled = full;
+  $("join-add").textContent = full ? "The table is full (eight characters)" : "Add them to the game";
+  $("join-arrive").checked = storage.get(JOIN_ARRIVE) !== "0";
+}
+$("join-arrive").onchange = () => storage.set(JOIN_ARRIVE, $("join-arrive").checked ? "1" : "0");
+$("join-level").oninput = () => { $("join-level").dataset.edited = "1"; };
+$("join-go").onclick = async () => {
+  const concept = $("join-concept").value.trim();
+  if (!concept) { $("join-status").textContent = "Describe the character first, or tap a ready-made one."; return; }
+  const level = Math.max(1, Math.min(20, Math.round(Number($("join-level").value) || partyLevel())));
+  $("join-go").disabled = true;
+  $("join-status").textContent = "Claude is building the sheet (up to a minute). The game keeps going meanwhile.";
+  try {
+    joinDraft = await backend.dmAsk(room, "character", "Level " + level + ". " + concept, "");
+    $("join-name").textContent = joinDraft.name;
+    $("join-role").textContent = joinDraft.role + " · " + joinDraft.hp + " HP";
+    $("join-backstory").textContent = joinDraft.backstory;
+    $("join-moves").textContent = joinDraft.moves;
+    $("join-out").hidden = false;
+    $("join-status").textContent = "Look it over, then add them.";
+  } catch (error) {
+    $("join-status").textContent = error.message;
+  } finally {
+    drawJoin();
+  }
+};
+$("join-add").onclick = async () => {
+  if (!joinDraft) return;
+  $("join-add").disabled = true;
+  try {
+    const name = await addToTable(joinDraft);
+    $("join-status").textContent = name + " joined the game. They pick " + name.replace(/^The /, "") + " from the character list on their phone.";
+    $("join-out").hidden = true;
+    $("join-concept").value = "";
+    joinDraft = null;
+  } catch (error) {
+    $("join-status").textContent = joinError(error);
+  } finally {
+    drawJoin();
   }
 };
 

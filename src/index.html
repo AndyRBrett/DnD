@@ -796,6 +796,23 @@
                 </div>
               </div>
             </details>
+            <details id="ai-dm-join" class="ai-dm-new">
+              <summary>➕ Add a character mid-game</summary>
+              <p class="fineprint">Someone new at the table? Add them without stopping the game. They pick the character on their phone, and the DM works them into the scene (in a fight, they roll initiative and go last until they do).</p>
+              <div id="join-ready" class="action-row roster-add" hidden></div>
+              <textarea id="join-concept" rows="2" maxlength="400" aria-label="New character's concept" placeholder="Or describe one: a dwarf cleric who owes the casino money; gruff, loyal, terrible at cards."></textarea>
+              <label class="ai-dm-pace">Level <input id="join-level" type="number" min="1" max="20" inputmode="numeric"></label>
+              <button id="join-go" class="ghost" type="button">Build them with Claude</button>
+              <div id="join-out" class="dm-ask-out" hidden>
+                <h3 id="join-name"></h3>
+                <p id="join-role" class="fineprint"></p>
+                <p id="join-backstory"></p>
+                <details><summary>Their sheet</summary><pre id="join-moves" class="char-moves"></pre></details>
+                <button id="join-add" class="cta" type="button">Add them to the game</button>
+              </div>
+              <label class="check"><input type="checkbox" id="join-arrive" checked> The DM narrates their arrival</label>
+              <p id="join-status" class="fineprint" role="status"></p>
+            </details>
             <label class="check"><input type="checkbox" id="ai-dm-follow"> This phone plays the whole party: in a fight, switch to whoever's turn it is</label>
             <label class="check"><input type="checkbox" id="ai-dm-auto"> Autopilot: take DM turns when everyone has acted, and run fights</label>
             <label class="ai-dm-pace">Difficulty
