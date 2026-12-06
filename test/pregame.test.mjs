@@ -23,6 +23,8 @@ test("the SQL only reads, and rolls back the screen read", async () => {
   assert.match(sql, /offset 0\) first_read/, "timed after the screen's read, not before");
   assert.match(sql, /settings/);
   assert.match(sql, /jobname = 'dnd_autopilot'/);
+  // Ask Claude's allowance counts everything but AI DM turns (DM tools too), as dnd-advise does.
+  assert.match(sql, /'players_used', \(select count\(\*\) from public\.dnd_ai_usage where code = '[0-9a-f]+' and character_index <> -2\)/);
   assert.doesNotMatch(sql, /\b(insert|update|delete|truncate|drop|alter|create|grant|http_post|net\.http|vault\.create|cron\.schedule|cron\.unschedule)\b/i);
   assert.doesNotMatch(sql, /dnd-advise|anthropic|claude/i, "no Claude calls");
   // The screen read matches what the app calls.
@@ -40,7 +42,8 @@ test("a ready table reports ready", () => {
   assert.match(text, /✅ Server autopilot is on/);
   assert.match(text, /✅ Screens get the newest update in 47 ms/);
   assert.match(text, /✅ The sweep reached dnd-advise 361 times in the last hour \(2 refused\)\./);
-  assert.match(text, /✅ AI DM turns left: 157 of 250\. Ask Claude left: 136 of 150\./);
+  assert.match(text, /✅ AI DM turns left: 157 of 250\./);
+  assert.match(text, /✅ Ask Claude and DM tools left: 136 of 150\./);
   assert.match(text, /No Claude calls were made; nothing at the table was changed\.$/);
   assert.doesNotMatch(text, /❌|⚠️/);
 });
@@ -65,6 +68,10 @@ test("each other problem is named", () => {
   assert.match(checks({ ...ready, sweep_bad_1h: 40 })[0], /^40 of 361 sweep calls to dnd-advise were refused/);
   assert.match(checks({ ...ready, sweep_last: { status: 500 } })[0], /the latest one too \(500\)/);
   assert.match(checks({ ...ready, ai_dm_used: 240 })[0], /AI DM turns left: 10 of 250/);
+  // The players' allowance is checked on its own: used up is something to fix.
+  const spent = pregameChecks({ ...ready, players_used: 150 }).find(check => /Ask Claude/.test(check.text));
+  assert.deepEqual(spent, { ok: false, text: "Ask Claude and DM tools left: 0 of 150." });
+  assert.match(pregameReport({ ...ready, players_used: 150 }), /1 thing needs fixing/);
   assert.match(checks({ ...ready, ai_on: false })[0], /AI DM is off/);
   assert.match(checks({ ...ready, screen: { ...ready.screen, newest: 470 } })[0], /refresh is behind: it shows update 470, the table has 471/);
   assert.match(checks({ ...ready, screen: { ...ready.screen, ms: 1500 } })[0], /slower than 800 ms/);
@@ -76,12 +83,19 @@ test("each other problem is named", () => {
 
 test("the public side makes no Claude call, and a blocked connection is 'not checked'", async () => {
   const seen = [];
-  const fake = async (url, init = {}) => { seen.push([url, init.method ?? "GET"]); return { status: url.includes("dnd-advise") ? 204 : 200, headers: { get: () => null } }; };
-  const pub = await publicChecks(fake);
+  const fake = (allow = "https://andyrbrett.github.io") => async (url, init = {}) => {
+    seen.push([url, init.method ?? "GET"]);
+    return { status: url.includes("dnd-advise") ? 204 : 200, headers: { get: name => name === "access-control-allow-origin" && url.includes("dnd-advise") ? allow : null } };
+  };
+  const pub = await publicChecks(fake());
   assert.deepEqual(seen.map(([, method]) => method), ["GET", "OPTIONS"], "only a page load and a preflight");
+  seen.length = 0;
   const text = pregameReport(ready, pub);
   assert.match(text, /✅ The site loads/);
   assert.match(text, /✅ dnd-advise is up/);
+  // Up, but not letting the site's pages call it.
+  const wrong = pregameReport(ready, await publicChecks(fake("http://localhost:4173")));
+  assert.match(wrong, /❌ dnd-advise is up but doesn't let the site call it/);
   const blocked = await publicChecks(async () => { throw new Error("fetch failed"); });
   const shown = pregameReport(ready, blocked);
   assert.match(shown, /the table is ready/);

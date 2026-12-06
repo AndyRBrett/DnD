@@ -24,7 +24,8 @@ export const SITE_URL = "https://andyrbrett.github.io/DnD/";
 export const ADVISE_URL = "https://gkccophrdqtqcowmblre.supabase.co/functions/v1/dnd-advise";
 export const ROOM_READ = "dnd_room_v8"; // what a screen's 1.5-second refresh calls (src/backend.js roomVersion)
 export const LIMITS = { aiDm: 250, players: 150 }; // dnd-advise AI_DM_TABLE_LIMIT and TABLE_LIMIT
-export const SLOW_MS = 800; // a refresh slower than this shows as lag on the screens
+export const SLOW_MS = 800;
+export const SITE_ORIGIN = "https://andyrbrett.github.io"; // a refresh slower than this shows as lag on the screens
 
 export function validCode(code) {
   return /^[a-z0-9]{6,40}$/i.test(String(code ?? ""));
@@ -66,7 +67,7 @@ select jsonb_build_object(
   'sweep_last', (select jsonb_build_object('at', created, 'status', status_code, 'error', error_msg) from calls order by id desc limit 1),
   'key', exists (select 1 from vault.secrets where name = 'dnd_autopilot_key'),
   'ai_dm_used', (select count(*) from public.dnd_ai_usage where code = ${c} and character_index = -2),
-  'players_used', (select count(*) from public.dnd_ai_usage where code = ${c} and character_index >= 0),
+  'players_used', (select count(*) from public.dnd_ai_usage where code = ${c} and character_index <> -2),
   'screen', (select case when j is null then null else jsonb_build_object('is_host', j->'isHost',
     'newest', (select max((e->>'id')::bigint) from jsonb_array_elements(j->'scenes') e),
     'here', jsonb_array_length(coalesce(j->'here', '[]'::jsonb)),
@@ -89,7 +90,7 @@ export async function publicChecks(fetchImpl = fetch) {
   };
   return {
     site: await timed(SITE_URL),
-    advise: await timed(ADVISE_URL, { method: "OPTIONS", headers: { Origin: "https://andyrbrett.github.io", "Access-Control-Request-Method": "POST" } }),
+    advise: await timed(ADVISE_URL, { method: "OPTIONS", headers: { Origin: SITE_ORIGIN, "Access-Control-Request-Method": "POST" } }),
   };
 }
 
@@ -149,9 +150,13 @@ export function pregameChecks(report, pub = null, deployed = null) {
       ? bad + " of " + r.sweep_calls_1h + " sweep calls to dnd-advise were refused in the last hour" + (lastBad ? ", the latest one too (" + r.sweep_last.status + ")" : "") + "."
       : "The sweep reached dnd-advise " + r.sweep_calls_1h + " times in the last hour" + (bad ? " (" + bad + " refused)" : "") + ".");
   } else add(true, "No table needed the server in the last hour, so the sweep hasn't called dnd-advise" + (r.due_now ? " (this table is due now)" : "") + ".");
+  // The players' allowance also counts the host's DM tools (character -1),
+  // as dnd-advise and dnd_advise_begin_v2 do: everything but AI DM turns.
   const dmLeft = LIMITS.aiDm - (Number(r.ai_dm_used) || 0);
   const playersLeft = LIMITS.players - (Number(r.players_used) || 0);
-  add(dmLeft >= 40 ? true : dmLeft > 0 ? "warn" : false, "AI DM turns left: " + Math.max(0, dmLeft) + " of " + LIMITS.aiDm + ". Ask Claude left: " + Math.max(0, playersLeft) + " of " + LIMITS.players + ".");
+  const level = (left, low) => left >= low ? true : left > 0 ? "warn" : false;
+  add(level(dmLeft, 40), "AI DM turns left: " + Math.max(0, dmLeft) + " of " + LIMITS.aiDm + ".");
+  add(level(playersLeft, 20), "Ask Claude and DM tools left: " + Math.max(0, playersLeft) + " of " + LIMITS.players + ".");
   const screen = r.screen;
   if (!screen) add(false, "A screen's refresh (" + ROOM_READ + ") didn't answer for the host.");
   else {
@@ -166,8 +171,12 @@ export function pregameChecks(report, pub = null, deployed = null) {
     if (reached(pub.site)) add(pub.site.status === 200 ? true : false, pub.site.status === 200 ? "The site loads (" + pub.site.ms + " ms)." : "The site answered " + pub.site.status + ".");
     else add(null, "the site (no connection from here)");
     if (reached(pub.advise)) {
-      const ok = pub.advise.status === 204 || pub.advise.status === 200;
-      add(ok ? true : false, ok ? "dnd-advise is up (" + pub.advise.ms + " ms)." : "dnd-advise answered " + pub.advise.status + ".");
+      // Up isn't enough: it has to let the site's own pages call it.
+      const up = pub.advise.status === 204 || pub.advise.status === 200;
+      const allowed = pub.advise.allow === SITE_ORIGIN || pub.advise.allow === "*";
+      add(up && allowed ? true : false, !up ? "dnd-advise answered " + pub.advise.status + "."
+        : allowed ? "dnd-advise is up (" + pub.advise.ms + " ms)."
+          : "dnd-advise is up but doesn't let the site call it (DND_ALLOWED_ORIGINS leaves out " + SITE_ORIGIN + ").");
     } else add(null, "dnd-advise from outside (no connection from here)");
   }
   if (deployed) add(true, "dnd-advise was last deployed " + ago(now, deployed) + ".");
