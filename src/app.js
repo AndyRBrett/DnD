@@ -13,7 +13,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -7408,9 +7408,13 @@ function saveRulings(list) {
   storage.set(RULINGS_KEY(), JSON.stringify(list.slice(-20)));
   drawAiDmRulings();
 }
+// The fight's turn a ruling was made on: the autopilot waits only on the
+// current turn's rulings. One left over from an earlier turn (the turns were
+// moved on by hand) stays on the card for the host but doesn't stop the fight.
+const rulingTurn = () => state?.combat?.turn ? state.combat.turn + "@" + state.combat.round : null;
 function addRuling(ruling, choose) {
   rulingRows.set(ruling.id, { choose });
-  saveRulings([...openRulings().filter(other => other.id !== ruling.id), ruling]);
+  saveRulings([...openRulings().filter(other => other.id !== ruling.id), { ...ruling, turn: rulingTurn() }]);
 }
 function settleRuling(id) {
   rulingRows.delete(id);
@@ -7491,6 +7495,10 @@ function drawAiDmRulings() {
   }));
 }
 
+// A rider's saving throw as a roll the autopilot can ask the target for
+// (options[0] is a failed save, options[1] a success).
+const riderSave = rider => ABILITY_FULL[String(rider.save ?? "").toUpperCase()] && Number(rider.dc) > 0
+  ? { roll: ABILITY_FULL[String(rider.save).toUpperCase()] + " save", target: { kind: "DC", value: Number(rider.dc) } } : null;
 function riderRow(rider, critical, index, who, source, landed = { done: false }) {
   const box = document.createElement("div");
   box.className = "apply-row rider-row";
@@ -7508,7 +7516,7 @@ function riderRow(rider, critical, index, who, source, landed = { done: false })
     const failed = element("button", "danger-soft", "Failed: " + condition);
     const saved = element("button", "ghost", "Saved");
     failed.type = saved.type = "button";
-    const ruling = { id: rulingId(), hit: landed.id, index, who, source, text: source + " → " + who + ": " + text.textContent, options: [{ label: "Failed: " + condition, amount: 0, condition }, { label: "Saved", amount: 0 }] };
+    const ruling = { id: rulingId(), hit: landed.id, index, who, source, text: source + " → " + who + ": " + text.textContent, options: [{ label: "Failed: " + condition, amount: 0, condition }, { label: "Saved", amount: 0 }], save: riderSave(rider) };
     const settle = (chosen, note) => {
       settleRuling(ruling.id);
       failed.disabled = saved.disabled = true;
@@ -7544,6 +7552,7 @@ function riderRow(rider, critical, index, who, source, landed = { done: false })
     landed.done = true;
     landHit(landed.id);
     adjustHp(index, -amount, status, { sameHit, hit: landed.id });
+    return amount;
   };
   const full = document.createElement("button");
   full.type = "button";
@@ -7561,10 +7570,14 @@ function riderRow(rider, critical, index, who, source, landed = { done: false })
     saved.onclick = () => amount ? give(amount, " (saved for half)", saved) : (settleRuling(ruling.id), status.textContent = who + " saved: no" + type + " damage" + (owed.evasion ? " (Evasion)" : "") + ".", saved.disabled = full.disabled = true, saved.classList.add("is-chosen"));
     box.append(saved);
     ruling.options = [{ label: "Failed: " + failedAmount + type, amount: failedAmount, note: " (failed the save" + (owed.evasion ? ", Evasion halves it)" : ")") }, { label: "Saved: " + amount, amount, note: " (saved for half)" }];
+    ruling.save = riderSave(rider);
     addRuling(ruling, option => [full, saved][option]?.click());
   } else {
     ruling.options = [{ label: "Apply " + extra.total + type, amount: extra.total, note: "" }];
     addRuling(ruling, option => [full][option]?.click());
+    // Extra damage with no save is part of the hit: Run turn applies it with
+    // the weapon damage, so the autopilot isn't left waiting on a tap.
+    box.applyNow = () => give(extra.total, "", full);
   }
   box.append(status);
   return box;
@@ -8071,8 +8084,10 @@ function enemyCard(enemy) {
           else if (auto && (outcome === "hit" || outcome === "crit") && !readRes(index).raging) {
             apply(shown.total, full);
             auto.damage += shown.total;
+            if (riderBox?.applyNow) auto.damage += riderBox.applyNow(); // its extra damage, no save: same hit
           } else if (auto) auto.open = true; // left for the DM: raging, or an AC it can't check
-          if (auto && rider) auto.open = true; // the rider's save is the DM's to roll
+          // A rider still waiting (a save to roll, or its damage held with the hit) is the DM's.
+          if (auto && rider && openRulings().some(entry => entry.hit === landed.id)) auto.open = true;
         }
         if (auto) auto.rolls.push(toHit.total + (outcome === "crit" ? " (crit)" : outcome === "hit" ? " hits" : outcome === "miss" ? " misses" : " (DM's call)"));
       }
@@ -10568,14 +10583,41 @@ function aiDmStoryStep(now) {
 
 // In a fight: hit calls and damage first, then whose turn it is.
 let aiDmWaiting = false;
+const RIDER_SAVES_KEY = () => "dnd-rider-saves:" + room; // save rolls that already settled a rider
 function aiDmFightStep(now) {
   if (!encounterLoaded) return false;
   // An enemy's attack left a ruling for the host (rage, a rider's save): its
   // buttons live only on the enemy card, so nothing moves or redraws until
   // the host taps it.
-  if (openRulings().length) {
-    if (!aiDmWaiting) aiDmLog("Waiting for your ruling on an enemy's attack (rage or a save). It's on this card: tap it and the fight goes on.");
-    aiDmWaitingFor("waiting for your ruling on an enemy's attack.");
+  const now_ = rulingTurn();
+  const rulings = openRulings().filter(entry => entry.turn && entry.turn === now_);
+  if (rulings.length) {
+    // A rider's saving throw: the autopilot asks the target to roll it (as a
+    // DM would), and their roll settles it, failed or saved.
+    // Not while the same hit still waits on something else (a reaction like
+    // Shield could turn it into a miss).
+    for (const ruling of rulings.filter(entry => entry.save && !rulings.some(other => other.hit === entry.hit && !other.save))) {
+      const name = partyName(ruling.index);
+      if (!name) continue;
+      if (ruling.asked == null) {
+        saveRulings(openRulings().map(entry => entry.id === ruling.id ? { ...entry, asked: maxActionId() } : entry));
+        tellTable(ruling.index, rollAskText(ruling.save.roll, ruling.save.target, ruling.source));
+        aiDmLog("Asked " + ruling.who + " for a " + rollAskLabel(ruling.save) + " (" + ruling.source + ").");
+        return true;
+      }
+      const used = readJson(RIDER_SAVES_KEY(), []);
+      const answer = riderSaveAnswer(state.actions, name, ruling.save, ruling.asked, used);
+      if (answer) {
+        storage.set(RIDER_SAVES_KEY(), JSON.stringify([...used, answer.id].slice(-40))); // one roll settles one rider
+        resolveRuling(ruling.id, answer.result === "failed" ? 0 : 1);
+        aiDmLog(ruling.who + (answer.result === "failed" ? " failed" : " made") + " the " + ruling.save.roll + " (" + ruling.source + ").");
+        return true;
+      }
+    }
+    const left = openRulings().filter(entry => entry.turn && entry.turn === now_);
+    const waitingOnSave = left.length && left.every(entry => entry.save && entry.asked != null);
+    if (!aiDmWaiting && !waitingOnSave) aiDmLog("Waiting for your ruling on an enemy's attack (rage, a reaction or an unsure AC). It's on this card: tap it and the fight goes on.");
+    aiDmWaitingFor(waitingOnSave ? "waiting for " + [...new Set(left.map(entry => entry.who))].join(", ") + " to roll a save." : "waiting for your ruling on an enemy's attack.");
     aiDmWaiting = true;
     return false;
   }
