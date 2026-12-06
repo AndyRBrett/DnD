@@ -572,3 +572,28 @@ test("an AI DM turn doesn't wait on the recap or on its checks one by one", asyn
   assert.equal((edge.match(/EdgeRuntime\?\.waitUntil/g) ?? []).length, 1);
   assert.equal((edge.match(/const recap = await currentRecap\(code, story\);/g) ?? []).length, 2);
 });
+
+test("the autopilot's state is kept with the table (migration 0034): host only, cleaned, one driver at a time", async () => {
+  const sql = await read("supabase/migrations/0034_dnd_autopilot.sql");
+  assert.match(sql, /revoke all on public\.dnd_autopilot from anon, authenticated;/);
+  for (const fn of ["dnd_autopilot_get", "dnd_autopilot_save", "dnd_autopilot_mark", "dnd_autopilot_beat"]) {
+    const body = sql.slice(sql.indexOf("function public." + fn + "("));
+    assert.match(body.slice(0, 400), /security definer/, fn);
+    assert.match(body.slice(0, 600), /public\.dnd_host_room\(p_code\)/, fn + " is host only");
+  }
+  // Only known settings are stored, and the lease is taken only when it's free, lapsed, or already this screen's.
+  assert.match(sql, /'pace', case when p->>'pace' in \('quick', 'normal', 'patient'\)/);
+  assert.match(sql, /'notes', case when jsonb_typeof\(p->'notes'\) = 'string' then to_jsonb\(left\(p->>'notes', 3000\)\)/);
+  assert.match(sql, /lease_by is null or lease_until is null or lease_until < now\(\) or lease_by = me/);
+  const app = await read("src/app.js");
+  // Only the screen holding the lease takes turns; a hidden screen lets it go.
+  const tick = app.slice(app.indexOf("function aiDmTick()"));
+  assert.ok(tick.indexOf("if (!apDrives())") < tick.indexOf("aiDmStoryStep(now)"));
+  assert.match(app, /const drive = !document\.hidden && aiDmAuto\(\);/);
+  // Every mark this screen takes goes to the table too, and a beat's older mark never undoes a newer one.
+  assert.match(app, /storage\.set\(AI_DM_MARK\(\), JSON\.stringify\(mark\)\);\n  apMark\(mark\);/);
+  assert.match(app, /if \(row\.mark && !apMarking\)/);
+  // Locally (no database) the screen still drives on its own.
+  assert.match(app, /const apShared = \(\) => Boolean\(backend\.autopilotBeat\) && isHost && !apMissing;/);
+  assert.match(app, /const apDrives = \(\) => !apShared\(\) \|\| apHeld;/);
+});

@@ -675,6 +675,7 @@ async function sync() {
     applyRoom(fresh);
     cacheRoom(fresh);
     aiDmTick();
+    if (isHost) apBeat();
     if (currentTab === "dm") drawDmJump();
   } catch (error) {
     if (run !== syncRun) return;
@@ -9913,6 +9914,119 @@ let aiDmFightSeen = 0;
 // phone so a reload doesn't run the same enemy's attacks twice.
 const AI_DM_ENEMY = () => "dnd-aidm-enemy:" + room;
 const aiDmSeen = new Map(); // action id → when this phone first saw it
+
+// ── The autopilot's state, kept with the table (hosted, migration 0034) ──
+// The switches, the adventure notes and the mark (the last DM turn) are saved
+// in the database, with this phone's storage as a cache the code reads, so
+// any of the host's screens (or the server) picks up where another left off.
+// One driver at a time: an open, visible host screen running the autopilot
+// holds a 30-second lease and renews it; a screen that locks or goes to the
+// background lets it lapse. Locally (no database) this screen always drives.
+const AP_SCREEN = (() => {
+  try {
+    const kept = sessionStorage.getItem("dnd-ap-screen");
+    if (kept) return kept;
+    const id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+    sessionStorage.setItem("dnd-ap-screen", id);
+    return id;
+  } catch { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
+})();
+let apMissing = false; // the database has no autopilot functions yet
+let apSkew = 0; // the server's clock minus this phone's
+let apHeld = false; // this screen holds the lease
+let apLease = null; // who holds it ("screen:…", "server"), if anyone
+let apBeatAt = 0;
+let apBeating = false;
+let apPushed = false; // this phone's own settings have been offered to the table once
+const apShared = () => Boolean(backend.autopilotBeat) && isHost && !apMissing;
+const apDrives = () => !apShared() || apHeld;
+// The row from the database: its settings and mark go into this phone's cache.
+function apApply(row) {
+  if (!row) { apMissing = true; return; }
+  apSkew = Number(row.now) ? Number(row.now) - Date.now() : apSkew;
+  if ("held" in row) apHeld = Boolean(row.held);
+  apLease = row.lease ?? null;
+  const settings = row.settings ?? {};
+  if (!Object.keys(settings).length && !apPushed) {
+    // A table with nothing saved yet: this phone's own choices become the table's.
+    apPushed = true;
+    const mine = apLocalSettings();
+    if (Object.keys(mine).length) backend.autopilotSave(room, mine).then(apApply).catch(() => {});
+    const mark = readJson(AI_DM_MARK(), null);
+    if (mark && !row.mark) backend.autopilotMark(room, mark).catch(() => {});
+    return;
+  }
+  apPushed = true;
+  const before = JSON.stringify(apLocalSettings());
+  if (typeof settings.on === "boolean") storage.set(AI_DM_ON(), settings.on ? "1" : "0");
+  if (typeof settings.auto === "boolean") storage.set(AI_DM_AUTO(), settings.auto ? "1" : "0");
+  if (settings.pace in AI_DM_PACES) storage.set(AI_DM_PACE, settings.pace);
+  if (settings.difficulty in AI_DM_DIFFICULTIES) storage.set(AI_DM_DIFFICULTY(), settings.difficulty);
+  if (Number.isInteger(settings.narrate)) storage.set(AI_DM_NARRATE, String(settings.narrate));
+  if (typeof settings.notes === "string" && document.activeElement !== $("ai-dm-notes") && !apNotesTimer) {
+    storage.set(AI_DM_NOTES(), settings.notes);
+    if (aiDmNotesLoaded && $("ai-dm-notes").value !== settings.notes) $("ai-dm-notes").value = settings.notes;
+  }
+  // A newer mark than this phone's (another screen, or the server, took a
+  // turn): it's in the server's clock, so it's moved onto this phone's.
+  if (row.mark && !apMarking) {
+    const local = readJson(AI_DM_MARK(), null);
+    const mark = { ...row.mark, at: Number(row.mark.at) - apSkew };
+    if (!local || mark.at > Number(local.at ?? 0) + 1000 || Number(mark.after) > Number(local.after ?? 0)) storage.set(AI_DM_MARK(), JSON.stringify(mark));
+  }
+  if (JSON.stringify(apLocalSettings()) !== before && !$("ai-dm").hidden) drawAiDm(); // another screen changed a switch
+  drawAiDmShared();
+}
+function apLocalSettings() {
+  const out = {};
+  if (storage.get(AI_DM_ON()) !== null) out.on = storage.get(AI_DM_ON()) === "1";
+  if (storage.get(AI_DM_AUTO()) !== null) out.auto = storage.get(AI_DM_AUTO()) === "1";
+  if (storage.get(AI_DM_PACE) in AI_DM_PACES) out.pace = storage.get(AI_DM_PACE);
+  if (storage.get(AI_DM_DIFFICULTY()) in AI_DM_DIFFICULTIES) out.difficulty = storage.get(AI_DM_DIFFICULTY());
+  if (/^\d$/.test(storage.get(AI_DM_NARRATE) ?? "")) out.narrate = Number(storage.get(AI_DM_NARRATE));
+  if (storage.get(AI_DM_NOTES()) !== null) out.notes = storage.get(AI_DM_NOTES());
+  return out;
+}
+// A setting changed on this screen: saved with the table.
+function apSave(patch) {
+  if (!apShared()) return;
+  backend.autopilotSave(room, patch).then(apApply).catch(error => aiDmLog("Couldn't save that with the table: " + error.message));
+}
+let apNotesTimer = 0;
+function apSaveNotes() {
+  clearTimeout(apNotesTimer);
+  apNotesTimer = setTimeout(() => { apNotesTimer = 0; apSave({ notes: $("ai-dm-notes").value }); }, 800);
+}
+let apMarking = 0; // mark writes in flight: a beat's older mark mustn't undo them
+function apMark(mark) {
+  if (!apShared()) return;
+  apMarking += 1;
+  backend.autopilotMark(room, mark).catch(() => {}).finally(() => { apMarking -= 1; });
+}
+// Every few seconds from the host's screen: renew (or ask for) the lease while
+// this screen runs the autopilot and is in view; let it go otherwise. The
+// answer also brings what other screens changed.
+function apBeat(force = false) {
+  if (!apShared() || apBeating || ended || !state) return;
+  const drive = !document.hidden && aiDmAuto();
+  const every = drive ? 5000 : 15000;
+  if (!force && Date.now() - apBeatAt < every) return;
+  apBeatAt = Date.now();
+  apBeating = true;
+  backend.autopilotBeat(room, AP_SCREEN, drive)
+    .then(row => { apApply(row); if (!drive) apHeld = false; })
+    .catch(() => { apHeld = false; })
+    .finally(() => { apBeating = false; });
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden && apHeld) { apHeld = false; apBeat(true); } });
+// The card's note on where the autopilot is running.
+function drawAiDmShared() {
+  const note = $("ai-dm-driver");
+  if (!note) return;
+  const other = apShared() && aiDmAuto() && !apHeld && apLease;
+  note.hidden = !other;
+  if (other) note.textContent = apLease === "server" ? "The server is running the autopilot right now." : "Another of your screens is running the autopilot right now.";
+}
 // The hosted room read doesn't say whether a table is a practice table, and
 // its opening "PRACTICE TABLE" update drops out of the latest 30 on a long
 // night. The host's own table list has the stored flag: ask it once.
@@ -9944,6 +10058,7 @@ function drawAiDm() {
   $("ai-dm-narrate").value = String(aiDmNarrateEvery());
   drawAiDmDifficulty();
   drawAiDmPace();
+  drawAiDmShared();
   if (!aiDmNotesLoaded) {
     $("ai-dm-notes").value = storage.get(AI_DM_NOTES()) ?? "";
     aiDmNotesLoaded = true;
@@ -9956,6 +10071,7 @@ $("ai-dm-on").onchange = () => {
     return;
   }
   storage.set(AI_DM_ON(), on ? "1" : "0");
+  apSave(on ? { on } : { on, auto: false });
   if (!on) {
     storage.set(AI_DM_AUTO(), "0");
     if (!listening) releaseScreen(); // the autopilot's wake lock goes with it
@@ -9965,6 +10081,8 @@ $("ai-dm-on").onchange = () => {
 };
 $("ai-dm-auto").onchange = () => {
   storage.set(AI_DM_AUTO(), $("ai-dm-auto").checked ? "1" : "0");
+  apSave({ auto: $("ai-dm-auto").checked });
+  apBeat(true);
   // Starting the autopilot doesn't answer what came before: it waits for new posts.
   if ($("ai-dm-auto").checked && !readJson(AI_DM_MARK(), null)) aiDmMark([]);
   aiDmLog($("ai-dm-auto").checked ? "Autopilot on. It runs on this screen, so keep this screen open (it stays awake while the autopilot is on)." : "Autopilot off.");
@@ -9989,19 +10107,22 @@ function drawAiDmDifficulty() {
 }
 $("ai-dm-narrate").onchange = () => {
   storage.set(AI_DM_NARRATE, $("ai-dm-narrate").value);
+  apSave({ narrate: Number($("ai-dm-narrate").value) });
   aiDmLog("Fight narration: " + $("ai-dm-narrate").selectedOptions[0].textContent.toLowerCase() + ".");
 };
 $("ai-dm-difficulty").onchange = () => {
   storage.set(AI_DM_DIFFICULTY(), $("ai-dm-difficulty").value);
+  apSave({ difficulty: $("ai-dm-difficulty").value });
   drawAiDmDifficulty();
   aiDmLog("Difficulty: " + $("ai-dm-difficulty").selectedOptions[0].textContent + ". It applies from the next DM turn.");
 };
 $("ai-dm-pace").onchange = () => {
   storage.set(AI_DM_PACE, $("ai-dm-pace").value);
+  apSave({ pace: $("ai-dm-pace").value });
   drawAiDmPace();
   aiDmLog("Pace: " + $("ai-dm-pace").selectedOptions[0].textContent + ".");
 };
-$("ai-dm-notes").oninput = () => storage.set(AI_DM_NOTES(), $("ai-dm-notes").value);
+$("ai-dm-notes").oninput = () => { storage.set(AI_DM_NOTES(), $("ai-dm-notes").value); apSaveNotes(); };
 function aiDmLog(text) {
   const item = element("li", "", new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + " · " + text);
   $("ai-dm-log").prepend(item);
@@ -10011,7 +10132,9 @@ function aiDmLog(text) {
 // after: the newest post Claude saw. Posts that arrive while it's thinking
 // stay new for the next turn; its own roll requests are told apart by text.
 function aiDmMark(asked, after = maxActionId()) {
-  storage.set(AI_DM_MARK(), JSON.stringify({ after, at: Date.now(), asked, round: state?.combat?.round ?? 0, down: downNow() }));
+  const mark = { after, at: Date.now(), asked, round: state?.combat?.round ?? 0, down: downNow() };
+  storage.set(AI_DM_MARK(), JSON.stringify(mark));
+  apMark(mark);
 }
 // Who's at 0 HP right now (characters and enemies), so a fight narration
 // knows who has dropped since the DM last spoke.
@@ -10194,6 +10317,7 @@ $("ai-dm-undo").onclick = async () => {
       save();
     }
     if (last.seen) storage.set(AI_DM_MARK(), JSON.stringify(last.seen)); else storage.remove(AI_DM_MARK());
+    apMark(last.seen ?? null);
     storage.remove(AI_DM_LAST());
     aiDmNextStep = Date.now() + 60000;
     $("ai-dm-undo").hidden = true;
@@ -10234,6 +10358,7 @@ $("adv-use").onclick = () => {
   if ($("ai-dm-notes").value.trim() && !window.confirm("Replace your adventure notes with " + (adventureDraft.title || "this adventure") + "?")) return;
   $("ai-dm-notes").value = (adventureDraft.title ? adventureDraft.title.toUpperCase() + "\n" : "") + adventureDraft.notes;
   storage.set(AI_DM_NOTES(), $("ai-dm-notes").value);
+  apSave({ notes: $("ai-dm-notes").value });
   $("ai-dm-notes").closest("details")?.setAttribute("open", "");
   $("adv-status").textContent = "Saved as this table's adventure notes. The AI DM reads them every turn; players never see them.";
 };
@@ -10557,6 +10682,12 @@ function presentNames() {
 function aiDmTick() {
   if (!isHost || ended || !state || aiDmBusy || $("ai-dm").hidden || !aiDmAuto()) return;
   holdScreen();
+  apBeat();
+  // Another screen (or the server) is driving: this one watches.
+  if (!apDrives()) {
+    aiDmWaitingFor(apLease === "server" ? "the server is running it while no screen is." : apLease ? "running on another of your screens." : "starting on this screen…");
+    return;
+  }
   const now = Date.now();
   for (const action of state.actions ?? []) if (!aiDmSeen.has(action.id)) aiDmSeen.set(action.id, now);
   if (!state.combat) aiDmFightSeen = 0;
