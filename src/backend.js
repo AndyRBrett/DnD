@@ -19,6 +19,39 @@ async function readJson(response) {
   try { return text ? JSON.parse(text) : null; } catch { return null; }
 }
 
+// Every request gives up after a while. A phone's browser can leave a request
+// hanging with no answer and no error (a dropped connection, a network
+// switch) until the tab is hidden and shown again; meanwhile the table stopped
+// refreshing (one refresh at a time) and the AI DM stopped taking turns (one
+// turn at a time). Timing out frees both to try again.
+export const TIMEOUTS = { read: 20000, claude: 120000, voice: 60000, art: 180000 };
+export const TIMEOUT_TEXT = "The server took too long to answer. Trying again.";
+export async function timedFetch(address, options = {}, ms = TIMEOUTS.read, read = readJson) {
+  const controller = new AbortController();
+  let timer;
+  // Raced as well as aborted: a request the browser won't let go of still
+  // stops holding the app up.
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(failure(TIMEOUT_TEXT, 408));
+    }, ms);
+  });
+  const answer = (async () => {
+    const response = await fetch(address, { ...options, signal: controller.signal });
+    return { response, data: await read(response) };
+  })();
+  answer.catch(() => {}); // after a timeout, its abort error has no one listening
+  try {
+    return await Promise.race([answer, late]);
+  } catch (error) {
+    if (controller.signal.aborted) throw failure(TIMEOUT_TEXT, 408);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // A random id for this browser, so the local server can tell phones apart
 // when they say who they're playing (the hosted app uses the account).
 function phoneId() {
@@ -35,8 +68,8 @@ function localBackend() {
   // Every request says which browser it comes from, so the server can mark
   // this phone's own story lines ("mine") and let it change only those.
   async function call(path, options = {}) {
-    const response = await fetch("/api/rooms" + path, { cache: "no-store", ...options, headers: { ...options.headers, "x-table-phone": phoneId() } });
-    const data = await readJson(response);
+    // Claude (advise) can take a while; everything else answers at once.
+    const { response, data } = await timedFetch("/api/rooms" + path, { cache: "no-store", ...options, headers: { ...options.headers, "x-table-phone": phoneId() } }, /\/advise$/.test(path) ? TIMEOUTS.claude : TIMEOUTS.read);
     if (!response.ok) throw failure(data?.error, response.status);
     return data;
   }
@@ -149,12 +182,11 @@ function hostedBackend({ url, anonKey }) {
   }
 
   async function auth(path, body) {
-    const response = await fetch(url + "/auth/v1/" + path, {
+    const { response, data } = await timedFetch(url + "/auth/v1/" + path, {
       method: "POST",
       headers: { apikey: anonKey, "content-type": "application/json" },
       body: JSON.stringify(body)
     });
-    const data = await readJson(response);
     if (!response.ok) throw failure(data?.msg || data?.error_description || data?.message, response.status);
     return data;
   }
@@ -174,13 +206,12 @@ function hostedBackend({ url, anonKey }) {
   }
 
   async function rpc(name, args = {}) {
-    const response = await fetch(url + "/rest/v1/rpc/" + name, {
+    const { response, data } = await timedFetch(url + "/rest/v1/rpc/" + name, {
       method: "POST",
       cache: "no-store",
       headers: { apikey: anonKey, Authorization: "Bearer " + await token(), "content-type": "application/json" },
       body: JSON.stringify(args)
     });
-    const data = await readJson(response);
     if (!response.ok) {
       if (response.status === 401) save(null);
       throw failure(response.status === 401 ? "Sign in to continue." : data?.message, response.status);
@@ -284,12 +315,11 @@ function hostedBackend({ url, anonKey }) {
     },
     saveHistory: (code, text) => rpc("dnd_save_history", { p_code: code, p_history: text }),
     async dmAsk(code, mode, prompt, table = "", notes = "") {
-      const response = await fetch(url + "/functions/v1/dnd-advise", {
+      const { response, data } = await timedFetch(url + "/functions/v1/dnd-advise", {
         method: "POST",
         headers: { apikey: anonKey, Authorization: "Bearer " + await token(), "content-type": "application/json" },
         body: JSON.stringify({ code, mode, prompt, table, notes })
-      });
-      const data = await readJson(response);
+      }, TIMEOUTS.claude);
       if (!response.ok) throw failure(data?.error ?? data?.message, response.status);
       return data;
     },
@@ -299,12 +329,11 @@ function hostedBackend({ url, anonKey }) {
     // paints a new one, which fails with 503 while pictures are off.
     // sign: chapterSign of the chapter the book shows (src/storybook.js).
     async storyArt(code, chapter, sign, paint = false) {
-      const response = await fetch(url + "/functions/v1/dnd-storybook-art", {
+      const { response, data } = await timedFetch(url + "/functions/v1/dnd-storybook-art", {
         method: "POST",
         headers: { apikey: anonKey, Authorization: "Bearer " + await token(), "content-type": "application/json" },
         body: JSON.stringify({ code, chapter, sign, paint })
-      });
-      const data = await readJson(response);
+      }, TIMEOUTS.art);
       if (!response.ok) throw failure(data?.error ?? data?.message, response.status);
       return data;
     },
@@ -312,24 +341,20 @@ function hostedBackend({ url, anonKey }) {
     // an mp3 Blob. scene null: the voice's preview line. Fails with status
     // 503 while the server has no voice key.
     async voice(code, scene, voice) {
-      const response = await fetch(url + "/functions/v1/dnd-voice", {
+      const { response, data } = await timedFetch(url + "/functions/v1/dnd-voice", {
         method: "POST",
         headers: { apikey: anonKey, Authorization: "Bearer " + await token(), "content-type": "application/json" },
         body: JSON.stringify(scene === null ? { code, voice, sample: true } : { code, scene, voice })
-      });
-      if (!response.ok) {
-        const data = await readJson(response);
-        throw failure(data?.error ?? data?.message, response.status);
-      }
-      return await response.blob();
+      }, TIMEOUTS.voice, response => response.ok ? response.blob() : readJson(response));
+      if (!response.ok) throw failure(data?.error ?? data?.message, response.status);
+      return data;
     },
     async advise(code, character, question = "", spent = [], table = "") {
-      const response = await fetch(url + "/functions/v1/dnd-advise", {
+      const { response, data } = await timedFetch(url + "/functions/v1/dnd-advise", {
         method: "POST",
         headers: { apikey: anonKey, Authorization: "Bearer " + await token(), "content-type": "application/json" },
         body: JSON.stringify({ code, character, question, spent, table })
-      });
-      const data = await readJson(response);
+      }, TIMEOUTS.claude);
       if (!response.ok) throw failure(data?.error ?? data?.message, response.status);
       return data;
     }

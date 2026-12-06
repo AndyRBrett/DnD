@@ -657,16 +657,27 @@ async function removeCharacter(index, button) {
   }
 }
 
+// One refresh at a time, but never stuck behind one that stopped answering:
+// after SYNC_STALL a new refresh goes ahead, and the old one's late answer (or
+// error) is dropped. The request itself also times out (timedFetch).
+const SYNC_STALL = 25000;
+let syncStarted = 0;
+let syncRun = 0;
 async function sync() {
-  if (!room || syncing || ended || ($("table").hidden && !boardMode)) return;
+  if (!room || ended || ($("table").hidden && !boardMode)) return;
+  if (syncing && Date.now() - syncStarted < SYNC_STALL) return;
+  const run = ++syncRun;
   syncing = true;
+  syncStarted = Date.now();
   try {
     const fresh = await backend.room(room);
+    if (run !== syncRun) return;
     applyRoom(fresh);
     cacheRoom(fresh);
     aiDmTick();
     if (currentTab === "dm") drawDmJump();
   } catch (error) {
+    if (run !== syncRun) return;
     // The server says the table is gone (ended, or idle for 3 days). It can
     // answer with 404 or 400 depending on the error code, so read the message.
     if (error.status === 404 || /ended or expired/i.test(error.message)) {
@@ -698,7 +709,7 @@ async function sync() {
       $("connection").textContent = "RECONNECTING"; $("connection").classList.remove("is-role");
     }
   } finally {
-    syncing = false;
+    if (run === syncRun) syncing = false;
   }
 }
 
@@ -10145,8 +10156,11 @@ async function aiDmTurn(steer = "", why = "") {
       if (aiDmAuto()) aiDmLog("Another of your screens took this DM turn.");
       return false;
     }
-    aiDmNextStep = Date.now() + 60000; // the autopilot waits a minute after a failure
-    if (aiDmAuto()) aiDmLog("Couldn't take a turn: " + error.message + " Trying again in a minute.");
+    // The autopilot waits a minute after a failure; a request that never
+    // answered (timed out, nothing posted) tries again in a few seconds.
+    const timedOut = error.status === 408;
+    aiDmNextStep = Date.now() + (timedOut ? 5000 : 60000);
+    if (aiDmAuto()) aiDmLog(timedOut ? "The last DM turn never came back: trying again." : "Couldn't take a turn: " + error.message + " Trying again in a minute.");
     return false;
   } finally {
     aiDmBusy = false;
