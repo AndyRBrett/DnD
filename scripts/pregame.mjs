@@ -19,6 +19,7 @@
 // the `report` object, or the tool's [{ report: {...} }] rows.
 
 import { readFile } from "node:fs/promises";
+import { RULES } from "../src/rules-version.js";
 
 export const SITE_URL = "https://andyrbrett.github.io/DnD/";
 export const ADVISE_URL = "https://gkccophrdqtqcowmblre.supabase.co/functions/v1/dnd-advise";
@@ -26,6 +27,7 @@ export const ROOM_READ = "dnd_room_v8"; // what a screen's 1.5-second refresh ca
 export const LIMITS = { aiDm: 250, players: 150 }; // dnd-advise AI_DM_TABLE_LIMIT and TABLE_LIMIT
 export const SLOW_MS = 800;
 export const SITE_ORIGIN = "https://andyrbrett.github.io"; // a refresh slower than this shows as lag on the screens
+export const TAB_FRESH_MS = 120000; // a host tab that beat this recently counts as open
 
 export function validCode(code) {
   return /^[a-z0-9]{6,40}$/i.test(String(code ?? ""));
@@ -72,7 +74,9 @@ select jsonb_build_object(
     'newest', (select max((e->>'id')::bigint) from jsonb_array_elements(j->'scenes') e),
     'here', jsonb_array_length(coalesce(j->'here', '[]'::jsonb)),
     'bytes', length(j::text), 'ms', ms) end from screen),
-  'newest', (select max(id) from public.dnd_scenes where code = ${c})
+  'newest', (select max(id) from public.dnd_scenes where code = ${c}),
+  'rules', jsonb_build_object('screen', (select screen_rules from ap), 'screen_at', (select screen_rules_at from ap),
+    'server', (select substring(content from '"rules":"(r-[0-9a-f]{8})"') from calls where content like '%"rules":"r-%' order by id desc limit 1))
 ) as report;
 rollback;`;
 }
@@ -103,7 +107,7 @@ const ago = (now, at) => {
 };
 
 // Each check: { ok: true | false | "warn" | null (couldn't check), text }. Order is what to fix first.
-export function pregameChecks(report, pub = null, deployed = null) {
+export function pregameChecks(report, pub = null, deployed = null, repoRules = RULES) {
   const r = report ?? {};
   const now = r.now ?? new Date().toISOString();
   const checks = [];
@@ -166,6 +170,21 @@ export function pregameChecks(report, pub = null, deployed = null) {
       ? "A screen's refresh is behind: it shows update " + screen.newest + ", the table has " + r.newest + "."
       : "Screens get the newest update in " + screen.ms + " ms (" + Math.round(screen.bytes / 1024) + " KB per refresh)" + (fast ? "." : ", slower than " + SLOW_MS + " ms, so it may lag."));
   }
+  // Which combat rules the host's open tab and the server run, against this
+  // repo's (src/rules-version.js). A healthy sweep only shows the server
+  // answers; this shows it runs the same rules as the tab.
+  const rules = r.rules ?? {};
+  const tabOpen = rules.screen && rules.screen_at && (new Date(now) - new Date(rules.screen_at)) < TAB_FRESH_MS;
+  const serverOld = rules.server !== repoRules;
+  const tabOld = tabOpen && rules.screen !== repoRules;
+  if (serverOld) add("warn", "Server update pending: " + (rules.server
+    ? "dnd-advise runs combat rules " + rules.server + ", this repo's are " + repoRules + "."
+    : "dnd-advise didn't say which combat rules it runs (it predates the rules check), so it may not have this repo's (" + repoRules + ").")
+    + " Redeploy dnd-advise from main.");
+  if (tabOld) add("warn", "Reload this tab: the host's open tab runs " + (rules.screen === "old" ? "an older version" : "combat rules " + rules.screen)
+    + ", this repo's are " + repoRules + ".");
+  if (!serverOld && !tabOld) add(true, tabOpen ? "The host's open tab and the server run the same combat rules (" + repoRules + ")."
+    : "The server runs this repo's combat rules (" + repoRules + "). No host tab is open to compare.");
   if (pub) {
     const reached = check => check && check.status > 0;
     if (reached(pub.site)) add(pub.site.status === 200 ? true : false, pub.site.status === 200 ? "The site loads (" + pub.site.ms + " ms)." : "The site answered " + pub.site.status + ".");
@@ -185,8 +204,8 @@ export function pregameChecks(report, pub = null, deployed = null) {
 
 // The post for #dnd: a first line that says ready or not, then what to fix,
 // then the rest in a line.
-export function pregameReport(report, pub = null, deployed = null) {
-  const checks = pregameChecks(report, pub, deployed);
+export function pregameReport(report, pub = null, deployed = null, repoRules = RULES) {
+  const checks = pregameChecks(report, pub, deployed, repoRules);
   const fails = checks.filter(check => check.ok === false);
   const warns = checks.filter(check => check.ok === "warn");
   const fine = checks.filter(check => check.ok === true);

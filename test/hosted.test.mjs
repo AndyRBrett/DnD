@@ -191,7 +191,8 @@ test("the AI DM's autopilot never applies a missed attack, keeps posts sent whil
   const RIDER_CONDITIONS = JSON.parse(app.match(/const RIDER_CONDITIONS = (\[[^\]]+\]);/)[1]);
   const riderCondition = new Function("RIDER_CONDITIONS", "return " + app.match(/const riderCondition = (effect => [^;]+);/)[1])(RIDER_CONDITIONS);
   assert.deepEqual(["knocked prone", "Poisoned until the end of its next turn", "pulled 10 ft toward it", "grappled (escape DC 14)", ""].map(riderCondition), ["Prone", "Poisoned", null, "Grappled", null]);
-  assert.match(app, /if \(chosen\?\.condition\) \{ applyCondition\(ruling\.index, chosen\.condition, ruling\.source\); return; \}/);
+  // (A save the server's autopilot carried can also deal damage: both go in.)
+  assert.match(app, /if \(chosen\?\.condition\) applyCondition\(ruling\.index, chosen\.condition, ruling\.source\);\n\s*\/\/ Shield[^\n]*\n\s*if \(chosen\?\.reaction === "Shield"\)/);
   // Clearing exhaustion ("is no longer exhausted") is read in any case; an HP undo is withdrawn once the record changes elsewhere.
   assert.match(app, /toLowerCase\(\)\.replace\(\/\^exhausted\$\/, "exhaustion"\)/);
   assert.match(app, /if \(!sameHp\(hpRecord\(index\), after\)\) \{/);
@@ -380,7 +381,7 @@ test("reaction asks: one per turn or multiattack tap, Shield covers the turn's l
   // An answer settles every hit of its ask, by id.
   assert.ok(app.includes("openRulings().filter(entry => entry.ask === answer.id)"));
   // Uncanny Dodge marks the hit, and its rider's damage is halved on the card and after a reload.
-  assert.ok(app.includes('if (reaction.effect === "half") { dodgeHit(landed.id); apply(reactionAmount, react); return; }'));
+  assert.ok(app.includes('if (reaction.effect === "half") { markReacted(index); dodgeHit(landed.id); apply(reactionAmount, react); return; }'));
   assert.ok(app.includes("const dodged = hitDodged(landed.id);"));
   assert.ok(app.includes("const amount = !ruling.reaction && hitDodged(ruling.hit) ? Math.floor(chosen.amount / 2) : chosen.amount;"));
   // Shield answered after a reload still clears that hit's rider.
@@ -400,8 +401,8 @@ test("level up sends the recorded numbers, never lowers max HP, and says when a 
 
 test("lair and phase: once a round on the card and from the autopilot, the phase told to the table once with recharge back", async () => {
   const app = await read("src/app.js");
-  assert.ok(app.includes("lair.disabled = enemy.hp <= 0 || lairUsed.get(enemy.id) === round;"));
-  assert.ok(app.includes("if (lairUsed.get(enemy.id) === state.combat.round) return;"));
+  assert.ok(app.includes("lair.disabled = enemy.hp <= 0 || lairRecord(enemy.id) === round;"));
+  assert.ok(app.includes("if (lairRecord(enemy.id) === state.combat.round) return;"));
   const step = app.slice(app.indexOf("function aiDmFightStep(now)"));
   assert.ok(step.indexOf("const lairBoss = enemies.find(") > 0 && step.indexOf("const lairBoss") < step.indexOf("const boss = enemies.find("), "the lair goes first in the round");
   const save = app.slice(app.indexOf("function saveEncounter() {"));

@@ -418,6 +418,91 @@ export function reactionOutcome(pending, used) {
   return { hits: pending.hits, saves: pending.saves };
 }
 
+// ── What a fight has used up, shared by every driver ──
+// Shield, a reaction, a boss's legendary actions and its lair come back at
+// set points (the caster's next turn, the boss's own turn, the next round).
+// The server and a host screen each run the fight at times (the server when
+// no screen drives, a screen as a fallback), so what's been used, and a
+// reaction still being chosen, live in one place both read and write:
+// dnd_autopilot.memory.used. A hand-over in either direction then neither
+// repeats a use nor drops a pending reaction.
+//   { fight, seen: the last turn a driver saw ("pc:1@3"),
+//     reactions: [asks waiting on an answer], settled: [ask ids done],
+//     shields / reacted: { index: { round, turn, fight } },
+//     lair: { id: round }, legendary: { id: { round, count } },
+//     legendaryAfter: the ended turn a legendary action already answered }
+export const REACTION_WAIT_MS = 60000;
+const USED_EMPTY = () => ({ seen: null, reactions: [], settled: [], shields: {}, reacted: {}, lair: {}, legendary: {}, legendaryAfter: null });
+export function fightUsed(memory, room) {
+  const tag = fightTag(room?.combat);
+  const kept = memory?.used;
+  return kept && typeof kept === "object" && kept.fight === tag ? { ...USED_EMPTY(), ...kept } : { ...USED_EMPTY(), fight: tag };
+}
+// Shield is up, and a used reaction is spent, from the turn it was used
+// until the start of that character's next turn.
+const markUp = (room, enemies, mark, index) => Boolean(mark) && typeof mark === "object" && shieldOn(room, enemies, mark, index);
+export const shieldFromUsed = (room, enemies, used, index) => markUp(room, enemies, used?.shields?.[index], index);
+export const reactionSpent = (room, enemies, used, index) => markUp(room, enemies, used?.reacted?.[index], index);
+// A reaction just offered to the target, as the driver that asked keeps it:
+// the hits (and saves) it holds, and when it was asked.
+export function usedAsk(used, ask) {
+  const entry = { id: String(ask.id), name: ask.name, index: Number(ask.index), hits: ask.hits ?? [], saves: ask.saves ?? [],
+    at: Number(ask.at) || Date.now(), round: Number(ask.round) || 1, turn: ask.turn ?? null, fight: used.fight, by: ask.by ?? "server" };
+  return { ...used, reactions: [...(used.reactions ?? []).filter(other => other.id !== entry.id), entry] };
+}
+// The reactions to settle now (answered on the target's phone, or a minute
+// gone without an answer) and those still waiting. Whichever driver runs the
+// fight settles them, once: a settled id is never settled again.
+export function reactionsDue(room, used, now = Date.now()) {
+  const settle = [];
+  const waiting = [];
+  for (const ask of Array.isArray(used?.reactions) ? used.reactions : []) {
+    if (ask.fight !== used.fight || (used.settled ?? []).includes(ask.id)) continue;
+    const reply = reactionReply(room, ask);
+    if (!reply && now - Number(ask.at ?? 0) < REACTION_WAIT_MS) {
+      waiting.push(ask);
+      continue;
+    }
+    const usedIt = Boolean(reply?.used);
+    settle.push({ ask, used: usedIt, answered: Boolean(reply), outcome: reactionOutcome(ask, usedIt) });
+  }
+  return { settle, waiting };
+}
+// The record once a reaction is settled: off the waiting list, its id kept,
+// and when it was used, the reaction spent (and Shield up) until their turn.
+export function usedSettle(used, ask, usedIt) {
+  const mark = { round: Number(ask.round) || 1, turn: ask.turn ?? null, fight: used.fight };
+  const next = { ...used, reactions: (used.reactions ?? []).filter(other => other.id !== ask.id),
+    settled: [...new Set([...(used.settled ?? []), String(ask.id)])].slice(-40) };
+  if (!usedIt) return next;
+  return { ...next, reacted: { ...used.reacted, [ask.index]: mark }, ...(ask.name === "Shield" ? { shields: { ...used.shields, [ask.index]: mark } } : {}) };
+}
+// What the fight waits on, for the host's card and the server's log: whose
+// reaction, who can act on it, and when the hit lands without an answer.
+export function reactionWaitText(room, used, now = Date.now()) {
+  return reactionsDue(room, used, now).waiting.map(ask => {
+    const left = Math.max(1, Math.ceil((REACTION_WAIT_MS - (now - Number(ask.at ?? now))) / 1000));
+    return "Waiting on " + short(room?.party?.[ask.index]?.name ?? "a player") + " to answer " + ask.name + " on their phone (or the DM rules it on the card): the hit lands as rolled in " + left + "s.";
+  }).join(" ");
+}
+// The lair and legendary actions by the shared record. A legendary action
+// answers one ended player turn once, whichever driver took it.
+export const lairDueUsed = (room, enemies, used) => lairDue(room, enemies, used?.lair ?? {});
+export function legendaryDueUsed(room, enemies, before, used) {
+  if (!before || before === used?.legendaryAfter) return null;
+  const legend = legendaryDue(room, enemies, before, used?.legendary ?? {});
+  return legend ? { boss: legend.boss, used: { ...used, legendary: legend.used, legendaryAfter: before } } : null;
+}
+// Two records of the same thing (a screen's own and the shared one): the
+// later wins, so neither undoes a use the other saw.
+export function laterLegendary(a, b) {
+  if (!a?.round && a?.round !== 0) return b ?? undefined;
+  if (!b?.round && b?.round !== 0) return a;
+  if (Number(a.round) !== Number(b.round)) return Number(a.round) > Number(b.round) ? a : b;
+  return Number(a.count) >= Number(b.count) ? a : b;
+}
+export const laterRound = (a, b) => (Number(a) || 0) >= (Number(b) || 0) ? (a ?? b) : b;
+
 // A boss's lair, once a round (initiative 20): its effect this round at one
 // character, a save they roll. { line, saves }, or null with no lair.
 export function lairTurn({ enemy, room, index, round }) {

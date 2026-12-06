@@ -8,8 +8,10 @@
 import { storyReady, newestActionId, tableText, turnPosts, lootPlan, journalAfter, fightJoin, downNow, logWith, publicEnemies,
   fightMemory, attackCalls, hitPlans, hitLine, handledText, initiativeStep, nextStep, turnEnded, enemyTarget, enemyTurn, landHit,
   saveAnswer, saveAskText, narrationDue, roundDue, alreadyRan, conditionLine, turnEndCursor,
-  shieldOn, reactionReply, reactionOutcome, lairDue, lairTurn, lairDamage, legendaryDue, phaseStep } from "./autopilot.js";
+  lairTurn, lairDamage, phaseStep, fightUsed, shieldFromUsed, reactionSpent, usedAsk, reactionsDue, usedSettle, reactionWaitText,
+  lairDueUsed, legendaryDueUsed } from "./autopilot.js";
 import { enemyTurnCheck, fightTurnNow, freshFight } from "./encounter.js";
+import { RULES } from "./rules-version.js";
 import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish, MERCHANT_MODE, merchantRequest, readMerchant, readRiddle, readBallad } from "./advice.js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -380,7 +382,9 @@ async function autopilotSweep(req: Request, reply: (body: unknown, status?: numb
     .filter(code => /^[a-f0-9]{24}$/.test(code));
   const work = Promise.allSettled(codes.map(code => autopilotStep(code).catch(error => console.error("autopilot", code, error))));
   (globalThis as { EdgeRuntime?: { waitUntil(promise: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(work);
-  return reply({ tables: codes.length });
+  // The rules this deploy runs: the pre-game check reads it from the sweep's
+  // answers and compares it with the open tab's and the repo's.
+  return reply({ tables: codes.length, rules: RULES });
 }
 
 type ApRow = { claimed?: boolean; host?: string; practice?: boolean; settings?: Record<string, unknown>; mark?: { after?: number; asked?: string[]; round?: number; down?: string[] } | null; memory?: Record<string, unknown>; log?: unknown[] };
@@ -549,15 +553,16 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
     memory.fight = fight;
     memory.saves = [];
     memory.enemyRan = null;
-    memory.reactions = [];
-    memory.shields = {};
-    memory.reacted = {};
-    memory.lair = {};
-    memory.legendary = {};
     memory.lastTurn = null;
     memory.turnEnd = turnEndCursor(room.actions, room.combat?.turn) ?? fight.seen;
     log("Running the fight from the server.");
   }
+  // What the fight has used up (Shield, reactions, legendary and lair
+  // actions) and reactions still being chosen: shared with a host screen
+  // that drives as a fallback, so a hand-over repeats and drops nothing.
+  let used = fightUsed(memory, room);
+  const setUsed = (next: Record<string, any>) => { used = next; memory.used = next; };
+  setUsed(used);
   const saveEnemies = async () => {
     await asHost(code, "encounter_save", { enemies });
     await asHost(code, "combat_enemies", { enemies: publicEnemies(enemies) }).catch(() => null);
@@ -582,7 +587,7 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
   const strike = async (enemy: any, index: number, legendary: boolean) => {
     const round = Number(room.combat?.round ?? 1);
     const run = enemyTurn({ enemy, room, index, random: undefined, legendary,
-      shielded: shieldOn(room, enemies, memory.shields?.[index], index), canReact: !memory.reacted?.[index] });
+      shielded: shieldFromUsed(room, enemies, used, index), canReact: !reactionSpent(room, enemies, used, index) });
     if (!legendary) {
       enemies = enemies.map(foe => foe.id === enemy.id ? { ...foe, spent: run.spent, ran: round } : foe);
       await asHost(code, "encounter_save", { enemies });
@@ -592,8 +597,9 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
     await askSaves(index, run.saves);
     if (run.reaction) {
       await tell(index, run.reaction.line);
-      memory.reactions = [...(memory.reactions ?? []), { id: run.reaction.id, name: run.reaction.name, index, hits: run.held, saves: run.heldSaves,
-        at: Date.now(), round, turn: room.combat?.turn ?? null, fight: fight.tag }];
+      setUsed(usedAsk(used, { id: run.reaction.id, name: run.reaction.name, index, hits: run.held, saves: run.heldSaves,
+        at: Date.now(), round, turn: room.combat?.turn ?? null, by: "server" }));
+      log(reactionWaitText(room, used));
     }
     return run;
   };
@@ -621,27 +627,17 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
     // Reactions the server offered: Shield turns the hits into misses (and
     // stays up until the caster's next turn), Uncanny Dodge halves them, and
     // no answer within a minute (or "take the hit") lands them as rolled.
-    const waiting: any[] = [];
+    // A reaction a host screen asked about before handing over is settled
+    // here the same way (and one asked here, there): once, by whoever runs it.
     let released = false;
-    for (const ask of Array.isArray(memory.reactions) ? memory.reactions : []) {
-      if (ask.fight !== fight.tag) continue;
-      const reply = reactionReply(room, ask);
-      if (!reply && Date.now() - Number(ask.at ?? 0) < 60000) {
-        waiting.push(ask);
-        continue;
-      }
-      const usedIt = Boolean(reply?.used);
-      if (usedIt) {
-        memory.reacted = { ...(memory.reacted ?? {}), [ask.index]: true };
-        if (ask.name === "Shield") memory.shields = { ...(memory.shields ?? {}), [ask.index]: { round: ask.round, turn: ask.turn, fight: fight.tag } };
-      }
-      const out = reactionOutcome(ask, usedIt);
+    const { settle, waiting } = reactionsDue(room, used);
+    for (const { ask, used: usedIt, answered, outcome: out } of settle) {
+      setUsed(usedSettle(used, ask, usedIt));
       for (const hit of out.hits) if (hit.amount > 0) room = await hurt(code, room, ask.index, hit.amount, hit.crit, tell);
       if (out.saves.length) released = true;
       await askSaves(ask.index, out.saves);
-      log(String(party[ask.index]?.name ?? "").replace(/^The /, "") + (usedIt ? " used " + ask.name + "." : reply ? " took the hit." : " didn't answer in time: the hit lands."));
+      log(String(party[ask.index]?.name ?? "").replace(/^The /, "") + (usedIt ? " used " + ask.name + "." : answered ? " took the hit." : " didn't answer in time: the hit lands."));
     }
-    memory.reactions = waiting;
     if (waiting.length) return { retry: 5 }; // the fight waits (a minute at most) on a reaction
     if (released) return { retry: 10 }; // the saves the hit carried are asked now: the fight waits on them
     if (open.some(ruling => ruling.turn === turnKey() && Date.now() - Number(ruling.at ?? 0) < 120000)) {
@@ -694,9 +690,9 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
     }
     // A boss's lair acts once a round (initiative 20), then legendary
     // actions come right after a player's turn ends.
-    const lairBoss = lairDue(room, enemies, memory.lair ?? {});
+    const lairBoss = lairDueUsed(room, enemies, used);
     if (lairBoss) {
-      memory.lair = { ...(memory.lair ?? {}), [lairBoss.id]: room.combat.round };
+      setUsed({ ...used, lair: { ...used.lair, [lairBoss.id]: room.combat.round } });
       const index = enemyTarget(room, String(settings.difficulty ?? "medium"));
       const lair = index === null ? null : lairTurn({ enemy: lairBoss, room, index, round: room.combat.round });
       if (lair && index !== null) {
@@ -706,18 +702,16 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
       }
       continue;
     }
+    // The last turn seen is shared too: a driver that just took over answers
+    // the turn that ended under the other one, and only once. (A reaction
+    // comes back at its owner's next turn: reactionSpent works that out.)
     const now = turnKey();
-    const before = memory.lastTurn;
+    const before = used.seen ?? memory.lastTurn;
     memory.lastTurn = now;
-    // A character's reaction comes back when their own turn starts.
-    const mine = String(room.combat.turn ?? "");
-    if (before !== now && mine.startsWith("pc:") && memory.reacted?.[mine.slice(3)]) {
-      const { [mine.slice(3)]: _spent, ...rest } = memory.reacted;
-      memory.reacted = rest;
-    }
-    const legend = legendaryDue(room, enemies, before, memory.legendary ?? {});
+    setUsed({ ...used, seen: now });
+    const legend = legendaryDueUsed(room, enemies, before, used);
     if (legend) {
-      memory.legendary = legend.used;
+      setUsed(legend.used);
       const index = enemyTarget(room, String(settings.difficulty ?? "medium"));
       if (index !== null) {
         const run = await strike(legend.boss, index, true);

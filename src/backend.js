@@ -171,6 +171,7 @@ function hostedBackend({ url, anonKey }) {
   try { session = JSON.parse(storage.get(SESSION_KEY) ?? "null"); } catch {}
   let refreshing;
   let roomVersion = 8;
+  let beatPlain = false; // the database has no rules-version heartbeat yet (migration 0040)
 
   function save(raw) {
     session = raw ? {
@@ -271,8 +272,21 @@ function hostedBackend({ url, anonKey }) {
     },
     autopilotSave: (code, settings) => rpc("dnd_autopilot_save", { p_code: code, p_settings: settings }),
     autopilotMark: (code, mark) => rpc("dnd_autopilot_mark", { p_code: code, p_mark: mark }),
-    async autopilotBeat(code, screen, drive) {
+    // The heartbeat also says which combat rules this tab runs (migration
+    // 0040); before that migration, the plain heartbeat.
+    async autopilotBeat(code, screen, drive, rules) {
+      if (rules && !beatPlain) {
+        try { return await rpc("dnd_autopilot_beat", { p_code: code, p_screen: screen, p_drive: Boolean(drive), p_rules: rules }); }
+        catch (error) { if (!/could not find the function/i.test(error.message)) throw error; beatPlain = true; }
+      }
       try { return await rpc("dnd_autopilot_beat", { p_code: code, p_screen: screen, p_drive: Boolean(drive) }); }
+      catch (error) { if (/could not find the function/i.test(error.message)) return null; throw error; }
+    },
+    // What the fight has used up (Shield, reactions, legendary and lair
+    // actions), shared with the server's autopilot (migration 0040). Saved
+    // only while this screen drives; null before that migration.
+    async autopilotUsed(code, screen, used) {
+      try { return await rpc("dnd_autopilot_used", { p_code: code, p_screen: screen, p_used: used }); }
       catch (error) { if (/could not find the function/i.test(error.message)) return null; throw error; }
     },
     // The battle map. Null until supabase/migrations/0027 runs.

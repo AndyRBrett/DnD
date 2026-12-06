@@ -131,7 +131,7 @@ Run the SQL it prints with the Supabase SQL editor or tool (it reads as the host
 node scripts/pregame.mjs <table code> --report result.json
 ```
 
-prints a short report to post in #dnd. It checks that the table is open, the AI DM and the server autopilot are on, nothing holds the autopilot or makes it back off, the server sweep (the `dnd_autopilot` cron job) runs and reaches `dnd-advise`, its key is in Vault, the AI DM and Ask Claude allowances have room, and that a screen's refresh answers with the newest update. Where it can connect, it also loads the site and sends `dnd-advise` a preflight. A closed table makes the SQL stop with an error, which is itself the answer.
+prints a short report to post in #dnd. It checks that the table is open, the AI DM and the server autopilot are on, nothing holds the autopilot or makes it back off, the server sweep (the `dnd_autopilot` cron job) runs and reaches `dnd-advise`, its key is in Vault, the AI DM and Ask Claude allowances have room, that a screen's refresh answers with the newest update, and that the host's open tab and the server run the same combat rules as the repo (`src/rules-version.js`). A tab on older rules shows as "Reload this tab", a server awaiting its redeploy as "Server update pending". Where it can connect, it also loads the site and sends `dnd-advise` a preflight. A closed table makes the SQL stop with an error, which is itself the answer.
 
 ## Local version (one laptop, same Wi-Fi)
 
