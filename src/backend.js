@@ -197,8 +197,11 @@ function hostedBackend({ url, anonKey }) {
     refreshing ??= auth("token?grant_type=refresh_token", { refresh_token: session.refresh_token })
       .then(save)
       .catch(error => {
-        if (error.status >= 400 && error.status < 500) save(null);
-        throw failure(error.status < 500 ? "Your sign-in expired. Sign in again." : "Couldn't reach the server. Try again.", error.status < 500 ? 401 : 503);
+        // A refresh that timed out (408) says nothing about the sign-in: keep
+        // it, and let the next refresh try again.
+        const rejected = error.status >= 400 && error.status < 500 && error.status !== 408;
+        if (rejected) save(null);
+        throw failure(rejected ? "Your sign-in expired. Sign in again." : "Couldn't reach the server. Try again.", rejected ? 401 : 503);
       })
       .finally(() => { refreshing = undefined; });
     await refreshing;

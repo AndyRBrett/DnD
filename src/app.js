@@ -10088,14 +10088,16 @@ async function aiDmTurn(steer = "", why = "") {
   $("ai-dm-status").textContent = "The AI DM is reading the table (up to a minute)…";
   const seen = maxActionId(); // what Claude reads: posts up to here
   const lastScene = Math.max(0, ...(state?.scenes ?? []).map(scene => Number(scene.id) || 0));
+  let answered = false; // Claude's turn came back: from here on, writes may have landed
+  const asked = [];
   try {
     const prevMark = readJson(AI_DM_MARK(), null);
     const table = [AI_DM_DIFFICULTIES[aiDmDifficulty()], state.combat ? "" : aiDmSpotlight(), dmTableState(), journal ? journalLines(journal, 1200) : ""].filter(Boolean).join("\n");
     const turn = await backend.dmAsk(room, "run", steer, table.slice(0, 3000), $("ai-dm-notes").value);
+    answered = true;
     turn.narration = tidyModelText(turn.narration) || turn.narration;
     turn.hostNote = tidyModelText(turn.hostNote);
     await backend.postScene(room, turn.to.length ? addressScene(turn.narration, turn.to) : turn.narration);
-    const asked = [];
     const callOut = [];
     for (const roll of turn.rolls) {
       const index = (state?.party ?? []).findIndex(member => member.name === roll.character);
@@ -10156,9 +10158,13 @@ async function aiDmTurn(steer = "", why = "") {
       if (aiDmAuto()) aiDmLog("Another of your screens took this DM turn.");
       return false;
     }
-    // The autopilot waits a minute after a failure; a request that never
-    // answered (timed out, nothing posted) tries again in a few seconds.
-    const timedOut = error.status === 408;
+    // The autopilot waits a minute after a failure. A turn Claude never
+    // answered (timed out before anything was written) tries again in a few
+    // seconds. Once Claude answered, its update may already be on the table
+    // (a write can land and still time out), so the posts it answered count
+    // as handled and nothing is asked twice.
+    const timedOut = error.status === 408 && !answered;
+    if (answered) aiDmMark(asked, seen);
     aiDmNextStep = Date.now() + (timedOut ? 5000 : 60000);
     if (aiDmAuto()) aiDmLog(timedOut ? "The last DM turn never came back: trying again." : "Couldn't take a turn: " + error.message + " Trying again in a minute.");
     return false;

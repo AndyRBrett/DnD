@@ -59,5 +59,11 @@ test("a refresh stuck on a dead request gives way to the next one", async () => 
   assert.match(app, /const fresh = await backend\.room\(room\);\n\s+if \(run !== syncRun\) return;/);
   assert.match(app, /if \(run === syncRun\) syncing = false;/);
   // A DM turn that never came back is retried in seconds, not a minute.
-  assert.match(app, /const timedOut = error\.status === 408;\n\s+aiDmNextStep = Date\.now\(\) \+ \(timedOut \? 5000 : 60000\);/);
+  assert.match(app, /const timedOut = error\.status === 408 && !answered;\n\s+if \(answered\) aiDmMark\(asked, seen\);\n\s+aiDmNextStep = Date\.now\(\) \+ \(timedOut \? 5000 : 60000\);/);
+  assert.match(app, /const turn = await backend\.dmAsk\([^\n]+\n\s+answered = true;/);
+});
+
+test("a sign-in refresh that times out keeps the sign-in", async () => {
+  const source = await read("src/backend.js");
+  assert.match(source, /const rejected = error\.status >= 400 && error\.status < 500 && error\.status !== 408;\n\s+if \(rejected\) save\(null\);/);
 });
