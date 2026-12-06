@@ -214,6 +214,10 @@ test("the screen and the server read and write the same record, and a late serve
   assert.match(sql, /and \(lease_by is null or lease_by = 'server' or lease_until is null or lease_until < now\(\)\) then p_memory else memory end/);
   assert.match(sql, /grant execute on function public\.dnd_autopilot_used\(text, text, jsonb\) to authenticated;/);
   assert.match(sql, /r public\.dnd_rooms := public\.dnd_host_room\(p_code\);/);
+  // A record with no fight tag is refused, not let through by a null check (0041).
+  const check = await read("supabase/migrations/0041_dnd_autopilot_used_check.sql");
+  assert.match(check, /if coalesce\(jsonb_typeof\(p_used\), ''\) <> 'object' or coalesce\(jsonb_typeof\(p_used->'fight'\), ''\) <> 'string'/);
+  assert.match(check, /grant execute on function public\.dnd_autopilot_used\(text, text, jsonb\) to authenticated;/);
   const backend = await read("src/backend.js");
   assert.match(backend, /rpc\("dnd_autopilot_used", \{ p_code: code, p_screen: screen, p_used: used \}\)/);
 });
