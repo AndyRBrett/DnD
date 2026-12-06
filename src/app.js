@@ -10,6 +10,8 @@ import { naturalRoll, cinematicLine, cinematicTitle, FLOURISH, isFlourish, flour
 // opening line out of view.
 const PRACTICE_MARK = "PRACTICE TABLE";
 import { backend, storage } from "./backend.js";
+import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound } from "./autopilot.js";
+import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
@@ -3355,6 +3357,9 @@ function checkReactionAsks(fresh) {
 let reactionAnswerSeen = null;
 function settleReactionAnswers(fresh) {
   if (!Array.isArray(fresh.actions)) return;
+  // While the server runs the fight, it settles the answer from the shared
+  // record; this screen leaves the answers unread until it drives again.
+  if (!apDrives()) return;
   const newest = Math.max(0, ...fresh.actions.map(action => Number(action.id) || 0));
   if (reactionAnswerSeen === null) { reactionAnswerSeen = newest; return; }
   const fresher = fresh.actions.filter(action => Number(action.id) > reactionAnswerSeen).sort((a, b) => Number(a.id) - Number(b.id));
@@ -3362,6 +3367,8 @@ function settleReactionAnswers(fresh) {
   for (const action of fresher) {
     const answer = reactionAnswer(action.text);
     if (!answer) continue;
+    // One the server already settled never lands again here.
+    if (usedNow()?.settled?.includes(String(answer.id))) continue;
     // Every hit the ask covers: Shield's +5 AC holds for the rest of that turn.
     for (const ruling of openRulings().filter(entry => entry.ask === answer.id)) {
       const option = answer.used ? ruling.options.findIndex(entry => entry.reaction === answer.name) : 0;
@@ -4896,16 +4903,28 @@ const partyAc = index => acRange(sheets[partyName(index)], hpRecord(index));
 // Shield cast in this fight (on the DM's phone): +5 AC against attacks until
 // the start of the caster's next turn.
 const SHIELD_KEY = () => "dnd-shield:" + room;
+// Kept with the table too (the server's autopilot reads it), with the
+// character's reaction spent for the same span.
 function recordShield(index) {
   if (!state?.combat) return;
-  storage.set(SHIELD_KEY(), JSON.stringify({ ...readJson(SHIELD_KEY(), {}), [index]: { round: state.combat.round, turn: state.combat.turn, fight: fightTag(state.combat) } }));
+  const mark = { round: state.combat.round, turn: state.combat.turn, fight: fightTag(state.combat) };
+  storage.set(SHIELD_KEY(), JSON.stringify({ ...readJson(SHIELD_KEY(), {}), [index]: mark }));
+  usedSave(shared => ({ ...shared, shields: { ...shared.shields, [index]: mark }, reacted: { ...shared.reacted, [index]: mark } }));
 }
-function shielded(index) {
-  const mark = readJson(SHIELD_KEY(), {})[index];
+// A reaction used (Uncanny Dodge, Shield): spent until their next turn starts.
+function markReacted(index) {
+  if (!state?.combat) return;
+  const mark = { round: state.combat.round, turn: state.combat.turn, fight: fightTag(state.combat) };
+  usedSave(shared => ({ ...shared, reacted: { ...shared.reacted, [index]: mark } }));
+}
+// Up from the turn it was used until the start of that character's next turn.
+function markUp(mark, index) {
   const combat = state?.combat;
-  if (!mark || !combat || mark.fight !== fightTag(combat)) return false;
+  if (!mark || typeof mark !== "object" || !combat || mark.fight !== fightTag(combat)) return false;
   return shieldUp(mark, combatOrder(combat, state.party ?? []), combat.turn, combat.round, "pc:" + index);
 }
+const shielded = index => markUp(readJson(SHIELD_KEY(), {})[index], index) || markUp(usedNow()?.shields?.[index], index);
+const reactionSpentHere = index => markUp(usedNow()?.reacted?.[index], index);
 // The AC an enemy's attack meets: Shield's +5 while it's up.
 function attackAc(index) {
   const ac = partyAc(index);
@@ -7471,7 +7490,10 @@ function addRuling(ruling, choose) {
 }
 function settleRuling(id) {
   rulingRows.delete(id);
-  if (openRulings().some(ruling => ruling.id === id)) saveRulings(openRulings().filter(ruling => ruling.id !== id));
+  const ruling = openRulings().find(entry => entry.id === id);
+  if (ruling) saveRulings(openRulings().filter(entry => entry.id !== id));
+  // A reaction ask settled here is settled for the server's autopilot too.
+  if (ruling?.ask && !usedNow()?.settled?.includes(ruling.ask)) usedSave(shared => usedSettle(shared, { id: ruling.ask, index: ruling.index }, false));
 }
 // From the AI DM card: the enemy card's own button when it's on screen (so it
 // shows what was chosen), or the same HP change directly after a reload.
@@ -7482,12 +7504,13 @@ function resolveRuling(id, option) {
   if (row) { row.choose(option); return; }
   const chosen = ruling.options[option];
   settleRuling(id);
-  if (chosen?.condition) { applyCondition(ruling.index, chosen.condition, ruling.source); return; }
+  if (chosen?.condition) applyCondition(ruling.index, chosen.condition, ruling.source);
   // Shield made it a miss: nothing the hit carried lands either.
   if (chosen?.reaction === "Shield") {
     recordShield(ruling.index);
     for (const other of openRulings().filter(entry => entry.hit === ruling.hit)) settleRuling(other.id);
   }
+  if (chosen?.reaction === "Uncanny Dodge") markReacted(ruling.index);
   if (!chosen?.amount) return;
   if (chosen.reaction === "Uncanny Dodge") dodgeHit(ruling.hit);
   // A rider of a hit already halved by Uncanny Dodge is halved too.
@@ -7673,6 +7696,10 @@ const legendaryUsed = new Map(readJson(LEGENDARY_KEY(), []));
 // The round each boss's lair last acted, kept on the host's phone.
 const LAIR_KEY = () => "dnd-lair:" + room;
 const lairUsed = new Map(readJson(LAIR_KEY(), []));
+// Each read with what the table keeps (the server's autopilot uses them too):
+// the later record wins, so a hand-over never gives a use back.
+const legendaryRecord = id => laterLegendary(legendaryUsed.get(id), usedNow()?.legendary?.[id]);
+const lairRecord = id => laterRound(lairUsed.get(id), usedNow()?.lair?.[id]);
 let enemies = [];
 let encounterLoaded = false;
 const savedTemplates = () => readJson(TEMPLATE_KEY, []);
@@ -8075,6 +8102,7 @@ function enemyCard(enemy) {
           const hit = { total: toHit.total, critical: toHit.critical, ac: ac?.low };
           const reaction = !(outcome === "hit" || outcome === "crit") ? null
             : asked ? (asked.name === "Shield" && hitReaction(state.party?.[index]?.moves, hit)?.name === "Shield" ? { name: "Shield", effect: "miss" } : null)
+            : reactionSpentHere(index) ? null // used this round (here or by the server): back at their turn
             : shielded(index) ? (hitReaction(state.party?.[index]?.moves, hit)?.name === "Uncanny Dodge" ? { name: "Uncanny Dodge", effect: "half" } : null)
             : hitReaction(state.party?.[index]?.moves, hit);
           const askId = reaction ? asked?.id ?? rulingId().slice(-6) : null;
@@ -8123,7 +8151,7 @@ function enemyCard(enemy) {
             react.type = "button";
             react.onclick = () => {
               // Uncanny Dodge halves the whole hit: its extra damage too.
-              if (reaction.effect === "half") { dodgeHit(landed.id); apply(reactionAmount, react); return; }
+              if (reaction.effect === "half") { markReacted(index); dodgeHit(landed.id); apply(reactionAmount, react); return; }
               // Shield: the hit becomes a miss, so nothing it carried lands,
               // and +5 AC holds until the start of their next turn.
               recordShield(index);
@@ -8135,6 +8163,16 @@ function enemyCard(enemy) {
               addNarration(who + " throws up a Shield, and " + enemy.name + "'s " + name + " glances off.");
             };
             if (!asked) tellTable(index, reactionAskText(enemy.name + "'s " + name, toHit.total, ac?.text ?? "?", reaction, askId));
+            // Kept with the table too: if the server takes over before the
+            // answer comes, it settles this hit (and what it carried) once.
+            const held = { amount: readRes(index).raging && rageResists(name) ? Math.floor(shown.total / 2) : shown.total, crit: outcome === "crit", source: enemy.name + "'s " + name };
+            const carried = openRulings().filter(entry => entry.hit === landed.id && entry.id !== ruling.id);
+            const heldSaves = carried.filter(entry => entry.save).map(entry => ({ save: entry.save, source: entry.source, failed: Number(entry.options?.[0]?.amount) || 0,
+              saved: Number(entry.options?.[1]?.amount) || 0, type: "", condition: entry.options?.[0]?.condition ?? null }));
+            const heldHits = [held, ...carried.filter(entry => !entry.save && Number(entry.options?.[0]?.amount) > 0).map(entry => ({ amount: Number(entry.options[0].amount), crit: false, source: entry.source }))];
+            if (!asked) usedSave(kept => usedAsk(kept, { id: askId, name: reaction.name, index, hits: heldHits, saves: heldSaves, at: Date.now() + apSkew,
+              round: state.combat.round, turn: state.combat.turn, by: "screen" }));
+            else usedSave(kept => ({ ...kept, reactions: kept.reactions.map(entry => entry.id === askId ? { ...entry, hits: [...entry.hits, ...heldHits], saves: [...entry.saves, ...heldSaves] } : entry) }));
           }
           row.append(...[full, half, react].filter(Boolean), status);
           parts.push(row);
@@ -8236,7 +8274,7 @@ function enemyCard(enemy) {
     // another creature's turn, so many per round.
     if (Number(enemy.legendary) > 0 && state?.combat) {
       const stampNow = () => legendaryStamp(combatOrder(state.combat, state.party ?? []), state.combat.turn, state.combat.round, "en:" + enemy.id);
-      const left = legendaryLeft(enemy, legendaryUsed.get(enemy.id), stampNow());
+      const left = legendaryLeft(enemy, legendaryRecord(enemy.id), stampNow());
       const legend = element("button", "ghost enemy-legendary", "👑 Legendary action (" + left + " of " + enemy.legendary + " left until its turn)");
       legend.type = "button";
       legend.disabled = !left;
@@ -8248,10 +8286,12 @@ function enemyCard(enemy) {
           return;
         }
         const round = stampNow();
-        if (!legendaryLeft(enemy, legendaryUsed.get(enemy.id), round)) return;
-        const used = legendaryUsed.get(enemy.id);
-        legendaryUsed.set(enemy.id, { round, count: (used?.round === round ? used.count : 0) + 1 });
+        if (!legendaryLeft(enemy, legendaryRecord(enemy.id), round)) return;
+        const used = legendaryRecord(enemy.id);
+        const spent = { round, count: (used?.round === round ? used.count : 0) + 1 };
+        legendaryUsed.set(enemy.id, spent);
         storage.set(LEGENDARY_KEY(), JSON.stringify([...legendaryUsed]));
+        usedSave(shared => ({ ...shared, legendary: { ...shared.legendary, [enemy.id]: spent } }));
         const index = Number(choice);
         const [entry] = routine[0];
         const auto = { rolls: [], damage: 0, open: false };
@@ -8262,7 +8302,7 @@ function enemyCard(enemy) {
         tellTable(index, "👑 " + enemy.name + " takes a legendary action: " + entry[0].replace(/\s*\([×x]\d\)/i, "") + " at " + partyName(index).replace(/^The /, "") + ": " + auto.rolls.join(", ")
           + (auto.damage ? " · " + auto.damage + " damage" : "") + (auto.open ? " · the DM is deciding the rest" : ""));
         // Updated in place: a redraw would take the hit's buttons off the card.
-        const leftNow = legendaryLeft(enemy, legendaryUsed.get(enemy.id), round);
+        const leftNow = legendaryLeft(enemy, legendaryRecord(enemy.id), round);
         legend.textContent = "👑 Legendary action (" + leftNow + " of " + enemy.legendary + " left until its turn)";
         legend.disabled = !leftNow;
       };
@@ -8276,8 +8316,8 @@ function enemyCard(enemy) {
     const [label, , , rider] = effect;
     const lair = element("button", "ghost enemy-lair", "🏰 Lair action: " + label + " (" + rider.save + " save DC " + rider.dc + (rider.damage ? ", " + rider.damage + (rider.type ? " " + rider.type : "") : "") + ")");
     lair.type = "button";
-    lair.disabled = enemy.hp <= 0 || lairUsed.get(enemy.id) === round;
-    if (lairUsed.get(enemy.id) === round) lair.textContent = "🏰 The lair has acted this round";
+    lair.disabled = enemy.hp <= 0 || lairRecord(enemy.id) === round;
+    if (lairRecord(enemy.id) === round) lair.textContent = "🏰 The lair has acted this round";
     lair.onclick = () => {
       const choice = enemyTargets.get(enemy.id);
       if (choice === undefined || choice === "") {
@@ -8285,9 +8325,11 @@ function enemyCard(enemy) {
         result.hidden = false;
         return;
       }
-      if (lairUsed.get(enemy.id) === state.combat.round) return;
-      lairUsed.set(enemy.id, state.combat.round);
+      if (lairRecord(enemy.id) === state.combat.round) return;
+      const lairRound = state.combat.round;
+      lairUsed.set(enemy.id, lairRound);
       storage.set(LAIR_KEY(), JSON.stringify([...lairUsed]));
+      usedSave(shared => ({ ...shared, lair: { ...shared.lair, [enemy.id]: lairRound } }));
       const index = Number(choice);
       const who = partyName(index).replace(/^The /, "");
       const one = element("div", "enemy-swing");
@@ -10003,18 +10045,40 @@ let apBeatAt = 0;
 let apBeating = false;
 let apPushed = false; // this phone's own settings have been offered to the table once
 let apLogSeen = 0; // the newest server log line shown here (server clock)
+let apUsed = null; // what the fight has used up, as the table keeps it (memory.used)
+let apUsedChain = Promise.resolve(); // saves of it, one after another
+let apUsedSaving = 0; // saves in flight
+let apUsedSavedAt = 0; // when the last one finished: a beat sent before then is older
 const apShared = () => Boolean(backend.autopilotBeat) && isHost && !apMissing;
+// What this fight has used up (Shield, reactions, legendary and lair actions,
+// the last turn seen, reactions still being chosen), kept with the table and
+// shared with the server's autopilot, so a hand-over in either direction
+// repeats nothing and drops nothing. Null outside a fight.
+const usedRoom = () => ({ combat: state?.combat, party: state?.party ?? [], actions: state?.actions ?? [] });
+const usedNow = () => state?.combat ? fightUsed({ used: apUsed }, usedRoom()) : null;
+// A change to it from this screen: kept here at once, saved with the table
+// while this screen drives (the database refuses it while the server does).
+function usedSave(change) {
+  if (!apShared() || !state?.combat || !backend.autopilotUsed) return;
+  const next = change(usedNow());
+  apUsed = next;
+  apUsedSaving += 1;
+  apUsedChain = apUsedChain.then(() => backend.autopilotUsed(room, AP_SCREEN, next)).catch(() => {})
+    .finally(() => { apUsedSaving -= 1; apUsedSavedAt = Date.now(); });
+}
 const apDrives = () => !apShared() || apHeld;
 // The server is running it (it holds the lease, or this screen was told to
 // watch while it does, between its steps).
 const apServerDrives = () => apLease === "server" || (apWatching && !String(apLease ?? "").startsWith("screen:"));
 // The row from the database: its settings and mark go into this phone's cache.
-function apApply(row) {
+function apApply(row, sentAt = 0) {
   if (!row) { apMissing = true; return; }
   apSkew = Number(row.now) ? Number(row.now) - Date.now() : apSkew;
   if ("held" in row) apHeld = Boolean(row.held);
   if ("watching" in row) apWatching = Boolean(row.watching);
   apLease = row.lease ?? null;
+  // The fight's shared record, from a beat sent after this screen's own saves.
+  if (sentAt && !apUsedSaving && sentAt > apUsedSavedAt && row.memory && typeof row.memory === "object") apUsed = row.memory.used ?? null;
   const settings = row.settings ?? {};
   if (!Object.keys(settings).length && !apPushed) {
     // A table with nothing saved yet: this phone's own choices become the table's.
@@ -10090,9 +10154,10 @@ function apBeat(force = false) {
   if (!force && Date.now() - apBeatAt < every) return;
   apBeatAt = Date.now();
   apBeating = true;
-  backend.autopilotBeat(room, AP_SCREEN, drive)
+  const sentAt = Date.now();
+  backend.autopilotBeat(room, AP_SCREEN, drive, RULES)
     .then(row => {
-      apApply(row);
+      apApply(row, sentAt);
       // Hidden (or the autopilot switched off) while the beat was in flight:
       // the lease it was just granted goes straight back.
       const still = !document.hidden && aiDmAuto();
@@ -10106,7 +10171,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) { apH
 window.addEventListener("pagehide", () => {
   if (!apShared() || !aiDmAuto()) return;
   apHeld = false;
-  backend.autopilotBeat(room, AP_SCREEN, false).catch(() => {});
+  backend.autopilotBeat(room, AP_SCREEN, false, RULES).catch(() => {});
 });
 // The card's note on where the autopilot is running.
 function drawAiDmShared() {
@@ -10851,6 +10916,48 @@ function settleRiderSave(ruling) {
   aiDmLog(ruling.who + (answer.result === "failed" ? " failed" : " made") + " the " + ruling.save.roll + " (" + ruling.source + ").");
   return true;
 }
+// Reactions kept with the table (asked by the server, or by this screen
+// before a hand-over), set apart from those this screen's own rulings hold.
+function aiDmSharedAsks() {
+  const used = usedNow();
+  if (!apShared() || !used) return null;
+  const mine = new Set(openRulings().map(entry => entry.ask).filter(Boolean));
+  return { used, others: { ...used, reactions: used.reactions.filter(ask => !mine.has(ask.id)) } };
+}
+// One the server settled while this screen was away is settled here without
+// landing again; one it asked and left is settled here once its answer comes
+// (or the minute runs out), as the server would have.
+function aiDmSharedReactions(now) {
+  const shared = aiDmSharedAsks();
+  if (!shared) return false;
+  let acted = false;
+  for (const ruling of openRulings().filter(entry => entry.ask && shared.used.settled.includes(entry.ask))) {
+    if (!openRulings().some(entry => entry.id === ruling.id)) continue;
+    for (const other of openRulings().filter(entry => entry.hit === ruling.hit)) settleRuling(other.id);
+    aiDmLog(ruling.who + "'s " + ruling.reaction + " was settled by the server while this screen was away.");
+    acted = true;
+  }
+  const { settle } = reactionsDue(usedRoom(), shared.others, now + apSkew);
+  for (const { ask, used, answered, outcome } of settle) {
+    usedSave(kept => usedSettle(kept, ask, used));
+    const who = partyName(ask.index).replace(/^The /, "");
+    // One hit after another (each its own hit at 0 HP).
+    outcome.hits.filter(hit => hit.amount > 0).reduce((chain, hit) => chain.then(() => adjustHp(ask.index, -hit.amount, $("ai-dm-status"), { crit: Boolean(hit.crit) })), Promise.resolve()).catch(() => {});
+    // Saves the hit carried: asked of the target and settled by their roll,
+    // like a rider's.
+    const asks = outcome.saves.map(save => ({ id: rulingId(), hit: "shared-" + ask.id, index: ask.index, who, source: save.source,
+      text: save.source + " → " + who + ": " + save.save.roll + (save.condition ? " or " + save.condition : ""), save: save.save, turn: rulingTurn(), made: Date.now(),
+      options: [{ label: "Failed", amount: Number(save.failed) || 0, note: " (failed the save)", ...(save.condition ? { condition: save.condition } : {}) }, { label: "Saved", amount: Number(save.saved) || 0, note: " (saved)" }] }));
+    if (asks.length) saveRulings([...openRulings(), ...asks]);
+    aiDmLog(who + (used ? " used " + ask.name : answered ? " took the hit" : " didn't answer in time: the hit lands") + " (asked before the hand-over).");
+    acted = true;
+  }
+  return acted;
+}
+const aiDmSharedWait = now => {
+  const shared = aiDmSharedAsks();
+  return shared ? reactionWaitText(usedRoom(), shared.others, now + apSkew) : "";
+};
 function aiDmFightStep(now) {
   if (!encounterLoaded) return false;
   // An enemy's attack the app couldn't settle on its own: on autopilot the
@@ -10860,6 +10967,7 @@ function aiDmFightStep(now) {
   // minute without an answer the hit lands as rolled. A rider's saving throw
   // is asked of the target, and their roll settles it. Rulings left from an
   // earlier turn are settled the same way.
+  if (aiDmSharedReactions(now)) return true;
   const all = openRulings();
   for (const ruling of all) {
     if (ruling.save) continue;
@@ -10889,6 +10997,14 @@ function aiDmFightStep(now) {
   const turnNow_ = rulingTurn();
   const left = openRulings().filter(entry => entry.turn && entry.turn === turnNow_
     && (entry.save ? now - Number(entry.askedAt ?? now) < SAVE_WAIT : entry.reaction));
+  // A reaction the server asked about before handing over, still waiting:
+  // whose it is and who can act, so the table doesn't look frozen.
+  const sharedWait = aiDmSharedWait(now);
+  if (sharedWait) {
+    aiDmWaitingFor(sharedWait.charAt(0).toLowerCase() + sharedWait.slice(1));
+    aiDmWaiting = true;
+    return false;
+  }
   if (left.length) {
     const saves = left.filter(entry => entry.save);
     aiDmWaitingFor(saves.length ? "waiting for " + [...new Set(saves.map(entry => entry.who))].join(", ") + " to roll a save."
@@ -10951,11 +11067,14 @@ function aiDmFightStep(now) {
   // A player's turn just ended: a boss with legendary actions left this round
   // takes one (one swing of its first attack) at the party, targeted the
   // same way as its own turn.
+  // The last turn seen is kept with the table too, so a screen that just
+  // took over from the server answers the turn that ended there, once.
   const turnNow = combat.turn + "@" + combat.round;
-  const turnBefore = aiDmLastTurn;
+  const shared = usedNow();
+  const turnBefore = (apShared() && shared?.seen) || aiDmLastTurn;
   aiDmLastTurn = turnNow;
   // A boss's lair acts once a round (initiative 20): early in the round.
-  const lairBoss = enemies.find(enemy => enemy.hp > 0 && enemy.lair?.length && lairUsed.get(enemy.id) !== combat.round);
+  const lairBoss = enemies.find(enemy => enemy.hp > 0 && enemy.lair?.length && lairRecord(enemy.id) !== combat.round);
   if (lairBoss) {
     const targets = order.filter(entry => entry.kind === "pc" && (hpRecord(entry.character)?.hp ?? 1) > 0);
     const target = targets[enemyTargetIndex(targets.map(entry => ({ hp: hpRecord(entry.character)?.hp ?? 1, max: hpRecord(entry.character)?.max ?? 1 })), aiDmDifficulty())];
@@ -10974,9 +11093,10 @@ function aiDmFightStep(now) {
       }
     }
   }
-  if (turnBefore && turnBefore !== turnNow && turnBefore.startsWith("pc:")) {
+  if (apShared() && shared && shared.seen !== turnNow) usedSave(kept => ({ ...kept, seen: turnNow }));
+  if (turnBefore && turnBefore !== turnNow && turnBefore.startsWith("pc:") && turnBefore !== shared?.legendaryAfter) {
     const boss = enemies.find(enemy => enemy.hp > 0 && enemy.attacks?.length && "en:" + enemy.id !== combat.turn
-      && legendaryLeft(enemy, legendaryUsed.get(enemy.id), legendaryStamp(order, combat.turn, combat.round, "en:" + enemy.id)) > 0);
+      && legendaryLeft(enemy, legendaryRecord(enemy.id), legendaryStamp(order, combat.turn, combat.round, "en:" + enemy.id)) > 0);
     const targets = order.filter(entry => entry.kind === "pc" && (hpRecord(entry.character)?.hp ?? 1) > 0);
     const target = boss && targets[enemyTargetIndex(targets.map(entry => ({ hp: hpRecord(entry.character)?.hp ?? 1, max: hpRecord(entry.character)?.max ?? 1 })), aiDmDifficulty())];
     if (boss && target) {
@@ -10985,6 +11105,7 @@ function aiDmFightStep(now) {
       const legend = document.querySelector('article.enemy[data-enemy="' + CSS.escape(String(boss.id)) + '"] button.enemy-legendary:not(:disabled)');
       if (legend) {
         legend.click();
+        usedSave(kept => ({ ...kept, legendaryAfter: turnBefore }));
         aiDmLog("👑 " + boss.name + " takes a legendary action at " + target.name.replace(/^The /, "") + ".");
         aiDmNextStep = now + 3000;
         return true;

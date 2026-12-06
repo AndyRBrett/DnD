@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { pregameSql, pregameChecks, pregameReport, publicChecks, validCode, ROOM_READ } from "../scripts/pregame.mjs";
+import { RULES } from "../src/rules-version.js";
 
 const ready = {
   code: "d0990259b8b72133516df2a8", now: "2026-12-06T06:02:57Z",
@@ -13,6 +14,7 @@ const ready = {
   cron_failed_1h: 0, cron_error: null, sweep_calls_1h: 361, sweep_bad_1h: 2, sweep_waited_1h: 1,
   sweep_last: { at: "2026-12-06T06:02:55Z", status: 200 }, key: true, ai_dm_used: 93, players_used: 14,
   screen: { is_host: true, newest: 471, here: 0, bytes: 35907, ms: 47 }, newest: 471,
+  rules: { screen: RULES, screen_at: "2026-12-06T06:02:50Z", server: RULES },
 };
 
 test("the SQL only reads, and rolls back the screen read", async () => {
