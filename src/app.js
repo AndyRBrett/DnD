@@ -9922,15 +9922,10 @@ const aiDmSeen = new Map(); // action id → when this phone first saw it
 // One driver at a time: an open, visible host screen running the autopilot
 // holds a 30-second lease and renews it; a screen that locks or goes to the
 // background lets it lapse. Locally (no database) this screen always drives.
-const AP_SCREEN = (() => {
-  try {
-    const kept = sessionStorage.getItem("dnd-ap-screen");
-    if (kept) return kept;
-    const id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-    sessionStorage.setItem("dnd-ap-screen", id);
-    return id;
-  } catch { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
-})();
+// Each page load is its own screen (never copied from session storage: a
+// duplicated tab inherits that, and two tabs sharing one id would both hold
+// the lease). A page that unloads lets its lease go.
+const AP_SCREEN = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 let apMissing = false; // the database has no autopilot functions yet
 let apSkew = 0; // the server's clock minus this phone's
 let apHeld = false; // this screen holds the lease
@@ -10014,11 +10009,23 @@ function apBeat(force = false) {
   apBeatAt = Date.now();
   apBeating = true;
   backend.autopilotBeat(room, AP_SCREEN, drive)
-    .then(row => { apApply(row); if (!drive) apHeld = false; })
+    .then(row => {
+      apApply(row);
+      // Hidden (or the autopilot switched off) while the beat was in flight:
+      // the lease it was just granted goes straight back.
+      const still = !document.hidden && aiDmAuto();
+      if (!drive || !still) apHeld = false;
+      if (drive && !still) setTimeout(() => apBeat(true), 0);
+    })
     .catch(() => { apHeld = false; })
     .finally(() => { apBeating = false; });
 }
-document.addEventListener("visibilitychange", () => { if (document.hidden && apHeld) { apHeld = false; apBeat(true); } });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { apHeld = false; apBeat(true); } });
+window.addEventListener("pagehide", () => {
+  if (!apShared() || !aiDmAuto()) return;
+  apHeld = false;
+  backend.autopilotBeat(room, AP_SCREEN, false).catch(() => {});
+});
 // The card's note on where the autopilot is running.
 function drawAiDmShared() {
   const note = $("ai-dm-driver");

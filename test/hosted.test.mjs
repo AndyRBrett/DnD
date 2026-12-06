@@ -590,6 +590,11 @@ test("the autopilot's state is kept with the table (migration 0034): host only, 
   const tick = app.slice(app.indexOf("function aiDmTick()"));
   assert.ok(tick.indexOf("if (!apDrives())") < tick.indexOf("aiDmStoryStep(now)"));
   assert.match(app, /const drive = !document\.hidden && aiDmAuto\(\);/);
+  // A grant that comes back after the screen was hidden goes straight back,
+  // and each page load (a duplicated tab too) is its own screen.
+  assert.match(app, /const still = !document\.hidden && aiDmAuto\(\);\n      if \(!drive \|\| !still\) apHeld = false;/);
+  assert.match(app, /const AP_SCREEN = Math\.random\(\)/);
+  assert.doesNotMatch(app, /dnd-ap-screen/);
   // Every mark this screen takes goes to the table too, and a beat's older mark never undoes a newer one.
   assert.match(app, /storage\.set\(AI_DM_MARK\(\), JSON\.stringify\(mark\)\);\n  apMark\(mark\);/);
   assert.match(app, /if \(row\.mark && !apMarking\)/);
