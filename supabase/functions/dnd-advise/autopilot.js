@@ -9,7 +9,7 @@ import { parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES,
   applyHp, enemySave, planTurn, isSaveSpell, swingCount, enemyAttackMode, storyConditions, attackOutcome, acRange,
   rageResists, saveDamage, damageAtZero, riderSaveAnswer, nextTurn, enemyTargetIndex, fightBeats, fightNarrationDue,
   zoneOf, ABILITY_FULL, readNumbers, sheetWithNumbers, fightTag, rechargeOf, enemyTurnTaken, turnEndCursor, hitReaction, sheetNames, reactionAskText, reactionAnswer, enemyRoutine,
-  legendaryLeft, legendaryStamp, lairAction, phaseDue, phaseLine, shieldUp } from "./encounter.js";
+  legendaryLeft, legendaryStamp, lairAction, phaseDue, phaseLine, shieldUp, fixTurnCall, fightTurnLine } from "./encounter.js";
 import { roll, critExpression } from "./dice.js";
 import { sheets as baseSheets } from "./campaign.js";
 import { conditions as CONDITIONS } from "./rules.js";
@@ -77,8 +77,7 @@ export function tableText({ room, difficulty = "medium", journal = null, enemies
   const lines = [];
   if (combat) {
     const order = combatOrder({ ...combat, enemies: publicEnemies(enemies) }, party);
-    const current = order.find(entry => entry.key === combat.turn);
-    lines.push("Fight: round " + combat.round + (current ? ", " + current.name + "'s turn" : ", turn order not started"));
+    lines.push(fightTurnLine(combat, order));
   } else lines.push("No fight right now.");
   for (const [index, member] of party.entries()) {
     const record = room?.hp?.[member.name];
@@ -104,8 +103,8 @@ export function tableText({ room, difficulty = "medium", journal = null, enemies
 // What a DM turn posts: the update (addressed to some characters, or all),
 // and a roll request under each character it asks (a name not at the table
 // can't be asked: it's called out in the log instead).
-export function turnPosts(turn, party = []) {
-  const narration = tidyModelText(turn?.narration) || String(turn?.narration ?? "");
+export function turnPosts(turn, party = [], current = null) {
+  const narration = fixTurnCall(tidyModelText(turn?.narration) || String(turn?.narration ?? ""), party, current).narration;
   const to = Array.isArray(turn?.to) ? turn.to : [];
   const asks = [];
   const callOut = [];

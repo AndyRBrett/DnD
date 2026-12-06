@@ -9,6 +9,7 @@ import { storyReady, newestActionId, tableText, turnPosts, lootPlan, journalAfte
   fightMemory, attackCalls, hitPlans, hitLine, handledText, initiativeStep, nextStep, turnEnded, enemyTarget, enemyTurn, landHit,
   saveAnswer, saveAskText, narrationDue, roundDue, alreadyRan, conditionLine, turnEndCursor,
   shieldOn, reactionReply, reactionOutcome, lairDue, lairTurn, lairDamage, legendaryDue, phaseStep } from "./autopilot.js";
+import { enemyTurnCheck, fightTurnNow, freshFight } from "./encounter.js";
 import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish, MERCHANT_MODE, merchantRequest, readMerchant, readRiddle, readBallad } from "./advice.js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -468,7 +469,7 @@ async function serverTurn(code: string, uid: string, room: Record<string, any>, 
 
   // From here the turn's writes go out: a failure part way still counts the
   // posts it answered as handled, so nothing is asked twice.
-  const posts = turnPosts(turn, room.party ?? []);
+  const posts = turnPosts(turn, room.party ?? [], fightTurnNow(room, enemies));
   const asked: string[] = [];
   const markNow = (round = Number(room.combat?.round ?? 0)) => ({ after: seen, asked, round, down: downNow(room, enemies) });
   let posted = false;
@@ -514,6 +515,7 @@ async function serverTurn(code: string, uid: string, room: Record<string, any>, 
     }
     if (turn.combat?.start && turn.combat.enemies?.length) {
       const fight = fightJoin(enemies, turn.combat, false);
+      fight.enemies = freshFight(fight.enemies); // a new fight: last fight's turn stamps don't count
       await asHost(code, "encounter_save", { enemies: fight.enemies });
       await asHost(code, "combat_set", { round: 1, turn: null, enemies: publicEnemies(fight.enemies), reset: true });
       await asHost(code, "map_reset").catch(() => null);
@@ -581,7 +583,7 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
     const run = enemyTurn({ enemy, room, index, random: undefined, legendary,
       shielded: shieldOn(room, enemies, memory.shields?.[index], index), canReact: !memory.reacted?.[index] });
     if (!legendary) {
-      enemies = enemies.map(foe => foe.id === enemy.id ? { ...foe, spent: run.spent } : foe);
+      enemies = enemies.map(foe => foe.id === enemy.id ? { ...foe, spent: run.spent, ran: round } : foe);
       await asHost(code, "encounter_save", { enemies });
     }
     await tell(index, run.line);
@@ -738,6 +740,7 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
       }
       memory.enemyRan = turnKey();
       if (alreadyRan(room, enemy)) continue; // a screen ran it just before handing over
+      if (enemyTurnCheck(enemy, room.combat)) continue; // it already took its turn this round (a screen ran it)
       const index = enemyTarget(room, String(settings.difficulty ?? "medium"));
       if (index === null || !enemy.attacks?.length) {
         log(enemy.name + " holds back this turn.");
