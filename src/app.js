@@ -9933,6 +9933,7 @@ let apLease = null; // who holds it ("screen:…", "server"), if anyone
 let apBeatAt = 0;
 let apBeating = false;
 let apPushed = false; // this phone's own settings have been offered to the table once
+let apLogSeen = 0; // the newest server log line shown here (server clock)
 const apShared = () => Boolean(backend.autopilotBeat) && isHost && !apMissing;
 const apDrives = () => !apShared() || apHeld;
 // The row from the database: its settings and mark go into this phone's cache.
@@ -9970,6 +9971,12 @@ function apApply(row) {
     if (!local || mark.at > Number(local.at ?? 0) + 1000 || Number(mark.after) > Number(local.after ?? 0)) storage.set(AI_DM_MARK(), JSON.stringify(mark));
   }
   if (JSON.stringify(apLocalSettings()) !== before && !$("ai-dm").hidden) drawAiDm(); // another screen changed a switch
+  // What the server's autopilot did while no screen was driving, in this
+  // screen's log (on opening: the last half hour of it).
+  const lines = (Array.isArray(row.log) ? row.log : []).filter(line => Number(line?.at) > apLogSeen && typeof line.text === "string");
+  const cutoff = apLogSeen || Number(row.now ?? Date.now()) - 1800000;
+  for (const line of lines.filter(line => Number(line.at) > cutoff).reverse()) aiDmLog("🖥️ " + line.text, Number(line.at) - apSkew);
+  apLogSeen = Math.max(apLogSeen, cutoff, ...lines.map(line => Number(line.at) || 0));
   drawAiDmShared();
 }
 function apLocalSettings() {
@@ -10092,7 +10099,7 @@ $("ai-dm-auto").onchange = () => {
   apBeat(true);
   // Starting the autopilot doesn't answer what came before: it waits for new posts.
   if ($("ai-dm-auto").checked && !readJson(AI_DM_MARK(), null)) aiDmMark([]);
-  aiDmLog($("ai-dm-auto").checked ? "Autopilot on. It runs on this screen, so keep this screen open (it stays awake while the autopilot is on)." : "Autopilot off.");
+  aiDmLog($("ai-dm-auto").checked ? (apShared() ? "Autopilot on. It runs on this screen while it's open; lock your phone or leave and the server takes the story turns." : "Autopilot on. It runs on this screen, so keep this screen open (it stays awake while the autopilot is on).") : "Autopilot off.");
   if (!$("ai-dm-auto").checked && !listening) releaseScreen();
   if (!$("ai-dm-auto").checked && $("ai-dm-status").textContent.startsWith("Autopilot: ")) $("ai-dm-status").textContent = "";
 };
@@ -10130,8 +10137,8 @@ $("ai-dm-pace").onchange = () => {
   aiDmLog("Pace: " + $("ai-dm-pace").selectedOptions[0].textContent + ".");
 };
 $("ai-dm-notes").oninput = () => { storage.set(AI_DM_NOTES(), $("ai-dm-notes").value); apSaveNotes(); };
-function aiDmLog(text) {
-  const item = element("li", "", new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + " · " + text);
+function aiDmLog(text, at = Date.now()) {
+  const item = element("li", "", new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + " · " + text);
   $("ai-dm-log").prepend(item);
   while ($("ai-dm-log").children.length > 8) $("ai-dm-log").lastElementChild.remove();
   $("ai-dm-log").hidden = false;

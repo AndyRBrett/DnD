@@ -569,7 +569,9 @@ test("an AI DM turn doesn't wait on the recap or on its checks one by one", asyn
   assert.match(dm, /if \(mode === "run"\) \{\n      recap = story\.recap;\n      const refreshing = currentRecap\(code, story\)/);
   assert.match(dm, /EdgeRuntime\?\.waitUntil\(refreshing\)/);
   // Only the AI DM skips the wait; advice and questions still wait for it.
-  assert.equal((edge.match(/EdgeRuntime\?\.waitUntil/g) ?? []).length, 1);
+  // (The server's autopilot, below them, keeps to the same rule: it never waits for the recap.)
+  const players = edge.slice(0, edge.indexOf("// ── The server's autopilot"));
+  assert.equal((players.match(/EdgeRuntime\?\.waitUntil/g) ?? []).length, 1);
   assert.equal((edge.match(/const recap = await currentRecap\(code, story\);/g) ?? []).length, 2);
 });
 

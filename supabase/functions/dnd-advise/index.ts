@@ -5,6 +5,7 @@
 // the room is live, and the limits allow it (or returns a cached answer). The
 // Claude call uses this project's ANTHROPIC_API_KEY secret; the answer is cached
 // with the service role. advice.js is a copy of src/advice.js (npm test checks).
+import { storyReady, newestActionId, tableText, turnPosts, lootPlan, journalAfter, fightJoin, downNow, logWith, publicEnemies } from "./autopilot.js";
 import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish, MERCHANT_MODE, merchantRequest, readMerchant, readRiddle, readBallad } from "./advice.js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -42,6 +43,8 @@ Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: headers(req) });
   if (req.method !== "POST") return reply({ error: "Method unavailable." }, 405);
   if (!ANTHROPIC_API_KEY) return reply({ error: "Claude suggestions are off on this server." }, 503);
+  // The server's autopilot (migration 0035's cron job), not a player.
+  if (req.headers.get("x-dnd-autopilot")) return await autopilotSweep(req, reply);
 
   let input: { code?: unknown; character?: unknown; question?: unknown; spent?: unknown; table?: unknown; mode?: unknown; prompt?: unknown; notes?: unknown };
   try {
@@ -341,5 +344,175 @@ async function answerDm(req: Request, reply: (body: unknown, status?: number) =>
     await tokens.flush();
     if (!(error instanceof AdviceError)) console.error(error);
     return reply({ error: error instanceof AdviceError ? error.message : "Claude could not answer. Try again." }, 502);
+  }
+}
+
+// ── The server's autopilot ──
+// The dnd_autopilot cron job calls here (with the Vault key) when a table has
+// its autopilot on and no host screen is driving it. Each due table gets one
+// step: the server takes the table's lease, reads the room as the host does,
+// and when a DM turn is due (the same rule as a screen's, storyReady) takes it
+// through the same caps and one-at-a-time lock as a screen's turn, then posts
+// it through the host's own database functions (dnd_ap_call). The answer goes
+// back at once; the steps run on after it.
+const rpcService = async (fn: string, args: Record<string, unknown> = {}) => {
+  const response = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + fn, {
+    method: "POST",
+    headers: { ...service, "Content-Type": "application/json" },
+    body: JSON.stringify(args),
+    signal: AbortSignal.timeout(20000)
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok) throw new Error((body && (body as { message?: string }).message) || fn + " failed (" + response.status + ")");
+  return body;
+};
+const asHost = (code: string, fn: string, args: Record<string, unknown> = {}) => rpcService("dnd_ap_call", { p_code: code, p_fn: fn, p_args: args });
+
+async function autopilotSweep(req: Request, reply: (body: unknown, status?: number) => Response) {
+  const ok = await rpcService("dnd_ap_key_ok", { p_key: req.headers.get("x-dnd-autopilot") ?? "" }).catch(() => false);
+  if (ok !== true) return reply({ error: "Not allowed." }, 401);
+  const due = await rpcService("dnd_ap_due").catch(() => []) as string[];
+  const codes = (Array.isArray(due) ? due : []).map(entry => typeof entry === "string" ? entry : (entry as { dnd_ap_due?: string })?.dnd_ap_due ?? "")
+    .filter(code => /^[a-f0-9]{24}$/.test(code));
+  const work = Promise.allSettled(codes.map(code => autopilotStep(code).catch(error => console.error("autopilot", code, error))));
+  (globalThis as { EdgeRuntime?: { waitUntil(promise: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(work);
+  return reply({ tables: codes.length });
+}
+
+type ApRow = { claimed?: boolean; host?: string; settings?: Record<string, unknown>; mark?: { after?: number; asked?: string[]; round?: number; down?: string[] } | null; memory?: Record<string, unknown>; log?: unknown[] };
+
+async function autopilotStep(code: string) {
+  const row = await rpcService("dnd_ap_claim", { p_code: code, p_secs: 150 }) as ApRow;
+  if (!row?.claimed) return;
+  const settings = row.settings ?? {};
+  const memory = { ...(row.memory ?? {}) } as Record<string, unknown>;
+  const lines: { at: number; text: string }[] = [];
+  const log = (text: string) => { lines.unshift(logWith([], text)[0]); };
+  const release = (mark: unknown = null, retry: number | null = null) =>
+    rpcService("dnd_ap_release", { p_code: code, p_mark: mark, p_log: lines.length ? lines : null, p_memory: memory, p_retry_secs: retry });
+  try {
+    if (settings.on !== true || settings.auto !== true || !/^[0-9a-f-]{36}$/.test(String(row.host ?? ""))) return await release();
+    const room = await asHost(code, "room") as Record<string, any>;
+    if (room.combat) {
+      // Fights still run on a host screen (the server takes them next).
+      const fight = String(room.combat.round ?? "") + ":" + JSON.stringify((room.combat.enemies ?? []).map((enemy: { id: string }) => enemy.id));
+      if (memory.fightNoted !== fight) {
+        memory.fightNoted = fight;
+        log("A fight is on: open the DM screen to run it. The server runs the story, not fights yet.");
+      }
+      return await release(null, 20);
+    }
+    const ready = storyReady({ room, mark: row.mark ?? { after: 0, asked: [] }, pace: String(settings.pace ?? "quick"), now: Date.now() });
+    if (!ready.go) return await release();
+    const turn = await serverTurn(code, String(row.host), room, settings, row.mark ?? null, log);
+    if (turn === "busy") return await release(null, 25);
+    log(ready.why ?? "Took a DM turn.");
+    return await release(turn, null);
+  } catch (error) {
+    console.error("autopilot step", code, error);
+    log("Couldn't take a turn: " + (error instanceof Error ? error.message : String(error)) + " Trying again in a minute.");
+    // A turn whose update went out counts as taken (nothing is asked twice).
+    const taken = (error as { mark?: unknown })?.mark ?? null;
+    await release(taken, 60).catch(() => null);
+  }
+}
+
+// One DM turn by the server. Returns the new mark, or "busy" when a screen
+// took the turn first (the lock below lets one through).
+async function serverTurn(code: string, uid: string, room: Record<string, any>, settings: Record<string, unknown>, prevMark: unknown, log: (text: string) => void) {
+  const since = (ms: number) => encodeURIComponent(new Date(Date.now() - ms).toISOString());
+  const [dayCount, dmCount] = await Promise.all([
+    countUsage("created_at=gte." + since(86400000)),
+    countUsage("code=eq." + code + "&character_index=eq." + AI_DM)
+  ]);
+  if (dayCount >= DAY_LIMIT) throw new AdviceError("Claude suggestions are paused for today.");
+  if (dmCount >= AI_DM_TABLE_LIMIT) throw new AdviceError("The AI DM has used this table's turns. Start a new table to keep going.");
+  // The same one-at-a-time lock as a screen's turn (answerDm).
+  const claim = await fetch(SUPABASE_URL + "/rest/v1/dnd_ai_usage", {
+    method: "POST",
+    headers: { ...service, "Content-Type": "application/json", Prefer: "return=representation" },
+    body: JSON.stringify({ code, character_index: AI_DM, user_id: uid })
+  }).then(response => response.ok ? response.json() : []).catch(() => []);
+  const mine = Number(Array.isArray(claim) ? claim[0]?.id : NaN);
+  if (!Number.isFinite(mine)) throw new Error("Could not reach the room.");
+  if (await countUsage("code=eq." + code + "&character_index=eq." + AI_DM + "&created_at=gte." + since(20000) + "&id=lt." + mine) > 0) {
+    await fetch(SUPABASE_URL + "/rest/v1/dnd_ai_usage?id=eq." + mine, { method: "DELETE", headers: service }).catch(() => null);
+    return "busy";
+  }
+
+  const seen = newestActionId(room);
+  const [journal, encounter] = await Promise.all([
+    asHost(code, "journal_get").catch(() => null) as Promise<Record<string, unknown> | null>,
+    asHost(code, "encounter_get").catch(() => null) as Promise<{ enemies?: any[] } | null>
+  ]);
+  const enemies = Array.isArray(encounter?.enemies) ? encounter!.enemies : [];
+  const table = tableText({ room, difficulty: String(settings.difficulty ?? "medium"), journal, enemies });
+  const tokens = tokenLog(code, "run");
+  let turn;
+  try {
+    const story = await loadStory(code);
+    const refreshing = currentRecap(code, story).catch(error => (console.error("recap", error), null));
+    (globalThis as { EdgeRuntime?: { waitUntil(promise: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(refreshing);
+    const sheets = (room.party ?? []).map((member: { name: string; role?: string; moves?: string }) => ({ name: member.name, role: member.role ?? "", moves: member.moves ?? "" }));
+    const response = await fetch(CLAUDE_URL, {
+      ...aiDmRequest(ANTHROPIC_API_KEY, {
+        scenes: story.scenes.length ? story.scenes : room.scenes ?? [], history: story.history,
+        actions: story.actions.length ? story.actions : room.actions ?? [], party: sheets,
+        notes: String(settings.notes ?? "").slice(0, 3000), prompt: "", table, recap: story.recap
+      }),
+      signal: AbortSignal.timeout(90000)
+    });
+    turn = await readAiDm(response, sheets, tokens.onUsage);
+  } finally {
+    await tokens.flush();
+  }
+
+  // From here the turn's writes go out: a failure part way still counts the
+  // posts it answered as handled, so nothing is asked twice.
+  const posts = turnPosts(turn, room.party ?? []);
+  const asked: string[] = [];
+  const markNow = (round = 0) => ({ after: seen, asked, round, down: downNow(room, enemies) });
+  let posted = false;
+  try {
+    await asHost(code, "post_scene", { text: posts.scene });
+    posted = true;
+    for (const ask of posts.asks) {
+      await asHost(code, "post_action", { character: ask.index, text: ask.text });
+      asked.push(ask.name);
+    }
+    if (posts.callOut.length) log("Call out these rolls: " + posts.callOut.join(" · "));
+    if (turn.hostNote) log("Only you see this: " + turn.hostNote);
+    if (turn.loot?.length) {
+      const plan = lootPlan(room.party ?? [], turn.loot);
+      if (plan.added.length) {
+        await asHost(code, "save_party", { party: plan.party });
+        for (const entry of plan.added) {
+          const index = (room.party ?? []).findIndex((member: { name: string }) => member.name === entry.character);
+          if (index >= 0) await asHost(code, "post_action", { character: index, text: "🎒 found " + entry.item + (entry.detail ? ": " + entry.detail : "") }).catch(() => null);
+        }
+        log("🎒 Loot added to sheets: " + plan.added.map((entry: { item: string; character: string }) => entry.item + " → " + entry.character.replace(/^The /, "")).join(" · ") + ".");
+      }
+      if (plan.full.length) log("No room on the sheet for: " + plan.full.map((entry: { item: string; character: string }) => entry.item + " (" + entry.character.replace(/^The /, "") + ")").join(", ") + ".");
+    }
+    const merged = journalAfter(journal, turn.journal);
+    if (merged) {
+      await asHost(code, "journal_save", { data: merged.journal });
+      log("📜 " + merged.changes.join(" · "));
+    }
+    if (turn.milestone) log("🏆 Milestone: " + turn.milestone + " A level-up is your call: ⬆️ Level up in Edit character sheets.");
+    if (turn.combat?.start && turn.combat.enemies?.length) {
+      const fight = fightJoin(enemies, turn.combat, false);
+      await asHost(code, "encounter_save", { enemies: fight.enemies });
+      await asHost(code, "combat_set", { round: 1, turn: null, enemies: publicEnemies(fight.enemies), reset: true });
+      await asHost(code, "map_reset").catch(() => null);
+      log("Fight: " + fight.names.join(", ") + ". Players, roll initiative. Open the DM screen to run the fight.");
+      return markNow(1);
+    }
+    return markNow(0);
+  } catch (error) {
+    // Only once the update reached the table do its posts count as answered;
+    // otherwise the old mark stands and the turn is tried again.
+    if (posted) (error as { mark?: unknown }).mark = markNow(0);
+    throw error;
   }
 }
