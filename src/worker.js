@@ -360,7 +360,8 @@ const endpoints = {
     const body = await request.json();
     const data = body?.data;
     if (!data || typeof data !== "object" || Array.isArray(data) || !Array.isArray(data.quests ?? []) || !Array.isArray(data.npcs ?? [])) return json({ error: "Invalid journal." }, 400);
-    const text = JSON.stringify({ quests: data.quests ?? [], npcs: data.npcs ?? [] });
+    if (data.nemesis != null && (typeof data.nemesis !== "object" || Array.isArray(data.nemesis))) return json({ error: "Invalid journal." }, 400);
+    const text = JSON.stringify({ quests: data.quests ?? [], npcs: data.npcs ?? [], ...(data.nemesis ? { nemesis: data.nemesis } : {}) });
     if (text.length > 20000) return json({ error: "The journal is full: remove some quests or NPCs." }, 400);
     await db.prepare("INSERT OR REPLACE INTO journal (scope, data) VALUES (?, ?)").bind(journalScope(room), text).run();
     return json({ ok: true });

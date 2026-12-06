@@ -1422,14 +1422,80 @@ export function cleanJournal(data) {
   const npcs = (Array.isArray(data?.npcs) ? data.npcs : [])
     .map(npc => ({ id: journalId(npc?.id), name: journalText(npc?.name, 60), note: journalText(npc?.note, 200), where: journalText(npc?.where, 80) }))
     .filter(npc => npc.name).slice(-JOURNAL_NPCS);
-  return { quests, npcs };
+  const nemesis = cleanNemesis(data?.nemesis);
+  return nemesis ? { quests, npcs, nemesis } : { quests, npcs };
+}
+// ── The nemesis: one recurring villain who escapes, remembers what the party
+// did to them, whispers taunts and comes back stronger. Kept in the journal
+// (players read it, so it holds only what the party knows): { name, note,
+// grudges: [what the party did to them, newest last], escapes, beaten }.
+// The AI DM names them, adds grudges and escapes; no extra Claude call. ──
+export const NEMESIS_GRUDGES = 6;
+export const NEMESIS_MARK = "🦹 ";
+export function cleanNemesis(data) {
+  const name = journalText(data?.name, 60);
+  if (!name) return null;
+  const grudges = (Array.isArray(data?.grudges) ? data.grudges : []).map(line => journalText(line, 120)).filter(Boolean).slice(-NEMESIS_GRUDGES);
+  const escapes = Math.max(0, Math.min(9, Math.trunc(Number(data?.escapes) || 0)));
+  return { name, note: journalText(data?.note, 200), grudges, escapes, beaten: data?.beaten === true };
+}
+// What a DM turn's nemesis fields do to the journal's nemesis. Returns
+// { nemesis, changes }. A new name replaces a nemesis only once the old one
+// is beaten (or there is none); an escape counts once per turn; beaten is
+// final until the host retires them.
+export function mergeNemesis(current, turn) {
+  const now = cleanNemesis(current);
+  const name = journalText(turn?.name, 60);
+  const changes = [];
+  if (!now && !name) return { nemesis: null, changes };
+  let next = now ? { ...now, grudges: [...now.grudges] } : null;
+  if (name && (!next || (next.beaten && !sameName(next.name, name)))) {
+    next = { name, note: journalText(turn?.note, 200), grudges: [], escapes: 0, beaten: false };
+    changes.push("New nemesis: " + name);
+  } else if (name && next && !sameName(next.name, name)) {
+    return { nemesis: next, changes };   // someone else named: the standing nemesis stays
+  }
+  if (!next) return { nemesis: null, changes };
+  const note = journalText(turn?.note, 200);
+  if (note && note !== next.note && !changes.length) { next.note = note; changes.push("Updated: " + next.name); }
+  const grudge = journalText(turn?.grudge, 120);
+  if (grudge && !next.grudges.some(line => line.toLowerCase() === grudge.toLowerCase())) {
+    next.grudges = [...next.grudges, grudge].slice(-NEMESIS_GRUDGES);
+    changes.push(next.name + " remembers: " + grudge);
+  }
+  if (turn?.escaped === true && turn?.beaten !== true && !next.beaten) { next.escapes = Math.min(9, next.escapes + 1); changes.push(next.name + " escaped (" + next.escapes + (next.escapes === 1 ? " time" : " times") + ")"); }
+  if (turn?.beaten === true && !next.beaten) { next.beaten = true; changes.push(next.name + " is beaten for good"); }
+  return { nemesis: cleanNemesis(next), changes };
+}
+// A taunt is ready when the nemesis is at large, no fight is on, and none of
+// the table's latest updates is already one of their whispers.
+export function nemesisTauntReady(journal, scenes = [], combat = null) {
+  const nemesis = cleanNemesis(journal?.nemesis);
+  if (!nemesis || nemesis.beaten || combat) return false;
+  return !(Array.isArray(scenes) ? scenes : []).some(scene => String(sceneAudience(scene?.text)?.body ?? scene?.text ?? "").startsWith(NEMESIS_MARK));
+}
+// The whisper as posted: only the named character sees it.
+export function nemesisTauntScene(nemesis, to, text) {
+  const who = cleanNemesis(nemesis);
+  const line = journalText(text, 240).replace(/^["“]|["”]$/g, "");
+  if (!who || !to || !line) return "";
+  return addressScene(NEMESIS_MARK + who.name + " whispers: “" + line + "”", [to]);
+}
+// The nemesis as the AI DM reads it in TABLE STATE.
+export function nemesisLines(journal, tauntReady = false) {
+  const nemesis = cleanNemesis(journal?.nemesis);
+  if (!nemesis) return "";
+  if (nemesis.beaten) return "NEMESIS: " + nemesis.name + " (beaten for good; pick no new nemesis until the story makes one).";
+  return ["NEMESIS: " + nemesis.name + (nemesis.note ? ": " + nemesis.note : ""),
+    "Escaped " + nemesis.escapes + (nemesis.escapes === 1 ? " time" : " times") + (nemesis.grudges.length ? ". Remembers: " + nemesis.grudges.join("; ") : "") + ".",
+    tauntReady ? "Taunt ready: you may whisper one taunt this turn." : "No taunt this turn."].join("\n");
 }
 const sameName = (a, b) => journalText(a, 200).toLowerCase().replace(/^the\s+/, "") === journalText(b, 200).toLowerCase().replace(/^the\s+/, "");
 // The AI DM's changes: a quest it names is added, or marked done (matched by
 // name). Returns { journal, changed, changes: ["New quest: …", "Updated: …"] }:
 // changed is true whenever anything differs (a note or place too); nothing is
 // removed.
-export function mergeJournal(journal, { quests = [], npcs = [] } = {}) {
+export function mergeJournal(journal, { quests = [], npcs = [], nemesis = null } = {}) {
   const before = JSON.stringify(cleanJournal(journal));
   const next = cleanJournal(journal);
   const changes = [];
@@ -1464,14 +1530,20 @@ export function mergeJournal(journal, { quests = [], npcs = [] } = {}) {
       }
     }
   }
+  if (nemesis) {
+    const after = mergeNemesis(next.nemesis, nemesis);
+    if (after.nemesis) next.nemesis = after.nemesis;
+    changes.push(...after.changes);
+  }
   const merged = cleanJournal(next);
   return { journal: merged, changed: JSON.stringify(merged) !== before, changes };
 }
 // The journal as Claude reads it (in the AI DM's table state), within max characters.
-export function journalLines(journal, max = 1400) {
+export function journalLines(journal, max = 1400, tauntReady = false) {
   const { quests, npcs } = cleanJournal(journal);
   const open = quests.filter(quest => !quest.done);
   const lines = [
+    ...(nemesisLines(journal, tauntReady) ? nemesisLines(journal, tauntReady).split("\n") : []),
     ...(open.length ? ["QUESTS OPEN:", ...open.map(quest => "- " + quest.title + (quest.note ? ": " + quest.note : ""))] : []),
     ...(quests.some(quest => quest.done) ? ["QUESTS DONE: " + quests.filter(quest => quest.done).map(quest => quest.title).join("; ")] : []),
     ...(npcs.length ? ["NPCS MET:", ...npcs.map(npc => "- " + npc.name + (npc.note ? ": " + npc.note : "") + (npc.where ? " (" + npc.where + ")" : ""))] : [])

@@ -5,7 +5,7 @@
 // the room is live, and the limits allow it (or returns a cached answer). The
 // Claude call uses this project's ANTHROPIC_API_KEY secret; the answer is cached
 // with the service role. advice.js is a copy of src/advice.js (npm test checks).
-import { storyReady, newestActionId, tableText, turnPosts, lootPlan, journalAfter, fightJoin, downNow, logWith, publicEnemies,
+import { storyReady, newestActionId, tableText, turnPosts, tauntPost, lootPlan, journalAfter, fightJoin, downNow, logWith, publicEnemies,
   fightMemory, attackCalls, hitPlans, hitLine, handledText, initiativeStep, nextStep, turnEnded, enemyTarget, enemyTurn, landHit,
   saveAnswer, saveAskText, narrationDue, roundDue, alreadyRan, conditionLine, turnEndCursor,
   lairTurn, lairDamage, phaseStep, fightUsed, shieldFromUsed, reactionSpent, usedAsk, reactionsDue, usedSettle, reactionWaitText,
@@ -484,6 +484,11 @@ async function serverTurn(code: string, uid: string, room: Record<string, any>, 
     for (const ask of posts.asks) {
       await asHost(code, "post_action", { character: ask.index, text: ask.text });
       asked.push(ask.name);
+    }
+    const taunt = tauntPost(journal, turn, room.scenes ?? [], room.combat ?? null);
+    if (taunt) {
+      await asHost(code, "post_scene", { text: taunt }).catch(() => null);
+      log("🦹 Whispered to " + String(turn.taunt?.to ?? "").replace(/^The /, "") + ".");
     }
     if (posts.callOut.length) log("Call out these rolls: " + posts.callOut.join(" · "));
     if (turn.hostNote) log("Only you see this: " + turn.hostNote);

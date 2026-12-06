@@ -3,7 +3,7 @@
 // the database has it. Pure functions only (no network, no storage), so the
 // app's tests run them and supabase/functions/dnd-advise/autopilot.js is a
 // copy (npm test checks).
-import { parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines,
+import { parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
   mergeJournal, addressScene, tidyModelText, coinAmount, setGold, readInventory, createEnemies, rollInitiative,
   publicEnemies, combatOrder, isSittingOut, parseAttackAsk, attackVerdictText, parseHitReport, hitHandledText,
   applyHp, enemySave, planTurn, isSaveSpell, swingCount, enemyAttackMode, storyConditions, attackOutcome, acRange,
@@ -97,7 +97,7 @@ export function tableText({ room, difficulty = "medium", journal = null, enemies
     const posts = (room?.actions ?? []).filter(action => names.includes(action.name)).map(action => ({ name: action.name, declared: declaredPost(action) }));
     spotlight = spotlightLine(here.length >= 2 ? here : names, posts);
   }
-  return [AI_DM_DIFFICULTIES[difficulty] ?? AI_DM_DIFFICULTIES.medium, spotlight, state, journal ? journalLines(journal, 1200) : ""]
+  return [AI_DM_DIFFICULTIES[difficulty] ?? AI_DM_DIFFICULTIES.medium, spotlight, state, journal ? journalLines(journal, 1200, nemesisTauntReady(journal, room?.scenes, combat)) : ""]
     .filter(Boolean).join("\n").slice(0, 3000);
 }
 
@@ -116,6 +116,14 @@ export function turnPosts(turn, party = [], current = null) {
     else callOut.push(String(roll.character).replace(/^The /, "") + ": " + roll.roll + (roll.dc ? " " + roll.dc : ""));
   }
   return { scene: to.length ? addressScene(narration, to) : narration, narration, asks, callOut };
+}
+
+// The nemesis's whisper a DM turn asked for, as a scene for one character:
+// only when the table state offered a taunt (a nemesis at large, no fight, no
+// whisper of theirs among the latest updates), else "".
+export function tauntPost(journal, turn, scenes = [], combat = null) {
+  if (!turn?.taunt || !nemesisTauntReady(journal, scenes, combat)) return "";
+  return nemesisTauntScene(journal.nemesis, turn.taunt.to, turn.taunt.text);
 }
 
 // Loot onto the sheets (the host's aiDmLoot): coins to gold, anything else a
@@ -140,7 +148,7 @@ export function lootPlan(party, loot) {
 
 // The journal after a DM turn's changes (null when nothing changed).
 export function journalAfter(journal, changes) {
-  if (!journal || !(changes?.quests?.length || changes?.npcs?.length)) return null;
+  if (!journal || !(changes?.quests?.length || changes?.npcs?.length || changes?.nemesis)) return null;
   const merged = mergeJournal(journal, changes);
   return merged.changed ? merged : null;
 }
