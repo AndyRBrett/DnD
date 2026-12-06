@@ -182,3 +182,86 @@ test("a driver taking over mid-fight neither repeats an enemy's turn nor loses a
   assert.match(index, /if \(amount > 0\) room = await hurt\(/);
   assert.match(await read("src/app.js"), /if \(enemyTurnTaken\(state\.actions, enemy\.name\)\) return true;/);
 });
+
+test("the server runs the rest of a fight: reactions, Shield, legendary and lair actions, phases, resistances", async () => {
+  const { reactionReply, reactionOutcome, shieldOn, shieldedAc, lairDue, lairTurn, lairDamage, legendaryDue, phaseStep, resistedType } = await import("../src/autopilot.js");
+  const { reactionAskFrom, reactionUsedText, reactionDeclinedText } = await import("../src/encounter.js");
+  const wizard = { name: "The Wizard", role: "Wizard", moves: "combat | Shield, Magic Missile — reactions and spells" };
+  const rogue = { name: "The Rogue", role: "Rogue", moves: "combat | Uncanny Dodge — halve a hit" };
+  const room = { party: [wizard, rogue], hp: { "The Wizard": { hp: 20, max: 20, ac: 14 }, "The Rogue": { hp: 20, max: 20, ac: 14 } },
+    actions: [], combat: { round: 1, turn: "en:1", party: { 0: 15, 1: 10 }, enemies: [] } };
+  // d20 at 0.5 is 11 (+4 = 15): hits AC 14, and Shield's +5 would stop it.
+  const run = enemyTurn({ enemy: goblin("1"), room, index: 0, random: () => 0.5 });
+  assert.equal(run.hits.length, 0);
+  assert.equal(run.held.length, 1);
+  assert.equal(run.reaction.name, "Shield");
+  const ask = reactionAskFrom(run.reaction.line);
+  assert.equal(ask.name, "Shield");
+  assert.equal(ask.id, run.reaction.id);
+  assert.match(run.line, /Wizard may use Shield/);
+  const pending = { id: run.reaction.id, name: "Shield", hits: run.held, saves: run.heldSaves };
+  assert.equal(reactionReply(room, pending), null);
+  const used = { ...room, actions: [{ id: 9, character: 0, text: reactionUsedText("Shield", run.reaction.id) }] };
+  assert.deepEqual(reactionReply(used, pending), { used: true, name: "Shield" });
+  assert.deepEqual(reactionOutcome(pending, true), { hits: [], saves: [] });
+  assert.deepEqual(reactionOutcome(pending, false).hits, run.held);
+  const declined = { ...room, actions: [{ id: 9, character: 0, text: reactionDeclinedText(run.reaction.id) }] };
+  assert.equal(reactionReply(declined, pending).used, false);
+  // No ask once their reaction is spent, or for someone down.
+  assert.equal(enemyTurn({ enemy: goblin("1"), room, index: 0, random: () => 0.5, canReact: false }).reaction, null);
+  // Uncanny Dodge halves.
+  const dodge = enemyTurn({ enemy: goblin("1"), room, index: 1, random: () => 0.5 });
+  assert.equal(dodge.reaction.name, "Uncanny Dodge");
+  const halved = reactionOutcome({ name: "Uncanny Dodge", hits: [{ amount: 9, crit: false }], saves: [] }, true);
+  assert.equal(halved.hits[0].amount, 4);
+  // Shield stays up (AC +5) until the caster's next turn, in this fight only.
+  const enemies = [goblin("1", { initiative: 12 })];
+  const mark = { round: 1, turn: "en:1", fight: fightMemory({}, room).tag };
+  assert.equal(shieldOn(room, enemies, mark, 0), true);
+  assert.equal(shieldOn({ ...room, combat: { ...room.combat, round: 2, turn: "pc:0" } }, enemies, mark, 0), false);
+  assert.equal(shieldOn(room, enemies, { ...mark, fight: "old" }, 0), false);
+  assert.equal(shieldedAc({ low: 14, high: 14, text: "14" }, true).low, 19);
+  const shielded = enemyTurn({ enemy: goblin("1"), room, index: 0, random: () => 0.5, shielded: true });
+  assert.match(shielded.line, /15 misses/);
+  // A legendary action: right after a player's turn, one swing, three a round.
+  const boss = goblin("9", { name: "Bell Keeper", legendary: 3, initiative: 12, attacks: [["Claw", 4, "1d6+2"], ["Bite", 4, "1d8"]] });
+  const after = { ...room, combat: { round: 1, turn: "pc:1", party: { 0: 15, 1: 10 }, enemies: [] } };
+  const legend = legendaryDue(after, [boss], "pc:0@1", {});
+  assert.equal(legend.boss.id, "9");
+  assert.equal(legend.used["9"].count, 1);
+  assert.equal(legendaryDue(after, [boss], "pc:1@1", {}), null); // the turn hasn't moved on
+  assert.equal(legendaryDue(after, [boss], "en:9@1", {}), null); // only after a player's turn
+  assert.equal(legendaryDue(after, [boss], "pc:0@1", { 9: { ...legend.used["9"], count: 3 } }), null);
+  const swing = enemyTurn({ enemy: boss, room: after, index: 1, random: () => 0.5, legendary: true, canReact: false });
+  assert.match(swing.line, /^👑 Bell Keeper takes a legendary action: Claw at Rogue: 15 hits · \d+ damage$/);
+  // The lair: once a round, its effect for the round, a save asked.
+  const lair = goblin("7", { name: "Drowned King", lair: [["Tide surge", 0, "0", { save: "Dex", dc: 14, damage: "2d6", type: "cold", effect: "knocked Prone" }]] });
+  assert.equal(lairDue(room, [lair], {}).id, "7");
+  assert.equal(lairDue(room, [lair], { 7: 1 }), null);
+  const tide = lairTurn({ enemy: lair, room, index: 1, round: 1 });
+  assert.match(tide.line, /^🏰 Drowned King's lair acts \(initiative 20\): Tide surge at Rogue: Dex save, DC 14 · 2d6 cold · knocked Prone$/);
+  const owed = lairDamage(tide, rogue, () => 0.5);
+  assert.equal(owed[0].failed, 8);
+  assert.equal(owed[0].condition, "Prone");
+  // A boss bloodied for the first time: its next phase, recharge moves back.
+  const bloodied = goblin("5", { hp: 10, maxHp: 30, phase: "the bells ring backward", spent: [1] });
+  const phased = phaseStep([bloodied, goblin("6")]);
+  assert.deepEqual(phased.lines, ["🔥 Goblin 5 is bloodied, and the fight changes: the bells ring backward"]);
+  assert.equal(phased.enemies[0].phased, true);
+  assert.deepEqual(phased.enemies[0].spent, []);
+  assert.deepEqual(phaseStep(phased.enemies).lines, []);
+  // An enemy that resists the attack's damage type takes half.
+  const fighter = { name: "Dum Dum", role: "Fighter", moves: "" };
+  const skeleton = goblin("3", { hp: 30, maxHp: 30, abilities: "Undead. Resistant to slashing and piercing damage." });
+  assert.equal(resistedType(skeleton, fighter, "with Longsword, 18 to hit"), "slashing");
+  assert.equal(resistedType(goblin("3"), fighter, "with Longsword, 18 to hit"), "");
+  const report = { id: 70, name: "Dum Dum", text: hitReportText("Goblin 3", 11, "with Longsword, 18 to hit") };
+  const { plans } = hitPlans({ party: [fighter], actions: [report] }, [skeleton], { seen: 1 });
+  assert.equal(plans[0].amount, 5);
+  assert.match(plans[0].note, /resists slashing/);
+  // Wired into the server's fight loop, with no new Claude call.
+  const index = await read("supabase/functions/dnd-advise/index.ts");
+  for (const piece of [/reactionReply\(room, ask\)/, /phaseStep\(enemies\)/, /"post_scene", \{ text: line \}/, /lairDue\(room, enemies/, /legendaryDue\(room, enemies, before/, /strike\(legend\.boss, index, true\)/, /shieldOn\(room, enemies, memory\.shields/])
+    assert.match(index, piece);
+  assert.equal(await read("src/autopilot.js"), await read("supabase/functions/dnd-advise/autopilot.js"));
+});
