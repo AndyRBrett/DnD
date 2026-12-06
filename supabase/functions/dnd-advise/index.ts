@@ -392,8 +392,9 @@ async function autopilotStep(code: string) {
   const memory = { ...(row.memory ?? {}) } as Record<string, unknown>;
   const lines: { at: number; text: string }[] = [];
   const log = (text: string) => { lines.unshift(logWith([], text)[0]); };
-  const release = (mark: unknown = null, retry: number | null = null) =>
-    rpcService("dnd_ap_release", { p_code: code, p_mark: mark, p_log: lines.length ? lines : null, p_memory: memory, p_retry_secs: retry });
+  // failed: this step broke (counted in a row; the stuck-turn alarm reads it).
+  const release = (mark: unknown = null, retry: number | null = null, failed = false) =>
+    rpcService("dnd_ap_release", { p_code: code, p_mark: mark, p_log: lines.length ? lines : null, p_memory: memory, p_retry_secs: retry, p_failed: failed });
   try {
     const on = typeof settings.on === "boolean" ? settings.on : row.practice === true; // unset: the app's default
     if (!on || settings.auto !== true || !/^[0-9a-f-]{36}$/.test(String(row.host ?? ""))) return await release();
@@ -413,7 +414,7 @@ async function autopilotStep(code: string) {
     log("Couldn't take a turn: " + (error instanceof Error ? error.message : String(error)) + " Trying again in a minute.");
     // A turn whose update went out counts as taken (nothing is asked twice).
     const taken = (error as { mark?: unknown })?.mark ?? null;
-    await release(taken, 60).catch(() => null);
+    await release(taken, 60, true).catch(() => null);
   }
 }
 
