@@ -263,5 +263,10 @@ test("the server runs the rest of a fight: reactions, Shield, legendary and lair
   const index = await read("supabase/functions/dnd-advise/index.ts");
   for (const piece of [/reactionReply\(room, ask\)/, /phaseStep\(enemies\)/, /"post_scene", \{ text: line \}/, /lairDue\(room, enemies/, /legendaryDue\(room, enemies, before/, /strike\(legend\.boss, index, true\)/, /shieldOn\(room, enemies, memory\.shields/])
     assert.match(index, piece);
+  // A reaction comes back at the character's own turn, and saves a settled
+  // reaction lets through hold the fight like any other.
+  assert.match(index, /canReact: !memory\.reacted\?\.\[index\]/);
+  assert.match(index, /before !== now && mine\.startsWith\("pc:"\) && memory\.reacted\?\.\[mine\.slice\(3\)\]/);
+  assert.match(index, /if \(released\) return \{ retry: 10 \};/);
   assert.equal(await read("src/autopilot.js"), await read("supabase/functions/dnd-advise/autopilot.js"));
 });

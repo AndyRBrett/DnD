@@ -579,7 +579,7 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
   const strike = async (enemy: any, index: number, legendary: boolean) => {
     const round = Number(room.combat?.round ?? 1);
     const run = enemyTurn({ enemy, room, index, random: undefined, legendary,
-      shielded: shieldOn(room, enemies, memory.shields?.[index], index), canReact: memory.reacted?.[index] !== round });
+      shielded: shieldOn(room, enemies, memory.shields?.[index], index), canReact: !memory.reacted?.[index] });
     if (!legendary) {
       enemies = enemies.map(foe => foe.id === enemy.id ? { ...foe, spent: run.spent } : foe);
       await asHost(code, "encounter_save", { enemies });
@@ -619,6 +619,7 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
     // stays up until the caster's next turn), Uncanny Dodge halves them, and
     // no answer within a minute (or "take the hit") lands them as rolled.
     const waiting: any[] = [];
+    let released = false;
     for (const ask of Array.isArray(memory.reactions) ? memory.reactions : []) {
       if (ask.fight !== fight.tag) continue;
       const reply = reactionReply(room, ask);
@@ -628,16 +629,18 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
       }
       const usedIt = Boolean(reply?.used);
       if (usedIt) {
-        memory.reacted = { ...(memory.reacted ?? {}), [ask.index]: ask.round };
+        memory.reacted = { ...(memory.reacted ?? {}), [ask.index]: true };
         if (ask.name === "Shield") memory.shields = { ...(memory.shields ?? {}), [ask.index]: { round: ask.round, turn: ask.turn, fight: fight.tag } };
       }
       const out = reactionOutcome(ask, usedIt);
       for (const hit of out.hits) if (hit.amount > 0) room = await hurt(code, room, ask.index, hit.amount, hit.crit, tell);
+      if (out.saves.length) released = true;
       await askSaves(ask.index, out.saves);
       log(String(party[ask.index]?.name ?? "").replace(/^The /, "") + (usedIt ? " used " + ask.name + "." : reply ? " took the hit." : " didn't answer in time: the hit lands."));
     }
     memory.reactions = waiting;
     if (waiting.length) return { retry: 5 }; // the fight waits (a minute at most) on a reaction
+    if (released) return { retry: 10 }; // the saves the hit carried are asked now: the fight waits on them
     if (open.some(ruling => ruling.turn === turnKey() && Date.now() - Number(ruling.at ?? 0) < 120000)) {
       return { retry: 10 }; // the fight waits (up to two minutes) on a save just asked for
     }
@@ -703,6 +706,12 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
     const now = turnKey();
     const before = memory.lastTurn;
     memory.lastTurn = now;
+    // A character's reaction comes back when their own turn starts.
+    const mine = String(room.combat.turn ?? "");
+    if (before !== now && mine.startsWith("pc:") && memory.reacted?.[mine.slice(3)]) {
+      const { [mine.slice(3)]: _spent, ...rest } = memory.reacted;
+      memory.reacted = rest;
+    }
     const legend = legendaryDue(room, enemies, before, memory.legendary ?? {});
     if (legend) {
       memory.legendary = legend.used;
