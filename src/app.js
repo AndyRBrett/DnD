@@ -9953,6 +9953,8 @@ function apApply(row) {
     return;
   }
   apPushed = true;
+  // Saved before the switch was always sent: the table learns it once.
+  if (typeof settings.on !== "boolean" && aiDmAuto()) apSave({ on: aiDmEnabled() });
   const before = JSON.stringify(apLocalSettings());
   if (typeof settings.on === "boolean") storage.set(AI_DM_ON(), settings.on ? "1" : "0");
   if (typeof settings.auto === "boolean") storage.set(AI_DM_AUTO(), settings.auto ? "1" : "0");
@@ -9981,7 +9983,7 @@ function apApply(row) {
 }
 function apLocalSettings() {
   const out = {};
-  if (storage.get(AI_DM_ON()) !== null) out.on = storage.get(AI_DM_ON()) === "1";
+  out.on = aiDmEnabled(); // unset means the table's default (on at a practice table): saved as it is, so the server knows
   if (storage.get(AI_DM_AUTO()) !== null) out.auto = storage.get(AI_DM_AUTO()) === "1";
   if (storage.get(AI_DM_PACE) in AI_DM_PACES) out.pace = storage.get(AI_DM_PACE);
   if (storage.get(AI_DM_DIFFICULTY()) in AI_DM_DIFFICULTIES) out.difficulty = storage.get(AI_DM_DIFFICULTY());
@@ -10099,7 +10101,7 @@ $("ai-dm-auto").onchange = () => {
   apBeat(true);
   // Starting the autopilot doesn't answer what came before: it waits for new posts.
   if ($("ai-dm-auto").checked && !readJson(AI_DM_MARK(), null)) aiDmMark([]);
-  aiDmLog($("ai-dm-auto").checked ? (apShared() ? "Autopilot on. It runs on this screen while it's open; lock your phone or leave and the server takes the story turns." : "Autopilot on. It runs on this screen, so keep this screen open (it stays awake while the autopilot is on).") : "Autopilot off.");
+  aiDmLog($("ai-dm-auto").checked ? (apShared() ? "Autopilot on. It runs on this screen while it's open; lock your phone or leave and the server takes over, fights included." : "Autopilot on. It runs on this screen, so keep this screen open (it stays awake while the autopilot is on).") : "Autopilot off.");
   if (!$("ai-dm-auto").checked && !listening) releaseScreen();
   if (!$("ai-dm-auto").checked && $("ai-dm-status").textContent.startsWith("Autopilot: ")) $("ai-dm-status").textContent = "";
 };
@@ -10930,6 +10932,10 @@ function aiDmFightStep(now) {
       return true;
     }
     storage.set(AI_DM_ENEMY(), key);
+    // The server ran this turn just before this screen took over (its attack
+    // is the newest story line): not again.
+    const newest = [...(state.actions ?? [])].sort((a, b) => Number(b.id) - Number(a.id))[0];
+    if (newest && String(newest.text).startsWith("⚔️ " + enemy.name + " ")) return true;
     const targets = order.filter(entry => entry.kind === "pc" && (hpRecord(entry.character)?.hp ?? 1) > 0);
     const target = targets[enemyTargetIndex(targets.map(entry => ({ hp: hpRecord(entry.character)?.hp ?? 1, max: hpRecord(entry.character)?.max ?? 1 })), aiDmDifficulty())];
     if (!target || !enemy.attacks?.length) {

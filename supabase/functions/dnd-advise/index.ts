@@ -5,7 +5,9 @@
 // the room is live, and the limits allow it (or returns a cached answer). The
 // Claude call uses this project's ANTHROPIC_API_KEY secret; the answer is cached
 // with the service role. advice.js is a copy of src/advice.js (npm test checks).
-import { storyReady, newestActionId, tableText, turnPosts, lootPlan, journalAfter, fightJoin, downNow, logWith, publicEnemies } from "./autopilot.js";
+import { storyReady, newestActionId, tableText, turnPosts, lootPlan, journalAfter, fightJoin, downNow, logWith, publicEnemies,
+  fightMemory, attackCalls, hitPlans, hitLine, handledText, initiativeStep, nextStep, turnEnded, enemyTarget, enemyTurn, landHit,
+  saveAnswer, saveAskText, narrationDue, roundDue, alreadyRan, conditionLine } from "./autopilot.js";
 import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish, MERCHANT_MODE, merchantRequest, readMerchant, readRiddle, readBallad } from "./advice.js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -379,7 +381,7 @@ async function autopilotSweep(req: Request, reply: (body: unknown, status?: numb
   return reply({ tables: codes.length });
 }
 
-type ApRow = { claimed?: boolean; host?: string; settings?: Record<string, unknown>; mark?: { after?: number; asked?: string[]; round?: number; down?: string[] } | null; memory?: Record<string, unknown>; log?: unknown[] };
+type ApRow = { claimed?: boolean; host?: string; practice?: boolean; settings?: Record<string, unknown>; mark?: { after?: number; asked?: string[]; round?: number; down?: string[] } | null; memory?: Record<string, unknown>; log?: unknown[] };
 
 async function autopilotStep(code: string) {
   const row = await rpcService("dnd_ap_claim", { p_code: code, p_secs: 150 }) as ApRow;
@@ -391,20 +393,16 @@ async function autopilotStep(code: string) {
   const release = (mark: unknown = null, retry: number | null = null) =>
     rpcService("dnd_ap_release", { p_code: code, p_mark: mark, p_log: lines.length ? lines : null, p_memory: memory, p_retry_secs: retry });
   try {
-    if (settings.on !== true || settings.auto !== true || !/^[0-9a-f-]{36}$/.test(String(row.host ?? ""))) return await release();
+    const on = typeof settings.on === "boolean" ? settings.on : row.practice === true; // unset: the app's default
+    if (!on || settings.auto !== true || !/^[0-9a-f-]{36}$/.test(String(row.host ?? ""))) return await release();
     const room = await asHost(code, "room") as Record<string, any>;
     if (room.combat) {
-      // Fights still run on a host screen (the server takes them next).
-      const fight = String(room.combat.round ?? "") + ":" + JSON.stringify((room.combat.enemies ?? []).map((enemy: { id: string }) => enemy.id));
-      if (memory.fightNoted !== fight) {
-        memory.fightNoted = fight;
-        log("A fight is on: open the DM screen to run it. The server runs the story, not fights yet.");
-      }
-      return await release(null, 20);
+      const fought = await fightSteps(code, String(row.host), room, settings, row.mark ?? null, memory, log);
+      return await release(fought.mark ?? null, fought.retry);
     }
     const ready = storyReady({ room, mark: row.mark ?? { after: 0, asked: [] }, pace: String(settings.pace ?? "quick"), now: Date.now() });
     if (!ready.go) return await release();
-    const turn = await serverTurn(code, String(row.host), room, settings, row.mark ?? null, log);
+    const turn = await serverTurn(code, String(row.host), room, settings, row.mark ?? null, log, "");
     if (turn === "busy") return await release(null, 25);
     log(ready.why ?? "Took a DM turn.");
     return await release(turn, null);
@@ -419,7 +417,7 @@ async function autopilotStep(code: string) {
 
 // One DM turn by the server. Returns the new mark, or "busy" when a screen
 // took the turn first (the lock below lets one through).
-async function serverTurn(code: string, uid: string, room: Record<string, any>, settings: Record<string, unknown>, prevMark: unknown, log: (text: string) => void) {
+async function serverTurn(code: string, uid: string, room: Record<string, any>, settings: Record<string, unknown>, prevMark: unknown, log: (text: string) => void, steer: string) {
   const since = (ms: number) => encodeURIComponent(new Date(Date.now() - ms).toISOString());
   const [dayCount, dmCount] = await Promise.all([
     countUsage("created_at=gte." + since(86400000)),
@@ -458,7 +456,7 @@ async function serverTurn(code: string, uid: string, room: Record<string, any>, 
       ...aiDmRequest(ANTHROPIC_API_KEY, {
         scenes: story.scenes.length ? story.scenes : room.scenes ?? [], history: story.history,
         actions: story.actions.length ? story.actions : room.actions ?? [], party: sheets,
-        notes: String(settings.notes ?? "").slice(0, 3000), prompt: "", table, recap: story.recap
+        notes: String(settings.notes ?? "").slice(0, 3000), prompt: steer, table, recap: story.recap
       }),
       signal: AbortSignal.timeout(90000)
     });
@@ -471,7 +469,7 @@ async function serverTurn(code: string, uid: string, room: Record<string, any>, 
   // posts it answered as handled, so nothing is asked twice.
   const posts = turnPosts(turn, room.party ?? []);
   const asked: string[] = [];
-  const markNow = (round = 0) => ({ after: seen, asked, round, down: downNow(room, enemies) });
+  const markNow = (round = Number(room.combat?.round ?? 0)) => ({ after: seen, asked, round, down: downNow(room, enemies) });
   let posted = false;
   try {
     await asHost(code, "post_scene", { text: posts.scene });
@@ -500,19 +498,184 @@ async function serverTurn(code: string, uid: string, room: Record<string, any>, 
       log("📜 " + merged.changes.join(" · "));
     }
     if (turn.milestone) log("🏆 Milestone: " + turn.milestone + " A level-up is your call: ⬆️ Level up in Edit character sheets.");
+    if (room.combat && turn.combat?.end) {
+      await asHost(code, "combat_end");
+      log("The enemies gave up: fight over.");
+      return markNow(0);
+    }
+    if (room.combat && turn.combat?.start && turn.combat.enemies?.length) {
+      // More enemies join the fight on: they roll initiative and take their places.
+      const fight = fightJoin(enemies, turn.combat, true);
+      await asHost(code, "encounter_save", { enemies: fight.enemies });
+      await asHost(code, "combat_enemies", { enemies: publicEnemies(fight.enemies) });
+      log("Joining the fight: " + fight.names.join(", ") + ".");
+      return markNow();
+    }
     if (turn.combat?.start && turn.combat.enemies?.length) {
       const fight = fightJoin(enemies, turn.combat, false);
       await asHost(code, "encounter_save", { enemies: fight.enemies });
       await asHost(code, "combat_set", { round: 1, turn: null, enemies: publicEnemies(fight.enemies), reset: true });
       await asHost(code, "map_reset").catch(() => null);
-      log("Fight: " + fight.names.join(", ") + ". Players, roll initiative. Open the DM screen to run the fight.");
+      log("Fight: " + fight.names.join(", ") + ". Players, roll initiative.");
       return markNow(1);
     }
-    return markNow(0);
+    return markNow();
   } catch (error) {
     // Only once the update reached the table do its posts count as answered;
     // otherwise the old mark stands and the turn is tried again.
-    if (posted) (error as { mark?: unknown }).mark = markNow(0);
+    if (posted) (error as { mark?: unknown }).mark = markNow();
     throw error;
   }
+}
+
+// A fight, run by the server (the host screen's aiDmFightStep): a few steps
+// at a time, reading the table again after each. Calls to-hit rolls, applies
+// the damage players send, starts the first turn, moves on when a player ends
+// their turn, takes each enemy's turn, settles the saves it asks for, ends
+// the fight when every enemy is down, and has the DM narrate (the same turns
+// a screen takes, through serverTurn). Returns the new mark, if a DM turn
+// was taken, and when to look again.
+type FightResult = { mark?: unknown; retry: number | null };
+async function fightSteps(code: string, uid: string, first: Record<string, any>, settings: Record<string, unknown>, mark: any, memory: Record<string, any>, log: (text: string) => void): Promise<FightResult> {
+  let room = first;
+  const encounter = await asHost(code, "encounter_get").catch(() => null) as { enemies?: any[] } | null;
+  let enemies: any[] = Array.isArray(encounter?.enemies) ? encounter!.enemies : [];
+  const fight = fightMemory(memory, room);
+  if (memory.fight?.tag !== fight.tag) {
+    memory.fight = fight;
+    memory.saves = [];
+    memory.enemyRan = null;
+    memory.turnEnd = fight.seen;
+    log("Running the fight from the server.");
+  }
+  const saveEnemies = async () => {
+    await asHost(code, "encounter_save", { enemies });
+    await asHost(code, "combat_enemies", { enemies: publicEnemies(enemies) }).catch(() => null);
+  };
+  const step = async (turn: { turn: string | null; round: number }) => {
+    await asHost(code, "combat_set", { round: turn.round, turn: turn.turn, enemies: publicEnemies(enemies), reset: false });
+  };
+  const turnKey = () => String(room.combat?.turn ?? "") + "@" + String(room.combat?.round ?? "");
+  const tell = (index: number, text: string) => asHost(code, "post_action", { character: index, text }).catch(() => null);
+  for (let pass = 0; pass < 6; pass++) {
+    if (pass) room = await asHost(code, "room") as Record<string, any>;
+    if (!room.combat) return { retry: null };
+    const party = room.party ?? [];
+    // Saves the server asked for: settled as each is rolled.
+    const used: number[] = Array.isArray(memory.savesUsed) ? memory.savesUsed : [];
+    const open: any[] = [];
+    for (const ruling of Array.isArray(memory.saves) ? memory.saves : []) {
+      const answer = saveAnswer(room, ruling, used);
+      if (!answer) {
+        if (Date.now() - Number(ruling.at ?? 0) < 600000) open.push(ruling);
+        continue;
+      }
+      used.push(answer.id);
+      const amount = answer.result === "failed" ? Number(ruling.failed) || 0 : Number(ruling.saved) || 0;
+      if (amount > 0) await hurt(code, room, ruling.index, amount, false, tell);
+      if (answer.result === "failed" && ruling.condition) await tell(ruling.index, conditionLine(ruling.condition, ruling.source));
+      log(String(ruling.name).replace(/^The /, "") + (answer.result === "failed" ? " failed" : " made") + " the " + ruling.save.roll + " (" + ruling.source + ")" + (amount ? ": " + amount + " damage." : "."));
+    }
+    memory.saves = open;
+    memory.savesUsed = used.slice(-40);
+    if (open.some(ruling => ruling.turn === turnKey() && Date.now() - Number(ruling.at ?? 0) < 120000)) {
+      return { retry: 10 }; // the fight waits (up to two minutes) on a save just asked for
+    }
+    const calls = attackCalls(room, enemies, fight);
+    if (calls.length) {
+      for (const call of calls) {
+        await asHost(code, "edit_action", { id: Number(call.action.id), text: call.text });
+        log("Called it (" + call.verdict + "): " + String(call.action.name).replace(/^The /, "") + " attacks " + call.ask.enemy + " " + call.ask.detail);
+      }
+      continue;
+    }
+    const hits = hitPlans(room, enemies, fight);
+    if (hits.plans.length) {
+      for (const plan of hits.plans) await asHost(code, "edit_action", { id: Number(plan.action.id), text: handledText(plan) });
+      enemies = hits.enemies;
+      if (hits.plans.some((plan: { dismiss?: string }) => !plan.dismiss)) await saveEnemies();
+      for (const plan of hits.plans) log(hitLine(plan));
+      continue;
+    }
+    if (enemies.length && enemies.every(enemy => enemy.hp <= 0)) {
+      await asHost(code, "combat_end");
+      log("Every enemy is down: fight over.");
+      const after = await asHost(code, "room") as Record<string, any>;
+      const turn = await serverTurn(code, uid, after, settings, mark, log, "The fight just ended: every enemy is down. Narrate the aftermath in two to four sentences, give any loot the fallen enemies carried, and move the story on.");
+      return turn === "busy" ? { retry: 25 } : { mark: turn, retry: null };
+    }
+    if (!room.combat.turn) {
+      const begin = initiativeStep(room, enemies, fight);
+      if ("wait" in begin) return { retry: 10 };
+      await step(begin);
+      log("Initiative is in: the fight begins." + (begin.missing?.length ? " (" + begin.missing.join(", ") + " hadn't rolled.)" : ""));
+      continue;
+    }
+    const ended = turnEnded(room, memory.turnEnd);
+    if (ended) {
+      memory.turnEnd = ended.newest;
+      if (ended.now) {
+        await step(nextStep(room, enemies));
+        continue;
+      }
+    }
+    const due = narrationDue(room, enemies, mark, Number(settings.narrate ?? 3));
+    if (due) {
+      const turn = await serverTurn(code, uid, room, settings, mark, log, "Narrate the fight since your last update (" + due + "): what happened, how it looks now. Don't end the round or ask for attack rolls.");
+      if (turn === "busy") return { retry: 25 };
+      log("Narrated the fight: " + due + ".");
+      return { mark: turn, retry: 5 };
+    }
+    const current = String(room.combat.turn);
+    if (current.startsWith("en:")) {
+      const enemy = enemies.find(foe => "en:" + foe.id === current);
+      if (!enemy || enemy.hp <= 0 || memory.enemyRan === turnKey()) {
+        await step(nextStep(room, enemies));
+        continue;
+      }
+      memory.enemyRan = turnKey();
+      if (alreadyRan(room, enemy)) continue; // a screen ran it just before handing over
+      const index = enemyTarget(room, String(settings.difficulty ?? "medium"));
+      if (index === null || !enemy.attacks?.length) {
+        log(enemy.name + " holds back this turn.");
+        continue;
+      }
+      const run = enemyTurn({ enemy, room, index, random: undefined });
+      enemies = enemies.map(foe => foe.id === enemy.id ? { ...foe, spent: run.spent } : foe);
+      await asHost(code, "encounter_save", { enemies });
+      await tell(index, run.line);
+      for (const hit of run.hits) room = await hurt(code, room, index, hit.amount, hit.crit, tell);
+      for (const save of run.saves) {
+        const fresh = await asHost(code, "room").catch(() => room) as Record<string, any>;
+        await tell(index, saveAskText(save));
+        memory.saves = [...(memory.saves ?? []), { ...save, index, name: party[index].name, asked: newestActionId(fresh), at: Date.now(), turn: turnKey() }];
+      }
+      log(enemy.name + " attacks " + String(party[index].name).replace(/^The /, "") + (run.damage ? " (" + run.damage + " damage)." : "."));
+      continue;
+    }
+    if (roundDue(room, mark)) {
+      const turn = await serverTurn(code, uid, room, settings, mark, log, "Round " + room.combat.round + " begins. Narrate the round that just ended.");
+      if (turn === "busy") return { retry: 25 };
+      log("Round " + room.combat.round + ": narrated the last round.");
+      return { mark: turn, retry: 5 };
+    }
+    return { retry: 10 }; // a player's turn: theirs to take
+  }
+  return { retry: 5 };
+}
+
+// Damage to a character from an enemy (the app's adjustHp): their HP, any
+// death-save failure (when the table shares resources), and the line their
+// phone reads (a concentration save for the hit). Returns the room with the
+// new HP.
+async function hurt(code: string, room: Record<string, any>, index: number, amount: number, crit: boolean, tell: (index: number, text: string) => Promise<unknown>) {
+  const member = room.party?.[index];
+  const record = member && room.hp?.[member.name];
+  if (!record) return room;
+  const res = room.resources ? room.resources[member.name] ?? { used: {}, raging: false } : null;
+  const landed = landHit(record, res, amount, crit);
+  await asHost(code, "hp_adjust", { character: index, change: -amount });
+  if (res && landed.res !== res) await asHost(code, "resources_set", { character: index, state: landed.res }).catch(() => null);
+  for (const line of landed.lines) await tell(index, line);
+  return { ...room, hp: { ...room.hp, [member.name]: landed.record }, ...(res ? { resources: { ...room.resources, [member.name]: landed.res } } : {}) };
 }

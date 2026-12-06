@@ -1,0 +1,158 @@
+// The server's autopilot, stage 3: fights run by dnd-advise with no host
+// screen open (the screen's aiDmFightStep, with its taps worked out here).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { fightMemory, attackCalls, hitPlans, hitLine, handledText, initiativeStep, nextStep, turnEnded, enemyTarget,
+  enemyTurn, landHit, saveAnswer, saveAskText, narrationDue, roundDue, alreadyRan, acFor, END_TURN } from "../src/autopilot.js";
+import { attackAskText, hitReportText, parseHitReport, parseAttackAsk } from "../src/encounter.js";
+
+const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
+const party = [{ name: "The Rogue", role: "Rogue", moves: "" }, { name: "The Cleric", role: "Cleric", moves: "" }];
+const goblin = (id, extra = {}) => ({ id, name: "Goblin " + id, ac: 13, hp: 7, maxHp: 7, initiative: 12, saves: {}, attacks: [["Scimitar", 4, "1d6+2"]], conditions: [], ...extra });
+const seq = (...values) => { let at = 0; return () => values[Math.min(at++, values.length - 1)]; };
+
+test("an attack ask is called a hit unless it's under the enemy's AC; old ones only for enemies in this fight", () => {
+  const enemies = [goblin("1")];
+  const actions = [
+    { id: 5, name: "The Rogue", character: 0, text: "🎯 attacks Goblin 1 — with Dagger, 12 to hit" },
+    { id: 11, name: "The Rogue", character: 0, text: "🎯 attacks Goblin 1 — with Dagger, 15 to hit" },
+    { id: 12, name: "The Cleric", character: 1, text: "🎯 attacks Orc 3 — with Mace, 9 to hit" },
+    { id: 3, name: "The Cleric", character: 1, text: "🎯 attacks Orc 9 — with Mace, 20 to hit" }];
+  const calls = attackCalls({ actions }, enemies, { seen: 10 });
+  assert.deepEqual(calls.map(call => [call.action.id, call.verdict]), [[5, "miss"], [11, "hit"], [12, "hit"]]);
+  assert.equal(parseAttackAsk(calls[1].text).verdict, "hit");
+  assert.equal(parseAttackAsk(calls[0].text).verdict, "miss");
+});
+
+test("damage a player sends lands on the enemy, a miss is dismissed, a downed target moves to one standing", () => {
+  const enemies = [goblin("1", { hp: 0 }), goblin("2")];
+  const actions = [
+    { id: 20, name: "The Rogue", text: "🎯 hit Goblin 1 for 5 damage — with Dagger, 16 to hit" },
+    { id: 21, name: "The Rogue", text: "🎯 hit Goblin 2 for 4 damage — with Dagger, 9 to hit" },
+    { id: 2, name: "The Rogue", text: "🎯 hit Bandit for 4 damage — with Dagger, 20 to hit" }];
+  const { plans, enemies: after } = hitPlans({ actions }, enemies, { seen: 10 });
+  assert.equal(plans.length, 2); // the old report names no enemy here: left alone
+  assert.equal(plans[0].target.id, "2");
+  assert.equal(plans[0].amount, 5);
+  assert.match(plans[1].dismiss, /9 misses AC 13/);
+  assert.equal(after.find(enemy => enemy.id === "2").hp, 2);
+  assert.equal(parseHitReport(handledText(plans[0])).handled, true);
+  assert.match(hitLine(plans[0]), /Applied: Rogue hit Goblin 2 for 5/);
+  // Every enemy down: dismissed, not lost on a fallen one.
+  const none = hitPlans({ actions: [{ id: 30, name: "The Rogue", text: hitReportText("Goblin 2", 3, "with Dagger") }] }, [goblin("2", { hp: 0 })], { seen: 10 });
+  assert.match(none.plans[0].dismiss, /no enemy is standing/);
+});
+
+test("a spell's save is rolled for the enemy, half on a save", () => {
+  const enemies = [goblin("1", { hp: 30, maxHp: 30 })];
+  const text = hitReportText("Goblin 1", 20, "with Fireball, Dex save, DC 5, half on a save");
+  const { plans } = hitPlans({ actions: [{ id: 40, name: "The Cleric", text }] }, enemies, { seen: 1 }, () => 0.5);
+  assert.equal(plans[0].amount, 10);
+  assert.match(plans[0].note, /Dex save \d+ vs DC 5: saved/);
+});
+
+test("initiative: the first turn once everyone rolls, or after a minute", () => {
+  const combat = { round: 1, turn: null, party: { 0: 18 }, enemies: [] };
+  const room = { party, combat };
+  const enemies = [goblin("1", { initiative: 12 })];
+  assert.match(initiativeStep(room, enemies, { at: 1000 }, 2000).wait, /Cleric/);
+  const late = initiativeStep(room, enemies, { at: 1000 }, 70000);
+  assert.equal(late.turn, "pc:0");
+  assert.deepEqual(late.missing, ["Cleric"]);
+  const ready = initiativeStep({ party, combat: { ...combat, party: { 0: 5, 1: 9 } } }, enemies, { at: 1000 }, 2000);
+  assert.equal(ready.turn, "en:1");
+  assert.deepEqual(nextStep({ party, combat: { ...combat, party: { 0: 5, 1: 9 }, turn: "en:1" } }, enemies), { turn: "pc:1", round: 1 });
+});
+
+test("a player's end-turn line moves the turn on only when it's theirs", () => {
+  const room = { combat: { turn: "pc:1" }, actions: [{ id: 50, character: 0, text: END_TURN }, { id: 51, character: 1, text: END_TURN }] };
+  assert.deepEqual(turnEnded(room, 49), { newest: 51, now: true });
+  assert.deepEqual(turnEnded({ ...room, combat: { turn: "pc:0" } }, 50), { newest: 51, now: false });
+  assert.equal(turnEnded(room, 51), null);
+});
+
+test("an enemy's turn: targets someone standing, rolls against their AC, rage halves weapon damage", () => {
+  const room = { party, hp: { "The Rogue": { hp: 10, max: 10, ac: 14 }, "The Cleric": { hp: 0, max: 10, ac: 18 } },
+    resources: { "The Rogue": { used: {}, raging: true } }, actions: [], combat: { round: 1, turn: "en:1", party: { 0: 10, 1: 5 }, enemies: [] } };
+  assert.equal(enemyTarget(room, "medium", 0.9), 0); // the Cleric is down
+  assert.equal(acFor(room, 0).low, 14);
+  // d20 → 0.95 (20, a crit); damage dice at 0.5.
+  const run = enemyTurn({ enemy: goblin("1", { conditions: ["📍 Melee"] }), room, index: 0, random: seq(0.95, 0.5, 0.5) });
+  assert.match(run.line, /^⚔️ Goblin 1 attacks Rogue \(Scimitar\): 24 \(crit\) · \d+ damage$/);
+  assert.equal(run.hits.length, 1);
+  assert.equal(run.hits[0].crit, true);
+  assert.equal(run.hits[0].amount, Math.floor((4 + 4 + 2) / 2)); // 2d6+2 at 0.5 each, halved by rage
+  const miss = enemyTurn({ enemy: goblin("1"), room, index: 0, random: seq(0.05, 0.5) });
+  assert.match(miss.line, /misses/);
+  assert.equal(miss.hits.length, 0);
+});
+
+test("a save spell or a rider's save is asked, and settled from the roll", () => {
+  const room = { party, hp: { "The Rogue": { hp: 10, max: 10, ac: 14 } }, actions: [], combat: { round: 1, turn: "en:1", party: {}, enemies: [] } };
+  const mage = goblin("1", { attacks: [["Frost Ray", 0, "0", { save: "Con", dc: 13, damage: "2d6", type: "cold", half: true }]] });
+  const run = enemyTurn({ enemy: mage, room, index: 0, random: () => 0.5 });
+  assert.equal(run.hits.length, 0);
+  assert.equal(run.saves.length, 1);
+  assert.deepEqual(run.saves[0].save, { roll: "Constitution save", target: { kind: "DC", value: 13 } });
+  assert.equal(run.saves[0].failed, 8);
+  assert.equal(run.saves[0].saved, 4);
+  const ruling = { ...run.saves[0], name: "The Rogue", asked: 60 };
+  assert.match(saveAskText(ruling), /^🎲 DM asks: Constitution save, DC 13 — Goblin 1's Frost Ray$/);
+  assert.equal(saveAnswer({ actions: [] }, ruling), null);
+  assert.deepEqual(saveAnswer({ actions: [{ id: 61, name: "The Rogue", text: "🎲 Constitution save (DC 13): 9" }] }, ruling), { result: "failed", id: 61 });
+});
+
+test("a recharge move still used up sits out the routine", () => {
+  const room = { party, hp: { "The Rogue": { hp: 30, max: 30, ac: 14 } }, actions: [], combat: { round: 2, turn: "en:1", party: {}, enemies: [] } };
+  const keeper = goblin("1", { spent: [1], routine: [0, 1], attacks: [["Lash", 8, "2d8+4"], ["Toll", 0, "0", { dc: 15, half: true, save: "Con", damage: "4d8", recharge: 5 }]] });
+  const run = enemyTurn({ enemy: keeper, room, index: 0, random: () => 0.1 }); // the d6 comes up 1: not back
+  assert.match(run.line, /attacks Rogue \(Lash\)/);
+  assert.equal(run.saves.length, 0);
+  const back = enemyTurn({ enemy: keeper, room, index: 0, random: () => 0.9 }); // 6: it's back, and it's the turn
+  assert.match(back.line, /unleashes Toll/);
+  assert.equal(back.saves.length, 1);
+});
+
+test("a hit on a character: HP, the line for their phone, and death saves at 0", () => {
+  const up = landHit({ hp: 10, max: 20, temp: 3 }, { used: {} }, 5);
+  assert.equal(up.record.hp, 8);
+  assert.equal(up.record.temp, 0);
+  assert.deepEqual(up.lines, ["🩸 takes 5 damage"]);
+  const down = landHit({ hp: 0, max: 20 }, { used: { "Death failures": 1 } }, 4, true);
+  assert.equal(down.res.used["Death failures"], 3);
+  assert.match(down.lines[0], /two death save failures \(3 ✗\)/);
+  const dead = landHit({ hp: 5, max: 10 }, null, 20);
+  assert.match(dead.lines[0], /massive damage/);
+  assert.equal(dead.res, null);
+});
+
+test("fight narration, the new round, and a turn a screen already ran", () => {
+  const enemies = [goblin("1")];
+  const room = { party, hp: {}, combat: { round: 2, turn: "pc:0" }, actions: [
+    { id: 70, name: "The Rogue", text: "⚔️ Goblin 1 attacks Rogue (Scimitar): 25 (crit) · 9 damage" }] };
+  assert.equal(narrationDue(room, enemies, { after: 60, round: 2, at: 0, down: [] }, 3, 100000), "a critical hit");
+  assert.equal(narrationDue(room, enemies, { after: 60, round: 1, at: 0, down: [] }, 3, 100000), "");
+  assert.equal(roundDue(room, { after: 60, round: 1 }), true);
+  assert.equal(roundDue(room, { after: 70, round: 1 }), false);
+  assert.equal(alreadyRan(room, enemies[0]), true);
+  assert.equal(alreadyRan(room, goblin("2")), false);
+  assert.equal(fightMemory({}, { combat: { enemies: [{ id: "abc" }] }, actions: [{ id: 9 }] }).seen, 9);
+  assert.deepEqual(fightMemory({ fight: { tag: "abc", seen: 3, at: 1 } }, { combat: { enemies: [{ id: "abc" }] } }), { tag: "abc", seen: 3, at: 1 });
+});
+
+test("the server's fight step and its migration", async () => {
+  const index = await read("supabase/functions/dnd-advise/index.ts");
+  assert.match(index, /async function fightSteps\(/);
+  assert.doesNotMatch(index, /The server runs the story, not fights yet/);
+  for (const call of ["edit_action", "combat_enemies", "hp_adjust", "resources_set", "combat_set", "combat_end"]) assert.match(index, new RegExp('"' + call + '"'));
+  const sql = await read("supabase/migrations/0036_dnd_autopilot_fights.sql");
+  for (const call of ["edit_action", "combat_enemies", "hp_adjust", "resources_set"]) assert.match(sql, new RegExp("when '" + call + "'"));
+  assert.match(sql, /revoke all on function public\.dnd_ap_call\(text, text, jsonb\) from public, anon, authenticated/);
+  // A table that never saved the AI DM switch goes by the app's default (on at a practice table).
+  assert.match(sql, /coalesce\(\(a\.settings->>'on'\)::boolean, r\.practice\)/);
+  assert.match(sql, /'practice', \(select practice from public\.dnd_rooms/);
+  assert.match(index, /typeof settings\.on === "boolean" \? settings\.on : row\.practice === true/);
+  const app = await read("src/app.js");
+  assert.match(app, /out\.on = aiDmEnabled\(\);/);
+});
