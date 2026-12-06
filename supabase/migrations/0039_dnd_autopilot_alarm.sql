@@ -76,21 +76,58 @@ begin
 end $$;
 revoke all on function public.dnd_ap_alarm(text, text) from public, anon, authenticated;
 
+-- Tables the autopilot is running and the server should have: on and set to
+-- run by itself, a room still open, a post in the last 2 hours, and (as in
+-- 0038) not a quiet table the server looked at in the last 5 minutes. A
+-- screen's lease, a yield or a retry wait doesn't take a table off the list:
+-- a screen covering for the server is still waiting on the server.
+create or replace function public.dnd_ap_waiting() returns setof text
+language sql stable security definer set search_path = public as $$
+  select a.code from public.dnd_autopilot a join public.dnd_rooms r on r.code = a.code
+  where coalesce((a.settings->>'on')::boolean, r.practice) and a.settings->>'auto' = 'true'
+    and (r.keep_open or r.last_active > now() - interval '3 days')
+    and (exists (select 1 from public.dnd_actions x where x.code = a.code and x.created_at > now() - interval '2 hours')
+      or exists (select 1 from public.dnd_scenes s where s.code = a.code and s.created_at > now() - interval '2 hours'))
+    and (a.server_at is null or a.server_at < now() - interval '5 minutes'
+      or exists (select 1 from public.dnd_actions x where x.code = a.code and x.created_at > now() - interval '30 minutes')
+      or exists (select 1 from public.dnd_scenes s where s.code = a.code and s.created_at > now() - interval '30 minutes'))
+$$;
+revoke all on function public.dnd_ap_waiting() from public, anon, authenticated;
+
+-- Tables the server still serves at all (the same, without the quiet rule).
+create or replace function public.dnd_ap_served() returns setof text
+language sql stable security definer set search_path = public as $$
+  select a.code from public.dnd_autopilot a join public.dnd_rooms r on r.code = a.code
+  where coalesce((a.settings->>'on')::boolean, r.practice) and a.settings->>'auto' = 'true'
+    and (r.keep_open or r.last_active > now() - interval '3 days')
+    and (exists (select 1 from public.dnd_actions x where x.code = a.code and x.created_at > now() - interval '2 hours')
+      or exists (select 1 from public.dnd_scenes s where s.code = a.code and s.created_at > now() - interval '2 hours'))
+$$;
+revoke all on function public.dnd_ap_served() from public, anon, authenticated;
+
 -- The check, every kick: which tables are waiting on the server, which are
--- stuck, and which have recovered.
+-- stuck, and which have recovered. The wait runs from when a table needs the
+-- server until the server claims it, through any screen covering for it, and
+-- pauses only while the server itself holds the table.
 create or replace function public.dnd_ap_watchdog() returns void
 language plpgsql security definer set search_path = public as $$
 declare t record; why text; label text;
 begin
-  update public.dnd_autopilot set due_since = coalesce(due_since, now())
-    where code in (select d from public.dnd_ap_due() d) and due_since is null;
+  update public.dnd_autopilot set due_since = now()
+    where due_since is null and code in (select w from public.dnd_ap_waiting() w)
+      and not (coalesce(lease_by, '') = 'server' and coalesce(lease_until > now(), false));
   update public.dnd_autopilot set due_since = null
-    where due_since is not null and code not in (select d from public.dnd_ap_due() d);
+    where due_since is not null and (code not in (select w from public.dnd_ap_waiting() w)
+      or (coalesce(lease_by, '') = 'server' and coalesce(lease_until > now(), false)));
+  -- A table the server no longer serves (game over, room closed, autopilot
+  -- off) gets no alarms; its failures and any open alarm are dropped quietly.
+  update public.dnd_autopilot set fails = 0, alarm_open = false
+    where (fails > 0 or alarm_open) and code not in (select s from public.dnd_ap_served() s);
   for t in
     select a.code, a.fails, a.due_since, a.alarm_at, a.alarm_open, a.server_at, r.practice
     from public.dnd_autopilot a join public.dnd_rooms r on r.code = a.code
     where (a.alarm_open or a.fails >= 3 or a.due_since < now() - interval '2 minutes')
-      and coalesce((a.settings->>'on')::boolean, r.practice) and a.settings->>'auto' = 'true'
+      and a.code in (select s from public.dnd_ap_served() s)
   loop
     label := case when t.practice then 'practice table ' else 'table ' end || left(t.code, 6);
     why := case
