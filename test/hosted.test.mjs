@@ -335,10 +335,16 @@ test("a table's DM turn goes through once: a second screen asking at the same mo
   const refusal = dm.slice(dm.indexOf('"&id=lt." + mine'), dm.indexOf("fetch(CLAUDE_URL"));
   assert.match(refusal, /dnd_ai_usage\?id=eq\." \+ mine, \{ method: "DELETE"/);
   assert.match(refusal, /409/);
-  // The losing screen counts those posts as handled and waits for the winner's update, so it never buys the turn again.
+  // The refused screen waits for the winner's update and then counts those posts as handled, so it never buys the turn again;
+  // if no update comes (the "winner" was this phone's own request that died, resent by the browser), it takes the turn after all.
   const app = await read("src/app.js");
-  assert.match(app, /if \(error\.status === 409\) \{\s*aiDmMark\(\[\], seen\);\s*aiDmAwait = \{ scene: lastScene, until: Date\.now\(\) \+ 100000 \};/);
-  assert.match(app, /if \(newest <= aiDmAwait\.scene && now < aiDmAwait\.until\) return;/);
+  assert.match(app, /if \(error\.status === 409\) \{\s*aiDmAwait = \{ scene: lastScene, seen, until: Date\.now\(\) \+ AI_DM_AWAIT \};/);
+  assert.doesNotMatch(app.slice(app.indexOf("if (error.status === 409) {"), app.indexOf("if (error.status === 409) {") + 200), /aiDmMark/);
+  assert.match(app, /if \(newest > aiDmAwait\.scene\) aiDmMark\(\[\], aiDmAwait\.seen\);[^\n]*\n\s+else if \(now < aiDmAwait\.until\) return;/);
+  // Longer than the server's lock window, so the retry isn't refused again.
+  const awaitMs = Number(app.match(/const AI_DM_AWAIT = (\d+);/)[1]);
+  const lockMs = Number(edge.match(/const window = mode === "run" \? (\d+)/)[1]);
+  assert.ok(awaitMs > lockMs && awaitMs <= 60000);
 });
 
 test("the journal (migration 0025): read by anyone at a live table, saved only by its host, through definer functions only", async () => {

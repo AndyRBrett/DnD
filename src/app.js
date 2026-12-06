@@ -659,13 +659,22 @@ async function removeCharacter(index, button) {
 
 // One refresh at a time, but never stuck behind one that stopped answering:
 // after SYNC_STALL a new refresh goes ahead, and the old one's late answer (or
-// error) is dropped. The request itself also times out (timedFetch).
-const SYNC_STALL = 25000;
+// error) is dropped. The request itself also times out (TIMEOUTS.poll).
+// A phone coming back (screen on, back to the tab or app, network back)
+// refreshes at once (force), whatever was in flight when it went away: a
+// phone's browser often leaves that request hanging (Dec 6: screens stayed
+// behind until the tab was switched). A refresh running for SYNC_SLOW without
+// an answer says RECONNECTING, so a screen that's behind shows it.
+const SYNC_STALL = 9000;
+const SYNC_SLOW = 4000;
 let syncStarted = 0;
 let syncRun = 0;
-async function sync() {
+async function sync(force = false) {
   if (!room || ended || ($("table").hidden && !boardMode)) return;
-  if (syncing && Date.now() - syncStarted < SYNC_STALL) return;
+  if (syncing && force !== true && Date.now() - syncStarted < SYNC_STALL) {
+    if (Date.now() - syncStarted > SYNC_SLOW) { $("connection").textContent = "RECONNECTING"; $("connection").classList.remove("is-role"); }
+    return;
+  }
   const run = ++syncRun;
   syncing = true;
   syncStarted = Date.now();
@@ -745,86 +754,100 @@ function applySheetNumbers(party) {
     sheets[member.name] = sheetWithNumbers(baseSheets[member.name], readNumbers(member.moves));
   }
 }
+// What the story last showed (its updates and posts). A refresh draws the
+// story whenever the table's differs from it, so a step that fails partway
+// through one refresh can't leave a new update undrawn for good: the next
+// refresh draws it. Each step around the story runs on its own (step): one
+// that throws is logged and the rest still run, the story included.
+let drawnStory = null;
+function step(run) {
+  try { run(); } catch (error) { console.error(error); }
+}
 function applyRoomNow(fresh, { cached = false } = {}) {
   // The TV board only shows the table: even signed in as the DM it never
   // acts as host (no encounter publishing, no automatic turn advancing).
   const asHost = Boolean(fresh.isHost) && !boardMode;
   const hostChanged = asHost !== isHost;
   const rosterChanged = JSON.stringify(state?.party) !== JSON.stringify(fresh.party);
-  const scenesChanged = JSON.stringify(state?.scenes) !== JSON.stringify(fresh.scenes)
-    || JSON.stringify(state?.actions) !== JSON.stringify(fresh.actions);
+  // Against what the story last showed, not the last snapshot: see drawnStory.
+  const story = JSON.stringify([fresh.scenes, fresh.actions]);
+  const scenesChanged = story !== drawnStory;
   const previous = state;
   const previousCached = stateCached;
   state = fresh;
   stateCached = cached;
-  if (rosterChanged || !previous) applySheetNumbers(fresh.party ?? []);
-  if (!previous) { drawAlerts(); drawTonight(); }
-  if (asHost && rosterChanged) keepCampaignParty();
+  step(() => { if (rosterChanged || !previous) applySheetNumbers(fresh.party ?? []); });
+  step(() => { if (!previous) { drawAlerts(); drawTonight(); } });
+  step(() => { if (asHost && rosterChanged) keepCampaignParty(); });
   // Hurt by someone else while concentrating (the DM applied an enemy's hit).
   // Not against a cached snapshot: that damage may be hours old.
-  if (previous && !previousCached && playsHere()) checkRemoteDamage(previous, fresh);
-  if (!previousCached && playsHere()) conditionsFromStory(fresh);
-  checkHpUndo();
-  if (!previousCached && playsHere()) checkOpportunities(fresh);
-  if (!previousCached && playsHere()) checkReactionAsks(fresh);
-  if (!boardMode) popStatusChanges(fresh, cached);
-  if (!boardMode && !cached && (!previous || scenesChanged)) loadJournal();
-  if (!cached) { rememberEffects(fresh); catchUpEffects(); }
-  if (!cached && fresh.combat) loadMap(); else if (!fresh.combat && Object.keys(mapTokens).length) { mapTokens = {}; mapPick = null; }
-  if (!cached && asHost) applyInventoryRequests(fresh).then(() => drawInventory());
-  if (!cached && asHost) settleReactionAnswers(fresh);
-  if (!cached && asHost) writeFlourishes(fresh);
-  if (!cached && asHost) checkBosses();
-  if (asHost && $("boss").open) drawBossForm();
-  if (asHost && $("shop").open) drawShop();
-  if (asHost && $("riddle").open) drawRiddle();
-  if (asHost) { drawFlourish(); if ($("loot").open) drawLootForm(); if ($("whisper").open) drawWhisperForm(); }
-  if (boardMode) drawBoardMood(cached); else { drawMoodBar(); drawSecrets(cached); }
-  drawInventory();
-  if (!cached) concentrationEndsAtZero();
-  if (boardMode) queueMicrotask(drawBoard);
-  if (JSON.stringify(previous?.combat) !== JSON.stringify(fresh.combat)) combatChanged(previous);
-  else if (JSON.stringify(previous?.hp) !== JSON.stringify(fresh.hp) || previous?.hpUnavailable !== fresh.hpUnavailable) drawCombat();
-  if (previous && JSON.stringify(previous.resources) !== JSON.stringify(fresh.resources) && !rosterChanged && !scenesChanged) showOptions();
-  if (hostChanged) setHost(asHost);
-  if (!previous) rememberTable(room);
+  step(() => { if (previous && !previousCached && playsHere()) checkRemoteDamage(previous, fresh); });
+  step(() => { if (!previousCached && playsHere()) conditionsFromStory(fresh); });
+  step(() => { checkHpUndo(); });
+  step(() => { if (!previousCached && playsHere()) checkOpportunities(fresh); });
+  step(() => { if (!previousCached && playsHere()) checkReactionAsks(fresh); });
+  step(() => { if (!boardMode) popStatusChanges(fresh, cached); });
+  step(() => { if (!boardMode && !cached && (!previous || scenesChanged)) loadJournal(); });
+  step(() => { if (!cached) { rememberEffects(fresh); catchUpEffects(); } });
+  step(() => { if (!cached && fresh.combat) loadMap(); else if (!fresh.combat && Object.keys(mapTokens).length) { mapTokens = {}; mapPick = null; } });
+  step(() => { if (!cached && asHost) applyInventoryRequests(fresh).then(() => drawInventory()); });
+  step(() => { if (!cached && asHost) settleReactionAnswers(fresh); });
+  step(() => { if (!cached && asHost) writeFlourishes(fresh); });
+  step(() => { if (!cached && asHost) checkBosses(); });
+  step(() => { if (asHost && $("boss").open) drawBossForm(); });
+  step(() => { if (asHost && $("shop").open) drawShop(); });
+  step(() => { if (asHost && $("riddle").open) drawRiddle(); });
+  step(() => { if (asHost) { drawFlourish(); if ($("loot").open) drawLootForm(); if ($("whisper").open) drawWhisperForm(); } });
+  step(() => { if (boardMode) drawBoardMood(cached); else { drawMoodBar(); drawSecrets(cached); } });
+  step(() => drawInventory());
+  step(() => { if (!cached) concentrationEndsAtZero(); });
+  step(() => { if (boardMode) queueMicrotask(drawBoard); });
+  step(() => {
+    if (JSON.stringify(previous?.combat) !== JSON.stringify(fresh.combat)) combatChanged(previous);
+    else if (JSON.stringify(previous?.hp) !== JSON.stringify(fresh.hp) || previous?.hpUnavailable !== fresh.hpUnavailable) drawCombat();
+  });
+  step(() => { if (previous && JSON.stringify(previous.resources) !== JSON.stringify(fresh.resources) && !rosterChanged && !scenesChanged) showOptions(); });
+  step(() => { if (hostChanged) setHost(asHost); });
+  step(() => { if (!previous) rememberTable(room); });
   // A character added or removed shifts the list: keep playing the same one.
   const playing = rosterChanged && previous ? previous.party?.[Number($("character").value)]?.name ?? null : null;
-  if (rosterChanged || hostChanged) drawRoster(playing);
-  if (rosterChanged || hostChanged) drawJoin();
+  step(() => { if (rosterChanged || hostChanged) drawRoster(playing); });
+  step(() => { if (rosterChanged || hostChanged) drawJoin(); });
   // After drawRoster: it restores which character this phone plays, which
   // decides the split-party updates it heard.
-  if (!boardMode && !cached) catchUp(fresh);
-  if (scenesChanged) popMyAwards(previous, cached || previousCached);
+  step(() => { if (!boardMode && !cached) catchUp(fresh); });
   if (scenesChanged) {
-    if (previous && previous.scenes.at(-1)?.id !== state.scenes.at(-1)?.id && myScene()?.id === state.scenes.at(-1)?.id) flashScene();
-    renderStory();
+    step(() => popMyAwards(previous, cached || previousCached));
+    step(() => { if (previous && previous.scenes?.at(-1)?.id !== state.scenes.at(-1)?.id && myScene()?.id === state.scenes.at(-1)?.id) flashScene(); });
+    step(() => { renderStory(); drawnStory = story; });
   }
-  $("action-form").hidden = !backend.postAction || !Array.isArray(state.actions) || ended;
-  if ($("party-actions").hidden === (isHost && Boolean(backend.postAction) && Array.isArray(state.actions))) drawPartyActions();
-  if (rosterChanged || scenesChanged) showOptions();
-  if (scenesChanged && !rosterChanged) drawHitInbox();
-  if (scenesChanged && state.combat) drawEffects(); // a timer started or ended in the story
-  if (scenesChanged && attackFlow.step === "waiting") drawAttack(); // the DM's call on a to-hit roll
-  if (!cached) handleTurnEnds(); // also retries one whose publish failed
-  if (isPractice()) {
+  step(() => { $("action-form").hidden = !backend.postAction || !Array.isArray(state.actions) || ended; });
+  step(() => { if ($("party-actions").hidden === (isHost && Boolean(backend.postAction) && Array.isArray(state.actions))) drawPartyActions(); });
+  step(() => { if (rosterChanged || scenesChanged) showOptions(); });
+  step(() => { if (scenesChanged && !rosterChanged) drawHitInbox(); });
+  step(() => { if (scenesChanged && state.combat) drawEffects(); }); // a timer started or ended in the story
+  step(() => { if (scenesChanged && attackFlow.step === "waiting") drawAttack(); }); // the DM's call on a to-hit roll
+  step(() => { if (!cached) handleTurnEnds(); }); // also retries one whose publish failed
+  step(() => {
+    if (!isPractice()) return;
     $("practice-banner").hidden = false;
     setText("practice-banner", isNewGame() ? "NEW GAME · a separate story. Nothing here touches the campaign or its history."
       : "PRACTICE TABLE · test freely. Nothing here is added to the campaign history.");
     setText("table-code", " · " + tableLabel(room).toUpperCase() + " · " + tableKind());
-  }
+  });
   // A new game isn't the campaign: its header (and the TV board's) says so.
-  drawKeepOpen();
-  if (isNewGame()) {
+  step(() => drawKeepOpen());
+  step(() => {
+    if (!isNewGame()) return;
     setText("table-kind", "GAME SESSION");
     setText("table-title", "A New Adventure");
     setText("board-title", "A NEW ADVENTURE");
-  }
-  if (typeof state.historyChars === "number") $("history-size").textContent = "· " + describeSize(state.historyChars);
+  });
+  step(() => { if (typeof state.historyChars === "number") $("history-size").textContent = "· " + describeSize(state.historyChars); });
   setText("connection", cached ? "CATCHING UP" : isHost ? "HOST" : "PLAYER");
   $("connection").classList.toggle("is-role", !cached); // just the role: dropped on narrow phones
-  if (!cached) sayHere();
-  drawHere();
+  step(() => { if (!cached) sayHere(); });
+  step(() => drawHere());
 }
 // The latest snapshot, kept on this phone for a fast reload (written only
 // when it changed; dropped after the table's 8 idle hours).
@@ -6237,7 +6260,11 @@ const actionsUsed = uses => uses.spells + uses.attackActions;
 function markUsedOnce(index, attack) {
   if (!turnsRunning() || attack.free) return;
   const uses = { ...usesThisTurn(index) };
-  if (attack.perAction) {
+  if (attack.bonusStrike) {
+    // A monk's bonus strike: the bonus action, unless Flurry of Blows already took it.
+    Object.assign(uses, { strikes: (uses.strikes ?? 0) + 1 });
+    if (uses.bonus < 1) Object.assign(uses, { bonus: 1, lastBonus: attack.name });
+  } else if (attack.perAction) {
     // Called after countAttack: this swing is in attacksThisTurn already.
     const actions = Math.ceil(attacksThisTurn(index) / attack.perAction);
     if (actions > uses.attackActions) Object.assign(uses, { attackActions: actions, last: "the Attack action" });
@@ -6298,8 +6325,22 @@ function bonusAttacksLeft(index) {
 }
 const attacksSpent = index => actionSpent(index) && !bonusAttacksLeft(index).length;
 // Why this attack would be one action (or bonus action) too many, or "".
+// A monk's bonus-action strike (bonusStrike names the feature that doubles
+// it): one a turn from Martial Arts, two once Flurry of Blows is used, and
+// none when the bonus action went to something else (Dec 6: Brother Oslo got
+// six Flurry strikes in one turn, because the strike counted as free).
+function bonusStrikeBlock(index, attack) {
+  const uses = usesThisTurn(index);
+  const flurry = featuresThisTurn(index).includes(attack.bonusStrike) || uses.lastBonus === attack.bonusStrike;
+  const made = uses.strikes ?? 0;
+  if (flurry && made >= 2) return attack.bonusStrike + " gives two strikes, and you've made both this turn. End your turn, or pick something else.";
+  if (!flurry && made >= 1) return "Martial Arts gives one bonus strike a turn, and you've made it. " + attack.bonusStrike + " (1 ki) would have given two; end your turn, or pick something else.";
+  if (!flurry && uses.bonus >= 1 && uses.lastBonus !== attack.name) return "You've already used your bonus action this turn (" + uses.lastBonus + "), so there's no bonus strike left.";
+  return "";
+}
 function turnBlock(index, attack) {
   if (!turnsRunning() || attack.free) return "";
+  if (attack.bonusStrike) return bonusStrikeBlock(index, attack);
   const uses = usesThisTurn(index);
   if (isBonusAction(attack)) {
     if (uses.bonus >= 1) return "You've already used your bonus action this turn (" + uses.lastBonus + "). Pick something else, or end your turn.";
@@ -9735,9 +9776,12 @@ window.addEventListener("pageshow", returnToTable);
 // Back on this tab: catch up, and pick up encounter changes the DM made on
 // another device before this one saves over them.
 function returnToTable() {
-  sync();
+  sync(true);
   if (isHost && encounterLoaded) loadCloudEncounter();
 }
+// Back in the browser from another app, or the network came back: refresh now.
+window.addEventListener("focus", () => { if (!document.hidden) sync(true); });
+window.addEventListener("online", () => sync(true));
 
 // Back to the home screen (your tables, join by link). The table stays open;
 // "Tables you joined" (or your DM list) gets you straight back in.
@@ -9907,6 +9951,10 @@ let aiDmNotesLoaded = false;
 let aiDmBusy = false;
 let aiDmNextStep = 0;
 let aiDmAwait = null;
+// How long a refused DM turn waits for the request that took it: past the
+// server's 20-second one-at-a-time window, and past a DM turn's usual 5 to 15
+// seconds.
+const AI_DM_AWAIT = 40000;
 let aiDmLastTurn = null; // the fight turn the autopilot last saw, to catch a player's turn ending // after another screen took a turn: { scene: the newest update then, until }
 let aiDmFightSeen = 0;
 // The enemy turn the autopilot already ran ("en:<id>@<round>"), kept on this
@@ -10146,16 +10194,17 @@ async function aiDmTurn(steer = "", why = "") {
     return true;
   } catch (error) {
     $("ai-dm-status").textContent = error.message;
-    // Another of the host's screens took this same turn (the server lets one
-    // through): nothing failed; this one just reads that turn on its next sync.
-    // The posts it was answering count as handled here too (the other
-    // screen's turn read them), and this screen holds until that turn's
-    // update arrives (or 100 seconds, longer than any turn takes), so it
-    // neither repeats the turn nor overlaps it.
+    // The server refused this turn because an earlier request took it. That
+    // may be another of the host's screens, or this very request: a phone's
+    // browser can resend a request that died on the way, and the server then
+    // refuses the copy while the original never answers (Dec 6: a player's
+    // move went unanswered until the DM tapped DM, go). So this screen waits
+    // for that turn's update: once it arrives, the posts it answered count as
+    // handled here too; if none comes within AI_DM_AWAIT, nobody took the
+    // turn, and the autopilot takes it again.
     if (error.status === 409) {
-      aiDmMark([], seen);
-      aiDmAwait = { scene: lastScene, until: Date.now() + 100000 };
-      if (aiDmAuto()) aiDmLog("Another of your screens took this DM turn.");
+      aiDmAwait = { scene: lastScene, seen, until: Date.now() + AI_DM_AWAIT };
+      if (aiDmAuto()) aiDmLog("Waiting for the DM turn another request took.");
       return false;
     }
     // The autopilot waits a minute after a failure. A turn Claude never
@@ -10564,7 +10613,9 @@ function aiDmTick() {
   if (now < aiDmNextStep) return;
   if (aiDmAwait) {
     const newest = Math.max(0, ...(state.scenes ?? []).map(scene => Number(scene.id) || 0));
-    if (newest <= aiDmAwait.scene && now < aiDmAwait.until) return;
+    if (newest > aiDmAwait.scene) aiDmMark([], aiDmAwait.seen); // the other request's turn arrived
+    else if (now < aiDmAwait.until) return;
+    else aiDmLog("That DM turn never arrived: taking it again.");
     aiDmAwait = null;
   }
   // Out of a fight, a save asked for during it can still come in.

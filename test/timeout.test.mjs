@@ -55,7 +55,11 @@ test("every backend request goes through the timeout", async () => {
 
 test("a refresh stuck on a dead request gives way to the next one", async () => {
   const app = await read("src/app.js");
-  assert.match(app, /if \(syncing && Date\.now\(\) - syncStarted < SYNC_STALL\) return;/);
+  assert.match(app, /if \(syncing && force !== true && Date\.now\(\) - syncStarted < SYNC_STALL\) \{/);
+  // A refresh is dropped well before the old 25 seconds, and the poll gives up sooner than other reads.
+  const SYNC_STALL = Number(app.match(/const SYNC_STALL = (\d+);/)[1]);
+  assert.ok(SYNC_STALL > TIMEOUTS.poll && SYNC_STALL <= 10000);
+  assert.ok(TIMEOUTS.poll >= 5000 && TIMEOUTS.poll < TIMEOUTS.read);
   assert.match(app, /const fresh = await backend\.room\(room\);\n\s+if \(run !== syncRun\) return;/);
   assert.match(app, /if \(run === syncRun\) syncing = false;/);
   // A DM turn that never came back is retried in seconds, not a minute.
@@ -66,4 +70,28 @@ test("a refresh stuck on a dead request gives way to the next one", async () => 
 test("a sign-in refresh that times out keeps the sign-in", async () => {
   const source = await read("src/backend.js");
   assert.match(source, /const rejected = error\.status >= 400 && error\.status < 500 && error\.status !== 408;\n\s+if \(rejected\) save\(null\);/);
+});
+
+test("the table refresh uses the short poll timeout, and a phone coming back refreshes at once", async () => {
+  const source = await read("src/backend.js");
+  assert.match(source, /rpc\("dnd_room_v" \+ roomVersion, \{ p_code: code \}, TIMEOUTS\.poll\)/);
+  assert.match(source, /call\("\/" \+ code, \{ ms: TIMEOUTS\.poll/);
+  const app = await read("src/app.js");
+  assert.match(app, /function returnToTable\(\) \{\n  sync\(true\);/);
+  assert.match(app, /window\.addEventListener\("focus", \(\) => \{ if \(!document\.hidden\) sync\(true\); \}\);/);
+  assert.match(app, /window\.addEventListener\("online", \(\) => sync\(true\)\);/);
+  // A refresh still out after SYNC_SLOW says so.
+  assert.match(app, /if \(Date\.now\(\) - syncStarted > SYNC_SLOW\) \{ \$\("connection"\)\.textContent = "RECONNECTING";/);
+});
+
+test("a step that fails while the table refreshes never keeps a new update off the screen", async () => {
+  const app = await read("src/app.js");
+  const apply = app.slice(app.indexOf("function applyRoomNow("), app.indexOf("// The latest snapshot, kept on this phone"));
+  // The story is compared with what was last drawn, and marked drawn only once renderStory finished.
+  assert.match(apply, /const scenesChanged = story !== drawnStory;/);
+  assert.match(apply, /step\(\(\) => \{ renderStory\(\); drawnStory = story; \}\);/);
+  // Every statement between taking the snapshot and the end runs through step(), apart from the role label.
+  const body = apply.split("\n").slice(apply.split("\n").findIndex(line => line.includes("stateCached = cached;")) + 1);
+  const bare = body.filter(line => /^  [a-z$]/i.test(line) && !/^  (step\(|const |if \(scenesChanged\) \{|setText\("connection"|\$\("connection"\)\.classList)/.test(line));
+  assert.deepEqual(bare, []);
 });
