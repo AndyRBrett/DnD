@@ -260,6 +260,19 @@ function hostedBackend({ url, anonKey }) {
       catch (error) { if (/could not find the function/i.test(error.message)) return null; throw error; }
     },
     saveJournal: (code, data) => rpc("dnd_journal_save", { p_code: code, p_data: data }),
+    // The AI DM's autopilot, kept with the table (host only, migration 0034):
+    // its switches, adventure notes, the last DM turn ("mark") and the lease
+    // that says which screen (or the server) drives it. Null until it runs.
+    async autopilotGet(code) {
+      try { return await rpc("dnd_autopilot_get", { p_code: code }); }
+      catch (error) { if (/could not find the function/i.test(error.message)) return null; throw error; }
+    },
+    autopilotSave: (code, settings) => rpc("dnd_autopilot_save", { p_code: code, p_settings: settings }),
+    autopilotMark: (code, mark) => rpc("dnd_autopilot_mark", { p_code: code, p_mark: mark }),
+    async autopilotBeat(code, screen, drive) {
+      try { return await rpc("dnd_autopilot_beat", { p_code: code, p_screen: screen, p_drive: Boolean(drive) }); }
+      catch (error) { if (/could not find the function/i.test(error.message)) return null; throw error; }
+    },
     // The battle map. Null until supabase/migrations/0027 runs.
     async map(code) {
       try { return await rpc("dnd_map_get", { p_code: code }); }
