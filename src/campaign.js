@@ -1173,3 +1173,31 @@ Object.assign(sheets, {
     ]
   }
 });
+
+// ── Joining mid-game ──
+// A name already at the table gets the next free numeral (II, III, …): HP,
+// resources and sheets are all kept by name.
+export function freeName(name, party) {
+  const taken = new Set((party ?? []).map(member => String(member.name).toLowerCase()));
+  const numerals = ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX"];
+  return [name, ...numerals.map(numeral => name + " " + numeral)].find(option => !taken.has(option.toLowerCase())) ?? name;
+}
+// The AI DM's steer for characters who just joined: work them into the scene
+// (or the fight) without deciding what they do. Fits the 600-character
+// prompt cap with room for the host's own steer, which goes last.
+export function arrivalSteer(newcomers, steer = "", fight = false) {
+  const people = (newcomers ?? []).filter(entry => entry && entry.name).slice(0, 3);
+  if (!people.length) return steer;
+  const who = people.map(({ name, role, backstory }) => {
+    const line = name + (role ? " (" + String(role).split("·")[0].trim().slice(0, 70) + ")" : "");
+    return backstory ? line + ": " + String(backstory).replace(/\s+/g, " ").trim().slice(0, 110) : line;
+  }).join("; ");
+  const names = people.map(({ name }) => name.replace(/^The /, "")).join(" and ");
+  const ask = fight
+    ? " They join the fight now: in a sentence or two, show how they burst in, and tell them to roll initiative."
+    : " Bring them into the story now: narrate their arrival in two to four vivid sentences that fit where the party is, have someone notice them, and end by giving " + names + " a moment to act.";
+  const base = (people.length > 1 ? "New player characters just joined the table: " : "A new player character just joined the table: ") + who + "." + ask + " Never decide what they say or do.";
+  const own = String(steer ?? "").trim();
+  const room = 600 - base.length - " Also: ".length;
+  return own && room > 20 ? base + " Also: " + own.slice(0, room) : base.slice(0, 600);
+}
