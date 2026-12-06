@@ -9,7 +9,7 @@ import { storyReady, newestActionId, tableText, turnPosts, tauntPost, lootPlan, 
   fightMemory, attackCalls, hitPlans, hitLine, handledText, initiativeStep, nextStep, turnEnded, enemyTarget, enemyTurn, landHit,
   saveAnswer, saveAskText, narrationDue, roundDue, alreadyRan, conditionLine, turnEndCursor,
   lairTurn, lairDamage, phaseStep, fightUsed, shieldFromUsed, reactionSpent, usedAsk, reactionsDue, usedSettle, reactionWaitText,
-  lairDueUsed, legendaryDueUsed } from "./autopilot.js";
+  lairDueUsed, legendaryDueUsed, fightLayout } from "./autopilot.js";
 import { enemyTurnCheck, fightTurnNow, freshFight } from "./encounter.js";
 import { RULES } from "./rules-version.js";
 import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish, MERCHANT_MODE, merchantRequest, readMerchant, readRiddle, readBallad } from "./advice.js";
@@ -529,6 +529,10 @@ async function serverTurn(code: string, uid: string, room: Record<string, any>, 
       await asHost(code, "encounter_save", { enemies: fight.enemies });
       await asHost(code, "combat_set", { round: 1, turn: null, enemies: publicEnemies(fight.enemies), reset: true });
       await asHost(code, "map_reset").catch(() => null);
+      // The DM's layout: walls, cover and difficult terrain, everyone placed.
+      const map = await asHost(code, "map_get").catch(() => null) as { _terrain?: unknown } | null;
+      const plan = map ? fightLayout(room.party ?? [], fight.enemies, turn.combat.map, map._terrain) : null;
+      if (plan && await asHost(code, "map_layout", { terrain: plan.terrain, tokens: plan.tokens }).then(() => true, () => false)) log("🗺️ The DM laid out the battle map.");
       log("Fight: " + fight.names.join(", ") + ". Players, roll initiative.");
       return markNow(1);
     }

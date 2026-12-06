@@ -411,7 +411,7 @@ test("an AI DM turn carries the sheets and secret notes (cached), the newest rol
   assert.equal(body.system, aiDmSystem);
   assert.equal(body.output_config.effort, "low"); // a DM turn has to come back fast
   assert.equal(body.output_config.format.schema.required.join(), "narration,to,rolls,combat,loot,milestone,journal_quests,journal_npcs,nemesis,host_note");
-  assert.deepEqual(body.output_config.format.schema.properties.combat.required, ["start", "end", "enemies"]);
+  assert.deepEqual(body.output_config.format.schema.properties.combat.required, ["start", "end", "enemies", "map"]);
   assert.match(blocks[0].text, /^CAMPAIGN HISTORY/);
   assert.match(blocks[1].text, /^ADVENTURE NOTES \(secret; from the host\):\nThe mage is behind the mirror\./);
   assert.match(blocks[1].text, /Character: Arcturus \(Level 10\)/);
@@ -457,7 +457,7 @@ test("local server: the AI DM is host-only, works at any table, and has its own 
   assert.equal(turn.status, 200);
   assert.equal(turn.body.narration, "The vault hums.");
   assert.deepEqual(turn.body.rolls, [{ character: "Arcturus", roll: "Perception", dc: 15 }]);
-  assert.deepEqual(turn.body.combat, { start: false, end: false, enemies: [] });
+  assert.deepEqual(turn.body.combat, { start: false, end: false, enemies: [], map: { walls: [], difficult: [], enemies: [] } });
   const sent = requests.at(-1).body;
   assert.equal(sent.system.startsWith("You are the Dungeon Master"), true);
   assert.match(sent.messages[0].content.map(block => block.text).join("\n"), /Secret: the mirror\./);
@@ -479,7 +479,7 @@ test("an AI DM turn can start a fight with tracker-ready enemies, or end one", a
   const empty = await readAiDm(answer({ start: true, end: false, enemies: [] }), sheetsFor);
   assert.equal(empty.combat.start, false);
   const over = await readAiDm(answer({ start: false, end: true, enemies: [enemy] }), sheetsFor);
-  assert.deepEqual(over.combat, { start: false, end: true, enemies: [] });
+  assert.deepEqual(over.combat, { start: false, end: true, enemies: [], map: { walls: [], difficult: [], enemies: [] } });
 });
 
 test("every request keeps cache lifetimes in order (no 1-hour block after a 5-minute one), recap or not", async () => {

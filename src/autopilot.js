@@ -9,7 +9,8 @@ import { parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES,
   applyHp, enemySave, planTurn, isSaveSpell, swingCount, enemyAttackMode, storyConditions, attackOutcome, acRange,
   rageResists, saveDamage, damageAtZero, riderSaveAnswer, nextTurn, enemyTargetIndex, fightBeats, fightNarrationDue,
   zoneOf, ABILITY_FULL, readNumbers, sheetWithNumbers, fightTag, rechargeOf, enemyTurnTaken, turnEndCursor, hitReaction, sheetNames, reactionAskText, reactionAnswer, enemyRoutine,
-  legendaryLeft, legendaryStamp, lairAction, phaseDue, phaseLine, shieldUp, fixTurnCall, fightTurnLine } from "./encounter.js";
+  legendaryLeft, legendaryStamp, lairAction, phaseDue, phaseLine, shieldUp, fixTurnCall, fightTurnLine,
+  cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, cleanTerrain } from "./encounter.js";
 import { roll, critExpression } from "./dice.js";
 import { sheets as baseSheets } from "./campaign.js";
 import { conditions as CONDITIONS } from "./rules.js";
@@ -171,6 +172,19 @@ export function fightJoin(existing, fight, inCombat = false, random) {
       ? { ...enemy, initiative: rollInitiative([enemy], random)[0].initiative } : enemy);
   }
   return { enemies, names };
+}
+
+// A new fight's battle map from the DM's layout: the terrain to save (null
+// keeps a layout the host painted) and where everyone starts, over the
+// terrain that ends up in use. Null when the DM drew nothing.
+export function fightLayout(party, enemies, rawLayout, currentTerrain) {
+  const layout = cleanLayout(rawLayout);
+  if (layoutEmpty(layout)) return null;
+  const terrain = layoutTerrain(currentTerrain, layout);
+  const walls = (terrain ?? cleanTerrain(currentTerrain)).walls;
+  const foes = (enemies ?? []).filter(enemy => enemy.hp > 0).map(enemy => ({ key: "en:" + enemy.id, name: enemy.name, zone: zoneOf(enemy) }));
+  const moves = layoutMoves(walls, layout, (party ?? []).map(member => "pc:" + member.name), foes);
+  return { terrain, tokens: Object.fromEntries(moves.map(([key, x, y]) => [key, [x, y]])) };
 }
 
 // One line in the host's autopilot log (newest first, a dozen kept).

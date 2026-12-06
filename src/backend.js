@@ -297,6 +297,7 @@ function hostedBackend({ url, anonKey }) {
     moveToken: (code, key, x, y) => rpc("dnd_map_move", { p_code: code, p_key: key, p_x: x ?? null, p_y: y ?? null }),
     resetMap: code => rpc("dnd_map_reset", { p_code: code }),
     saveTerrain: (code, terrain) => rpc("dnd_map_terrain", { p_code: code, p_terrain: terrain }),
+    mapLayout: (code, terrain, tokens) => rpc("dnd_map_layout", { p_code: code, p_terrain: terrain, p_tokens: tokens }),
     // What this table's Claude calls and voice clips have used (host only).
     // Null until supabase/migrations/0026 runs.
     async costs(code) {
