@@ -1,0 +1,69 @@
+// A request that never answers must not freeze the table: the refresh and
+// the AI DM's turn each run one at a time, so a hung request stopped both
+// until the tab was hidden and shown again (Dec 6 game night).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { timedFetch, TIMEOUTS, TIMEOUT_TEXT } from "../src/backend.js";
+
+const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
+
+test("a request that never answers times out with a 408", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = () => new Promise(() => {}); // ignores the abort, like a stuck phone browser
+  try {
+    await assert.rejects(timedFetch("https://example.test/", {}, 30), error => error.status === 408 && error.message === TIMEOUT_TEXT);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("an answer that stops halfway through its body times out too", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (_, options) => ({ ok: true, status: 200, text: () => new Promise((_, reject) => options.signal.addEventListener("abort", () => reject(new Error("aborted")))) });
+  try {
+    await assert.rejects(timedFetch("https://example.test/", {}, 30), error => error.status === 408);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("a prompt answer comes back as before, with the abort signal attached", async () => {
+  const realFetch = globalThis.fetch;
+  let seen;
+  globalThis.fetch = async (_, options) => { seen = options; return { ok: true, status: 200, text: async () => '{"ok":1}' }; };
+  try {
+    const { response, data } = await timedFetch("https://example.test/", { method: "POST" }, 1000);
+    assert.equal(response.status, 200);
+    assert.deepEqual(data, { ok: 1 });
+    assert.equal(seen.method, "POST");
+    assert.ok(seen.signal);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("every backend request goes through the timeout", async () => {
+  const source = await read("src/backend.js");
+  // The only bare fetch left is the sign-out, which nothing waits on.
+  const bare = source.split("\n").filter(line => /\bfetch\(/.test(line) && !/timedFetch|await fetch\(address/.test(line));
+  assert.deepEqual(bare.map(line => line.trim().slice(0, 40)), ['if (access) fetch(url + "/auth/v1/logout']);
+  // Claude's answers get longer than the edge function's own 90-second limit.
+  assert.ok(TIMEOUTS.claude > 90000);
+  assert.match(source, /dnd-advise[\s\S]{0,300}TIMEOUTS\.claude/);
+});
+
+test("a refresh stuck on a dead request gives way to the next one", async () => {
+  const app = await read("src/app.js");
+  assert.match(app, /if \(syncing && Date\.now\(\) - syncStarted < SYNC_STALL\) return;/);
+  assert.match(app, /const fresh = await backend\.room\(room\);\n\s+if \(run !== syncRun\) return;/);
+  assert.match(app, /if \(run === syncRun\) syncing = false;/);
+  // A DM turn that never came back is retried in seconds, not a minute.
+  assert.match(app, /const timedOut = error\.status === 408 && !answered;\n\s+if \(answered\) aiDmMark\(asked, seen\);\n\s+aiDmNextStep = Date\.now\(\) \+ \(timedOut \? 5000 : 60000\);/);
+  assert.match(app, /const turn = await backend\.dmAsk\([^\n]+\n\s+answered = true;/);
+});
+
+test("a sign-in refresh that times out keeps the sign-in", async () => {
+  const source = await read("src/backend.js");
+  assert.match(source, /const rejected = error\.status >= 400 && error\.status < 500 && error\.status !== 408;\n\s+if \(rejected\) save\(null\);/);
+});
