@@ -24,7 +24,9 @@ async function readJson(response) {
 // switch) until the tab is hidden and shown again; meanwhile the table stopped
 // refreshing (one refresh at a time) and the AI DM stopped taking turns (one
 // turn at a time). Timing out frees both to try again.
-export const TIMEOUTS = { read: 20000, claude: 120000, voice: 60000, art: 180000 };
+// poll: the table's refresh (every 1.5 seconds; it answers in well under a
+// second). A refresh that hasn't answered in 8 seconds is dropped for a new one.
+export const TIMEOUTS = { poll: 8000, read: 20000, claude: 120000, voice: 60000, art: 180000 };
 export const TIMEOUT_TEXT = "The server took too long to answer. Trying again.";
 export async function timedFetch(address, options = {}, ms = TIMEOUTS.read, read = readJson) {
   const controller = new AbortController();
@@ -67,9 +69,9 @@ function localBackend() {
   const hostKey = code => storage.get("host:" + code);
   // Every request says which browser it comes from, so the server can mark
   // this phone's own story lines ("mine") and let it change only those.
-  async function call(path, options = {}) {
+  async function call(path, { ms, ...options } = {}) {
     // Claude (advise) can take a while; everything else answers at once.
-    const { response, data } = await timedFetch("/api/rooms" + path, { cache: "no-store", ...options, headers: { ...options.headers, "x-table-phone": phoneId() } }, /\/advise$/.test(path) ? TIMEOUTS.claude : TIMEOUTS.read);
+    const { response, data } = await timedFetch("/api/rooms" + path, { cache: "no-store", ...options, headers: { ...options.headers, "x-table-phone": phoneId() } }, /\/advise$/.test(path) ? TIMEOUTS.claude : ms ?? TIMEOUTS.read);
     if (!response.ok) throw failure(data?.error, response.status);
     return data;
   }
@@ -96,7 +98,7 @@ function localBackend() {
     async room(code) {
       // The host key on a read too, so the server returns every whisper to the DM.
       const key = hostKey(code);
-      const state = await call("/" + code, key ? { headers: { "x-table-host": key } } : {});
+      const state = await call("/" + code, { ms: TIMEOUTS.poll, ...(key ? { headers: { "x-table-host": key } } : {}) });
       return { ...state, isHost: Boolean(hostKey(code)) };
     },
     // Every DM update and player action this session (the room read keeps the
@@ -208,13 +210,13 @@ function hostedBackend({ url, anonKey }) {
     return session.access_token;
   }
 
-  async function rpc(name, args = {}) {
+  async function rpc(name, args = {}, ms = TIMEOUTS.read) {
     const { response, data } = await timedFetch(url + "/rest/v1/rpc/" + name, {
       method: "POST",
       cache: "no-store",
       headers: { apikey: anonKey, Authorization: "Bearer " + await token(), "content-type": "application/json" },
       body: JSON.stringify(args)
-    });
+    }, ms);
     if (!response.ok) {
       if (response.status === 401) save(null);
       throw failure(response.status === 401 ? "Sign in to continue." : data?.message, response.status);
@@ -242,14 +244,14 @@ function hostedBackend({ url, anonKey }) {
     async room(code) {
       while (roomVersion > 2) {
         try {
-          const data = await rpc("dnd_room_v" + roomVersion, { p_code: code });
+          const data = await rpc("dnd_room_v" + roomVersion, { p_code: code }, TIMEOUTS.poll);
           return { ...data, hpUnavailable: roomVersion < 4 };
         } catch (error) {
           if (!/could not find the function/i.test(error.message)) throw error;
           roomVersion -= 1;
         }
       }
-      return { ...await rpc("dnd_room_v2", { p_code: code }), combatUnavailable: true, hpUnavailable: true };
+      return { ...await rpc("dnd_room_v2", { p_code: code }, TIMEOUTS.poll), combatUnavailable: true, hpUnavailable: true };
     },
     setHp: (code, character, { hp, max, temp, ac }) => rpc("dnd_hp_set", { p_code: code, p_character: character, p_hp: hp, p_max: max, p_temp: temp ?? 0, p_ac: ac ?? null }),
     adjustHp: (code, character, change) => rpc("dnd_hp_adjust", { p_code: code, p_character: character, p_change: change }),

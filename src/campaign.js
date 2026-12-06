@@ -1049,7 +1049,7 @@ Object.assign(sheets, {
     turnHint: "Oslo hits often: two unarmed strikes, then Flurry of Blows (1 ki) or a free bonus strike. Spend ki on Stunning Strike against the biggest threat.",
     attacks: [
       { name: "Unarmed strike", ability: "DEX", perAction: 2, hit: 9, damage: "1d6+5", type: "bludgeoning", note: "Martial Arts; two per Attack action." },
-      { name: "Extra unarmed strike", ability: "DEX", free: true, hit: 9, damage: "1d6+5", type: "bludgeoning", note: "After the Attack action: Martial Arts gives one more strike; Flurry of Blows (tap it below, 1 ki) gives two instead." }
+      { name: "Extra unarmed strike", ability: "DEX", bonusStrike: "Flurry of Blows", hit: 9, damage: "1d6+5", type: "bludgeoning", note: "After the Attack action: Martial Arts gives one more strike; Flurry of Blows (tap it below, 1 ki) gives two instead." }
     ],
     attackOptions: [],
     heals: [
