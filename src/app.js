@@ -13,7 +13,7 @@ import { backend, storage } from "./backend.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -9953,6 +9953,8 @@ function apApply(row) {
     return;
   }
   apPushed = true;
+  // Saved before the switch was always sent: the table learns it once.
+  if (typeof settings.on !== "boolean" && aiDmAuto()) apSave({ on: aiDmEnabled() });
   const before = JSON.stringify(apLocalSettings());
   if (typeof settings.on === "boolean") storage.set(AI_DM_ON(), settings.on ? "1" : "0");
   if (typeof settings.auto === "boolean") storage.set(AI_DM_AUTO(), settings.auto ? "1" : "0");
@@ -9981,7 +9983,7 @@ function apApply(row) {
 }
 function apLocalSettings() {
   const out = {};
-  if (storage.get(AI_DM_ON()) !== null) out.on = storage.get(AI_DM_ON()) === "1";
+  out.on = aiDmEnabled(); // unset means the table's default (on at a practice table): saved as it is, so the server knows
   if (storage.get(AI_DM_AUTO()) !== null) out.auto = storage.get(AI_DM_AUTO()) === "1";
   if (storage.get(AI_DM_PACE) in AI_DM_PACES) out.pace = storage.get(AI_DM_PACE);
   if (storage.get(AI_DM_DIFFICULTY()) in AI_DM_DIFFICULTIES) out.difficulty = storage.get(AI_DM_DIFFICULTY());
@@ -10099,7 +10101,7 @@ $("ai-dm-auto").onchange = () => {
   apBeat(true);
   // Starting the autopilot doesn't answer what came before: it waits for new posts.
   if ($("ai-dm-auto").checked && !readJson(AI_DM_MARK(), null)) aiDmMark([]);
-  aiDmLog($("ai-dm-auto").checked ? (apShared() ? "Autopilot on. It runs on this screen while it's open; lock your phone or leave and the server takes the story turns." : "Autopilot on. It runs on this screen, so keep this screen open (it stays awake while the autopilot is on).") : "Autopilot off.");
+  aiDmLog($("ai-dm-auto").checked ? (apShared() ? "Autopilot on. It runs on this screen while it's open; lock your phone or leave and the server takes over, fights included." : "Autopilot on. It runs on this screen, so keep this screen open (it stays awake while the autopilot is on).") : "Autopilot off.");
   if (!$("ai-dm-auto").checked && !listening) releaseScreen();
   if (!$("ai-dm-auto").checked && $("ai-dm-status").textContent.startsWith("Autopilot: ")) $("ai-dm-status").textContent = "";
 };
@@ -10930,6 +10932,9 @@ function aiDmFightStep(now) {
       return true;
     }
     storage.set(AI_DM_ENEMY(), key);
+    // The server ran this turn just before this screen took over (its attack
+    // is the newest story line, past its damage and saves): not again.
+    if (enemyTurnTaken(state.actions, enemy.name)) return true;
     const targets = order.filter(entry => entry.kind === "pc" && (hpRecord(entry.character)?.hp ?? 1) > 0);
     const target = targets[enemyTargetIndex(targets.map(entry => ({ hp: hpRecord(entry.character)?.hp ?? 1, max: hpRecord(entry.character)?.max ?? 1 })), aiDmDifficulty())];
     if (!target || !enemy.attacks?.length) {

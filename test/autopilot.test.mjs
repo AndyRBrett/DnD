@@ -8,7 +8,7 @@ import { storyReady, openRollAsks, presentNames, tableText, turnPosts, lootPlan,
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
 
 test("dnd-advise ships the same autopilot and encounter rules as the app", async () => {
-  for (const name of ["autopilot.js", "encounter.js", "dice.js", "rules.js", "cast.js"]) {
+  for (const name of ["autopilot.js", "encounter.js", "dice.js", "rules.js", "cast.js", "campaign.js"]) {
     assert.equal(await read("supabase/functions/dnd-advise/" + name), await read("src/" + name),
       "copy src/" + name + " to supabase/functions/dnd-advise/" + name + " and redeploy dnd-advise");
   }
