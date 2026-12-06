@@ -10579,6 +10579,7 @@ function aiDmStoryStep(now) {
 
 // In a fight: hit calls and damage first, then whose turn it is.
 let aiDmWaiting = false;
+const RIDER_SAVES_KEY = () => "dnd-rider-saves:" + room; // save rolls that already settled a rider
 function aiDmFightStep(now) {
   if (!encounterLoaded) return false;
   // An enemy's attack left a ruling for the host (rage, a rider's save): its
@@ -10599,10 +10600,12 @@ function aiDmFightStep(now) {
         aiDmLog("Asked " + ruling.who + " for a " + rollAskLabel(ruling.save) + " (" + ruling.source + ").");
         return true;
       }
-      const answer = riderSaveAnswer(state.actions, name, ruling.save, ruling.asked);
+      const used = readJson(RIDER_SAVES_KEY(), []);
+      const answer = riderSaveAnswer(state.actions, name, ruling.save, ruling.asked, used);
       if (answer) {
-        resolveRuling(ruling.id, answer === "failed" ? 0 : 1);
-        aiDmLog(ruling.who + (answer === "failed" ? " failed" : " made") + " the " + ruling.save.roll + " (" + ruling.source + ").");
+        storage.set(RIDER_SAVES_KEY(), JSON.stringify([...used, answer.id].slice(-40))); // one roll settles one rider
+        resolveRuling(ruling.id, answer.result === "failed" ? 0 : 1);
+        aiDmLog(ruling.who + (answer.result === "failed" ? " failed" : " made") + " the " + ruling.save.roll + " (" + ruling.source + ").");
         return true;
       }
     }

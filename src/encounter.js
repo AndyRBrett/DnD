@@ -849,15 +849,18 @@ export function parseRollAsk(text) {
 // A rider's saving throw the autopilot asked a character for (an enemy's hit
 // that also says "DC 13 Con save"): "saved" or "failed" once their roll
 // is posted after the ask (the dice tray marks it against the DC), else null.
-// name is the character's full name; after is the last action id before the ask.
-export function riderSaveAnswer(actions, name, ask, after) {
+// name is the character's full name; after is the last action id before the
+// ask; used holds the ids of rolls that already settled another rider (two
+// poisoned stabs need two saves). Returns { result, id } or null.
+export function riderSaveAnswer(actions, name, ask, after, used = []) {
   const label = "🎲 " + rollAskLabel(ask) + ":";
-  const answer = (actions ?? []).filter(action => action.name === name && Number(action.id) > Number(after) && String(action.text).startsWith(label))
+  const taken = new Set((used ?? []).map(Number));
+  const answer = (actions ?? []).filter(action => action.name === name && Number(action.id) > Number(after) && !taken.has(Number(action.id)) && String(action.text).startsWith(label))
     .sort((x, y) => Number(x.id) - Number(y.id))[0];
   if (!answer) return null;
   const total = Number(String(answer.text).slice(label.length).trim().match(/^-?\d+/)?.[0]);
   if (!Number.isFinite(total)) return null;
-  return total >= ask.target.value ? "saved" : "failed";
+  return { result: total >= ask.target.value ? "saved" : "failed", id: Number(answer.id) };
 }
 // The roll's label on the answer line, and whether it beat the DC or AC.
 export const rollAskLabel = ask => ask.roll + (ask.target ? " (" + ask.target.kind + " " + ask.target.value + ")" : "");

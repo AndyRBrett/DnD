@@ -1357,8 +1357,14 @@ test("the autopilot settles an enemy's rider from the target's own save roll", a
     { id: 22, name: "Dum Dum", text: "🎲 Constitution save (DC 13): 4 (d20 [2] +2) · ✗ under DC 13" } // someone else
   ];
   assert.equal(riderSaveAnswer(actions, "Arcturus", ask, 20), null, "no answer yet: an old roll and another character's don't count");
-  assert.equal(riderSaveAnswer([...actions, { id: 23, name: "Arcturus", text: "🎲 Constitution save (DC 13): 9 (d20 [7] +2) · ✗ under DC 13" }], "Arcturus", ask, 20), "failed");
-  assert.equal(riderSaveAnswer([...actions, { id: 23, name: "Arcturus", text: "🎲 Constitution save (DC 13): 13 (d20 [11] +2) · ✓ meets DC 13" }], "Arcturus", ask, 20), "saved");
+  assert.equal(riderSaveAnswer([...actions, { id: 23, name: "Arcturus", text: "🎲 Constitution save (DC 13): 9 (d20 [7] +2) · ✗ under DC 13" }], "Arcturus", ask, 20)?.result, "failed");
+  assert.equal(riderSaveAnswer([...actions, { id: 23, name: "Arcturus", text: "🎲 Constitution save (DC 13): 13 (d20 [11] +2) · ✓ meets DC 13" }], "Arcturus", ask, 20)?.result, "saved");
+  // Two poisoned hits, two asks: each rider takes its own roll.
+  const two = [...actions, { id: 23, name: "Arcturus", text: "🎲 Constitution save (DC 13): 15 (d20 [13] +2) · ✓ meets DC 13" }, { id: 24, name: "Arcturus", text: "🎲 Constitution save (DC 13): 5 (d20 [3] +2) · ✗ under DC 13" }];
+  const first = riderSaveAnswer(two, "Arcturus", ask, 20);
+  assert.deepEqual(first, { result: "saved", id: 23 });
+  assert.deepEqual(riderSaveAnswer(two, "Arcturus", ask, 20, [first.id]), { result: "failed", id: 24 });
+  assert.equal(riderSaveAnswer(two, "Arcturus", ask, 20, [23, 24]), null, "every roll used");
   assert.equal(riderSaveAnswer([...actions, { id: 23, name: "Arcturus", text: "🎲 Dexterity save (DC 13): 19 (d20 [17] +2)" }], "Arcturus", ask, 20), null, "a different save");
 });
 
@@ -1373,8 +1379,8 @@ test("Run turn lands a hit's extra damage with it, and the autopilot asks for a 
   // A rider with a save: the target is asked to roll it and their roll settles it.
   const step = app.slice(app.indexOf("function aiDmFightStep"), app.indexOf("const call = document.querySelector(\"#hit-list"));
   assert.match(step, /tellTable\(ruling\.index, rollAskText\(ruling\.save\.roll, ruling\.save\.target, ruling\.source\)\)/);
-  assert.match(step, /riderSaveAnswer\(state\.actions, name, ruling\.save, ruling\.asked\)/);
-  assert.match(step, /resolveRuling\(ruling\.id, answer === "failed" \? 0 : 1\)/);
+  assert.match(step, /riderSaveAnswer\(state\.actions, name, ruling\.save, ruling\.asked, used\)/);
+  assert.match(step, /resolveRuling\(ruling\.id, answer\.result === "failed" \? 0 : 1\)/);
   assert.equal((app.match(/save: riderSave\(rider\)|ruling\.save = riderSave\(rider\)/g) ?? []).length, 2, "both kinds of save rider carry the save");
 });
 
