@@ -341,10 +341,13 @@ test("a table's DM turn goes through once: a second screen asking at the same mo
   assert.match(app, /if \(error\.status === 409\) \{\s*aiDmAwait = \{ scene: lastScene, seen, until: Date\.now\(\) \+ AI_DM_AWAIT \};/);
   assert.doesNotMatch(app.slice(app.indexOf("if (error.status === 409) {"), app.indexOf("if (error.status === 409) {") + 200), /aiDmMark/);
   assert.match(app, /if \(newest > aiDmAwait\.scene\) aiDmMark\(\[\], aiDmAwait\.seen\);[^\n]*\n\s+else if \(now < aiDmAwait\.until\) return;/);
-  // Longer than the server's lock window, so the retry isn't refused again.
+  // Longer than the server's lock window, so the retry isn't refused again, and longer than the other
+  // request could still land (the edge function's Claude call and the sending phone's own timeout), so it isn't bought twice.
   const awaitMs = Number(app.match(/const AI_DM_AWAIT = (\d+);/)[1]);
   const lockMs = Number(edge.match(/const window = mode === "run" \? (\d+)/)[1]);
-  assert.ok(awaitMs > lockMs && awaitMs <= 60000);
+  const callMs = Math.max(...[...edge.matchAll(/AbortSignal\.timeout\((\d+)\)/g)].map((m) => Number(m[1])));
+  const { TIMEOUTS } = await import("../src/backend.js");
+  assert.ok(awaitMs > lockMs && awaitMs > callMs && awaitMs > TIMEOUTS.claude && awaitMs <= 150000);
 });
 
 test("the journal (migration 0025): read by anyone at a live table, saved only by its host, through definer functions only", async () => {

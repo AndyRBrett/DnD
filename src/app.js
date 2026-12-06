@@ -9951,10 +9951,11 @@ let aiDmNotesLoaded = false;
 let aiDmBusy = false;
 let aiDmNextStep = 0;
 let aiDmAwait = null;
-// How long a refused DM turn waits for the request that took it: past the
-// server's 20-second one-at-a-time window, and past a DM turn's usual 5 to 15
-// seconds.
-const AI_DM_AWAIT = 40000;
+// How long a refused DM turn waits for the request that took it: until that
+// request can no longer land. The server lets a DM turn's Claude call run 90
+// seconds and the phone that sent it gives up after TIMEOUTS.claude (120), so
+// retaking the turn sooner could buy it twice.
+const AI_DM_AWAIT = 125000;
 let aiDmLastTurn = null; // the fight turn the autopilot last saw, to catch a player's turn ending // after another screen took a turn: { scene: the newest update then, until }
 let aiDmFightSeen = 0;
 // The enemy turn the autopilot already ran ("en:<id>@<round>"), kept on this
