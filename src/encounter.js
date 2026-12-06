@@ -862,6 +862,13 @@ export function riderSaveAnswer(actions, name, ask, after, used = []) {
   if (!Number.isFinite(total)) return null;
   return { result: total >= ask.target.value ? "saved" : "failed", id: Number(answer.id) };
 }
+// Whether rage's resistance (bludgeoning, piercing, slashing) likely covers an
+// enemy attack, from its name: a weapon or claw yes; a spell or an energy
+// attack (Fire Bolt, Life Drain, Frost Breath) no. The autopilot halves a hit
+// on a raging character only when this says yes.
+export function rageResists(label) {
+  return !/\b(fire|flame|burn|frost|cold|ice|lightning|shock|shocking|thunder|acid|poison|venom|necrotic|radiant|psychic|force|drain|breath|blast|ray|touch|spell|bolt of)\b/i.test(String(label ?? ""));
+}
 // The roll's label on the answer line, and whether it beat the DC or AC.
 export const rollAskLabel = ask => ask.roll + (ask.target ? " (" + ask.target.kind + " " + ask.target.value + ")" : "");
 export function rollAskVerdict(ask, total) {
