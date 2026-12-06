@@ -569,4 +569,7 @@ test("an AI DM turn doesn't wait on the recap or on its checks one by one", asyn
   assert.ok(dm.indexOf("if (!room.isHost") < dm.indexOf("if (dayCount >= DAY_LIMIT)"), "the counts are acted on only after the host check");
   assert.match(dm, /if \(mode === "run"\) \{\n      recap = story\.recap;\n      const refreshing = currentRecap\(code, story\)/);
   assert.match(dm, /EdgeRuntime\?\.waitUntil\(refreshing\)/);
+  // Only the AI DM skips the wait; advice and questions still wait for it.
+  assert.equal((edge.match(/EdgeRuntime\?\.waitUntil/g) ?? []).length, 1);
+  assert.equal((edge.match(/const recap = await currentRecap\(code, story\);/g) ?? []).length, 2);
 });

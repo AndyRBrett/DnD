@@ -91,15 +91,7 @@ Deno.serve(async req => {
     // to its character budget). Read with the service role: the tables have
     // no client grants, and dnd_advise_begin already checked this player.
     const story = await loadStory(code);
-    // The AI DM doesn't wait for the recap: it reads the last saved one (and
-    // every line since, word for word), while the refresh runs alongside and
-    // is saved for the next turn.
-    let recap: Recap;
-    if (mode === "run") {
-      recap = story.recap;
-      const refreshing = currentRecap(code, story).catch(error => (console.error("recap", error), null));
-      (globalThis as { EdgeRuntime?: { waitUntil(promise: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(refreshing);
-    } else recap = await currentRecap(code, story);
+    const recap = await currentRecap(code, story);
     const advice = await readAdvice(await fetch(CLAUDE_URL, {
       ...claudeRequest(ANTHROPIC_API_KEY, plan.character, story.scenes.length ? story.scenes : plan.scenes, story.history, story.actions.length ? story.actions : plan.actions ?? [], "", "", recap),
       signal: AbortSignal.timeout(60000)
@@ -233,15 +225,7 @@ async function answerQuestion(req: Request, reply: (body: unknown, status?: numb
   const tokens = tokenLog(code, question ? "question" : "advice");
   try {
     const story = await loadStory(code);
-    // The AI DM doesn't wait for the recap: it reads the last saved one (and
-    // every line since, word for word), while the refresh runs alongside and
-    // is saved for the next turn.
-    let recap: Recap;
-    if (mode === "run") {
-      recap = story.recap;
-      const refreshing = currentRecap(code, story).catch(error => (console.error("recap", error), null));
-      (globalThis as { EdgeRuntime?: { waitUntil(promise: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(refreshing);
-    } else recap = await currentRecap(code, story);
+    const recap = await currentRecap(code, story);
     const advice = await readAdvice(await fetch(CLAUDE_URL, {
       ...claudeRequest(ANTHROPIC_API_KEY, sheet, story.scenes.length ? story.scenes : room.scenes, story.history, story.actions.length ? story.actions : room.actions ?? [], question, table, recap),
       signal: AbortSignal.timeout(60000)
