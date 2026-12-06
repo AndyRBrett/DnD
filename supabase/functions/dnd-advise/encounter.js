@@ -2094,7 +2094,57 @@ export function cleanTerrain(raw) {
     .filter(([x, y]) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x < MAP_COLS && y >= 0 && y < MAP_ROWS)
     .filter((spot, index, all) => all.findIndex(other => other[0] === spot[0] && other[1] === spot[1]) === index).slice(0, MAP_COLS * MAP_ROWS);
   const image = /^https:\/\/\S{1,490}$/.test(String(value.image ?? "")) ? String(value.image) : "";
-  return { image, walls: squares(value.walls), difficult: squares(value.difficult), fog: value.fog === true };
+  return { image, walls: squares(value.walls), difficult: squares(value.difficult), fog: value.fog === true, ai: value.ai === true };
+}
+
+// ── AI-built battle maps: when the AI DM starts a fight it lays out the room
+// (walls and cover, difficult terrain) and says where each kind of enemy
+// starts. The party's start line (the two left columns) stays open. ──
+export const LAYOUT_WALLS = 24;
+export const LAYOUT_DIFFICULT = 20;
+const layoutName = name => String(name ?? "").replace(/\s+\d+$/, "").trim().toLowerCase();
+// layout: { walls: [{x, y}], difficult: [{x, y}], enemies: [{name, x, y}] }
+// (the DM's answer) → { walls: [[x, y]], difficult: [[x, y]], spots: [{name, x, y}] }.
+export function cleanLayout(raw) {
+  const value = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const pairs = list => (Array.isArray(list) ? list : []).map(spot => Array.isArray(spot) ? spot : [spot?.x, spot?.y]);
+  const terrain = cleanTerrain({ walls: pairs(value.walls), difficult: pairs(value.difficult) });
+  const open = ([x]) => x > 1;
+  const walls = terrain.walls.filter(open).slice(0, LAYOUT_WALLS);
+  const wall = new Set(walls.map(([x, y]) => x + "," + y));
+  const difficult = terrain.difficult.filter(open).filter(([x, y]) => !wall.has(x + "," + y)).slice(0, LAYOUT_DIFFICULT);
+  const spots = (Array.isArray(value.enemies) ? value.enemies : []).map(entry => ({
+    name: String(entry?.name ?? "").replace(/\s+/g, " ").trim().slice(0, 60), x: Number(entry?.x), y: Number(entry?.y)
+  })).filter(spot => spot.name && Number.isInteger(spot.x) && Number.isInteger(spot.y) && spot.x > 1 && spot.x < MAP_COLS && spot.y >= 0 && spot.y < MAP_ROWS && !wall.has(spot.x + "," + spot.y)).slice(0, 8);
+  return { walls, difficult, spots };
+}
+export const layoutEmpty = layout => !layout || (!layout.walls?.length && !layout.difficult?.length && !layout.spots?.length);
+// The terrain a new fight uses: the DM's layout, over an empty map or one the
+// DM drew before, never over a layout the host painted (null keeps theirs).
+// The picture under the grid and the fog setting stay as they are.
+export function layoutTerrain(current, layout) {
+  const now = cleanTerrain(current);
+  if (!layout || (!layout.walls?.length && !layout.difficult?.length)) return null;
+  if ((now.walls.length || now.difficult.length) && !now.ai) return null;
+  return cleanTerrain({ image: now.image, fog: now.fog, walls: layout.walls, difficult: layout.difficult, ai: true });
+}
+// Where everyone starts: the party down the left (as Place everyone does),
+// each enemy at the square the DM picked for its kind (copies spread to the
+// nearest free squares), any others by zone. Walls are never stood in.
+// foes: [{ key, name, zone }]. Returns [[key, x, y]].
+export function layoutMoves(walls, layout, partyKeys, foes) {
+  const placed = Object.fromEntries((walls ?? []).map((spot, i) => ["wall:" + i, spot]));
+  const moves = [];
+  for (const [key, x, y] of mapSetup(placed, partyKeys, [])) { placed[key] = [x, y]; moves.push([key, x, y]); }
+  const rest = [];
+  for (const foe of foes) {
+    const spot = (layout?.spots ?? []).find(entry => layoutName(entry.name) === layoutName(foe.name));
+    const square = spot ? freeSquare(placed, spot.x, spot.y) : null;
+    if (square) { placed[foe.key] = square; moves.push([foe.key, ...square]); }
+    else rest.push([foe.key, foe.zone ?? "Melee"]);
+  }
+  for (const [key, x, y] of mapSetup(placed, [], rest)) { placed[key] = [x, y]; moves.push([key, x, y]); }
+  return moves;
 }
 // ── Fog of war: what the party can see. A square is in sight when a straight
 // line from a character's square (centre to centre) reaches it without

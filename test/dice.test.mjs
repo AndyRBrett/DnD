@@ -1271,7 +1271,7 @@ test("encounter difficulty: 5e XP by CR, the group multiplier, and the party's t
 
 test("map terrain: clean layouts, movement around walls and through difficult terrain, and areas of effect", async () => {
   const { cleanTerrain, reachable, areaSquares, AREAS, cleanMap } = await import("../src/encounter.js");
-  assert.deepEqual(cleanTerrain({ image: "http://x.png", walls: [[1, 1], [1, 1], [40, 0], "x"], difficult: [[2, 2]] }), { image: "", walls: [[1, 1]], difficult: [[2, 2]], fog: false });
+  assert.deepEqual(cleanTerrain({ image: "http://x.png", walls: [[1, 1], [1, 1], [40, 0], "x"], difficult: [[2, 2]] }), { image: "", walls: [[1, 1]], difficult: [[2, 2]], fog: false, ai: false });
   assert.equal(cleanTerrain({ fog: true }).fog, true);
   assert.equal(cleanTerrain({ fog: "true" }).fog, false);
   assert.equal(cleanTerrain({ image: "https://example.com/a.png" }).image, "https://example.com/a.png");

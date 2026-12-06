@@ -15,7 +15,7 @@ import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -3691,6 +3691,36 @@ async function placeAll(enemiesOnly) {
   for (const [key, x, y] of moves) await backend.moveToken(room, key, x, y).catch(error => setText("map-status", error.message));
   if (moves.length) zonesFromMap();
 }
+// A new fight's map from the AI DM's layout: its walls and difficult
+// terrain (unless the host painted this room's layout themselves) and
+// everyone on their starting squares, in one write. False when the DM drew
+// nothing or the map can't be read, so the usual placing runs instead.
+let aiDmLayout = null;
+async function layOutFight(rawLayout) {
+  const layout = cleanLayout(rawLayout);
+  if (layoutEmpty(layout) || !backend.map) return false;
+  const data = await backend.map(room);
+  if (data === null) return false;
+  const terrain = layoutTerrain(data._terrain, layout);
+  const walls = (terrain ?? cleanTerrain(data._terrain)).walls;
+  const pieces = mapPieces().filter(piece => piece.status !== "down");
+  const zones = new Map(enemies.map(enemy => ["en:" + enemy.id, zoneOf(enemy)]));
+  const moves = layoutMoves(walls, layout, pieces.filter(piece => piece.kind === "pc").map(piece => piece.key),
+    pieces.filter(piece => piece.kind === "en").map(piece => ({ key: piece.key, name: piece.name, zone: zones.get(piece.key) ?? "Melee" })));
+  const tokens = Object.fromEntries(moves.map(([key, x, y]) => [key, [x, y]]));
+  if (backend.mapLayout) await backend.mapLayout(room, terrain, tokens);
+  else {
+    if (terrain) await backend.saveTerrain(room, terrain);
+    for (const [key, x, y] of moves) await backend.moveToken(room, key, x, y);
+  }
+  if (terrain) { mapTerrain = terrain; terrainSaved = ++terrainEdit; }
+  mapTokens = { ...mapTokens, ...tokens };
+  drawMap();
+  if (moves.length) zonesFromMap();
+  aiDmLog("🗺️ " + (terrain ? "Laid out the battle map." : "Placed everyone (your painted layout stays)."));
+  return true;
+}
+
 // The host paints the room: a wall, difficult terrain, or nothing.
 // Edits are numbered: a poll never replaces the layout while a newer edit is
 // unsaved, and each save sends the layout as it was for its own edit.
@@ -3703,7 +3733,7 @@ function paintSquare(spot, brush) {
   const difficult = mapTerrain.difficult.filter(square => !same(square));
   if (brush === "wall") walls.push(spot);
   if (brush === "difficult") difficult.push(spot);
-  saveTerrain({ ...mapTerrain, walls, difficult });
+  saveTerrain({ ...mapTerrain, walls, difficult, ai: false }); // the host's own layout from now on
 }
 function saveTerrain(next) {
   mapTerrain = cleanTerrain(next);
@@ -7665,7 +7695,10 @@ async function toggleCombat() {
         await backend.resetMap(room).catch(() => {});
         mapTokens = {};
         forgetFog();
-        placeEveryone().catch(() => {});
+        // The AI DM's layout for this fight, when it drew one; otherwise everyone is placed by zone.
+        const layout = aiDmLayout;
+        aiDmLayout = null;
+        (layout ? layOutFight(layout).catch(() => false) : Promise.resolve(false)).then(done => done || placeEveryone()).catch(() => {});
       }
       drawEncounter();
       showTab("combat");
@@ -10524,7 +10557,11 @@ async function aiDmFight(fight) {
   }
   saveEncounter();
   drawEncounter();
-  if (!state.combat) await toggleCombat();
+  if (!state.combat) {
+    aiDmLayout = fight.map ?? null;
+    await toggleCombat();
+    aiDmLayout = null;
+  }
   aiDmLog("Fight: " + names.join(", ") + ". Players, roll initiative.");
 }
 

@@ -964,11 +964,21 @@ export const aiDmSchema = {
     combat: {
       type: "object",
       additionalProperties: false,
-      required: ["start", "end", "enemies"],
+      required: ["start", "end", "enemies", "map"],
       properties: {
         start: { type: "boolean" },
         end: { type: "boolean" },
-        enemies: enemySchema.properties.enemies
+        enemies: enemySchema.properties.enemies,
+        map: {
+          type: "object",
+          additionalProperties: false,
+          required: ["walls", "difficult", "enemies"],
+          properties: {
+            walls: { type: "array", items: { type: "object", additionalProperties: false, required: ["x", "y"], properties: { x: { type: "integer" }, y: { type: "integer" } } } },
+            difficult: { type: "array", items: { type: "object", additionalProperties: false, required: ["x", "y"], properties: { x: { type: "integer" }, y: { type: "integer" } } } },
+            enemies: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "x", "y"], properties: { name: { type: "string" }, x: { type: "integer" }, y: { type: "integer" } } } }
+          }
+        }
       }
     },
     to: { type: "array", items: { type: "string" } },
@@ -995,6 +1005,7 @@ export const aiDmSystem = [
   "rolls: for each roll, character is an exact name from THE PARTY; roll is a skill (Perception, Stealth, Insight, Athletics, Persuasion, Investigation…), \"<Ability> save\", \"<Ability> check\", or \"Attack roll\"; dc is the target you set (follow DIFFICULTY in TABLE STATE when it's there; otherwise about 10 easy, 15 medium, 20 hard; for an Attack roll, the target's AC). At most one roll per character per turn, and none when nothing is uncertain.",
   "Fights: the app runs initiative, enemy attacks, and hit-or-miss calls itself. When violence starts, set combat.start to true and put the enemies in combat.enemies; you can add reinforcements to a fight that's already on the same way. Otherwise combat.start is false and combat.enemies is empty. Set combat.end to true only when the enemies still standing surrender or flee; the app ends the fight itself when they are all down.",
   "Each enemy: name (\"Masked Croupier\"; the app numbers copies), count (1 to 12), cr as a string, ac, hp as dice like \"11d8+22\", init (the Dexterity modifier), speed, saves (exactly six integers: Str, Dex, Con, Int, Wis, Cha), attacks (at most three; put \"(×2)\" in the name for an attack made twice a turn; hit is the to-hit bonus; damage is dice like \"1d10+4\"; fill extra_damage and extra_type and/or save, dc and effect for what a hit also does, otherwise empty strings and dc 0), routine (indexes of the attacks one turn uses), legendary (0 for most; 1 to 3 for a boss: extra attacks at the end of other creatures' turns), lair (empty for most; for a boss in its own lair, one to three effects with a saving throw, one a round at initiative 20: name, save, dc, damage dice or empty, damage_type, effect), phase (empty for most; for a boss, one short sentence on how it changes the first time it drops to half HP; the app announces it and its recharge moves come back), abilities (two to four short sentences: specials, resistances, tactics, in your own words). A spellcaster's spell with a saving throw is an attack with hit 0, damage \"0\", its damage in extra_damage and extra_type, and save, dc and effect filled; give casters and bosses one when it fits. recharge is 0, or 5 on a breath weapon or another such move that comes back on a d6 (the app uses it whenever it's ready). Use standard 5th edition math for the CR, and balance the fight for THE PARTY at the DIFFICULTY in TABLE STATE (a fair fight when none is given). At most four kinds of enemy.",
+  "When combat.start is true and no fight is on yet, also lay out the battle map in combat.map, fitted to the scene: a grid 12 squares wide (x 0 to 11, left to right) and 8 tall (y 0 to 7, top to bottom), 5 feet a square. The party starts on the left edge (x 0 and 1), so keep those two columns clear. walls are squares nobody can enter or see through: room walls, pillars, boulders, crates or overturned tables that give cover (up to 24). difficult is rubble, mud, shallow water, undergrowth or ice (up to 20). enemies gives a starting square for each kind of enemy by its exact name from combat.enemies (copies spread out around it): melee fighters a few squares from the party, archers and casters behind cover farther back. Leave a path between the party and the enemies. Otherwise every list in combat.map is empty.",
   "During a fight (TABLE STATE shows the round), you take a turn as each new round begins, and also mid-round after a few attacks or a big moment (someone drops, a critical hit, a death save; HOST SAYS tells you which). Narrate the fight since your last update like a DM at the table: two to four vivid sentences built from the attack lines the app posted since then (who struck whom, who staggered, who went down), how the enemies look now (fresh, bloodied, wavering), and what happens to anything the characters tried besides attacking. Use only the results that were posted: never invent hits, damage numbers, or deaths, and don't ask for attack rolls. TABLE STATE's Fight line says whose turn it is: when it's a character's, end by calling on that character alone; when it's an enemy's, the app runs it, so call on no one.",
   "host_note is private to the host, one to three short sentences: what you decided and why, DCs or secrets in play, and anything the host should do in the app. Empty string if nothing.",
   "loot is usually empty. When the party wins a fight, searches somewhere worth searching, or is rewarded, give what they find: things that fit the story and the enemies, sized for the party's level (mostly coins, gems and consumables such as potions or scrolls; now and then a minor magic item; rarely more). Each item goes to one character by exact name from THE PARTY (spread them around); item is its short name (\"Potion of Healing\", \"38 gold pieces\"); detail is one plain sentence on what it does in play (\"Action: drink to regain 2d4+2 HP\"), or what it is worth. Mention the find in narration. Never take anything away.",
@@ -1067,6 +1078,17 @@ export async function readAiDm(response, party = [], onUsage) {
   };
   if (combat.start && !combat.enemies.length) combat.start = false;
   const flat = (value, max) => String(value ?? "").replace(/[\n|]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+  // The fight's layout, as plain squares: src/encounter.js cleanLayout keeps
+  // it on the grid and off the party's start line.
+  const raw = combat.start && answer.combat?.map && typeof answer.combat.map === "object" ? answer.combat.map : {};
+  const cell = (value, max) => Number.isInteger(Number(value)) && Number(value) >= 0 && Number(value) <= max ? Number(value) : -1;
+  const squares = list => (Array.isArray(list) ? list : []).slice(0, 40).map(spot => [cell(spot?.x, 11), cell(spot?.y, 7)]).filter(([x, y]) => x >= 0 && y >= 0);
+  combat.map = {
+    walls: squares(raw.walls),
+    difficult: squares(raw.difficult),
+    enemies: (Array.isArray(raw.enemies) ? raw.enemies : []).slice(0, 8).map(entry => ({ name: flat(entry?.name, 60), x: cell(entry?.x, 11), y: cell(entry?.y, 7) }))
+      .filter(entry => entry.name && entry.x >= 0 && entry.y >= 0)
+  };
   const loot = (Array.isArray(answer.loot) ? answer.loot : []).map(entry => ({
     character: named(entry.character),
     item: flat(entry.item, 60).replace(/ — /g, " - "),
