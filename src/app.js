@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -800,6 +800,8 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   step(() => { if (asHost && $("boss").open) drawBossForm(); });
   step(() => { if (asHost && $("shop").open) drawShop(); });
   step(() => { if (asHost && $("riddle").open) drawRiddle(); });
+  step(() => { if (asHost && $("vote").open) drawVoteHost(); });
+  step(() => { if (!boardMode) { drawBallot(); drawInspiration(); } });
   step(() => { if (asHost) { drawFlourish(); if ($("loot").open) drawLootForm(); if ($("whisper").open) drawWhisperForm(); } });
   step(() => { if (boardMode) drawBoardMood(cached); else { drawMoodBar(); drawSecrets(cached); } });
   step(() => drawInventory());
@@ -821,6 +823,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   step(() => { if (!boardMode && !cached) catchUp(fresh); });
   if (scenesChanged) {
     step(() => popMyAwards(previous, cached || previousCached));
+    step(() => popMyInspiration(previous, cached || previousCached));
     step(() => { if (previous && previous.scenes?.at(-1)?.id !== state.scenes.at(-1)?.id && myScene()?.id === state.scenes.at(-1)?.id) flashScene(); });
     step(() => { renderStory(); drawnStory = story; });
   }
@@ -1955,7 +1958,8 @@ function openStoryEditor(container, entry) {
 
 function drawStory() {
   const latest = myScene();
-  const actions = (state.actions ?? []).map(action => ({ ...action, kind: "action" }));
+  // Inspiration ballots are secret: the TV shows how many are in, not who.
+  const actions = (state.actions ?? []).filter(action => !parseBallot(action.text)).map(action => ({ ...action, kind: "action" }));
   // DM only: posts that came in while the latest update was being written.
   const over = isHost ? readJson(writtenOverKey(), null) : null;
   const previous = state.scenes[state.scenes.indexOf(latest) - 1];
@@ -2503,6 +2507,7 @@ function stageDice(faces) {
 }
 function previewDice() {
   drawTablePrompt(); // the real-dice box asks for the right number
+  drawInspireDice();
   const parsed = parseDice($("dice-expression").value.trim() || "d20");
   if (!parsed) return stageDice([]);
   const faces = parsed.dice.flatMap(die => Array.from({ length: die.count }, () => ({ sides: die.sides })));
@@ -2619,6 +2624,7 @@ function openDice(expression = "", label = "", onResult = null, mode = "normal")
   $("dice-result").hidden = true;
   drawRealDice();
   $("dice-status").textContent = "";
+  drawInspireDice();
   const canShare = Boolean(backend.postAction) && Array.isArray(state?.actions) && playsHere() && !ended && !onResult;
   $("dice-share-wrap").hidden = !canShare;
   setRollPurpose("");
@@ -2688,6 +2694,7 @@ for (const button of $("dice-mode").children) {
   button.onclick = () => {
     dice.mode = button.dataset.mode;
     for (const other of $("dice-mode").children) other.classList.toggle("is-active", other === button);
+    drawInspireDice();
     previewDice();
   };
 }
@@ -2873,6 +2880,7 @@ async function landRoll(result, purpose) {
     // different number than the one that counted.
     $("dice-roll").disabled = true;
     dice.locked = true;
+    drawInspireDice();
     await onResult(result.total, result);
     return;
   }
@@ -4203,6 +4211,182 @@ function popMyAwards(previous, cached) {
   const won = mine ? awardsFor(parseAwards(latest.text), mine) : [];
   for (const award of won) statusPop(award.icon + " You won " + award.title + "!" + (award.why ? " (" + award.why + ")" : ""), "gold", true);
   if (won.length) navigator.vibrate?.([100, 60, 100, 60, 200]);
+}
+
+// ── Inspiration votes: the DM opens a vote on the TV, every phone votes for
+// someone else at the table, and the most votes earn 5e Inspiration
+// (advantage on one roll; ties all earn it). Ballots are story posts the
+// story and the AI DM ignore; using it is a post too ("⭐ Uses Inspiration").
+// No Claude call and no database change. ──
+const partyNames = () => (state?.party ?? []).map(member => member.name).filter(Boolean);
+const votePlay = () => state && !ended && Boolean(backend.postAction) && Array.isArray(state.actions);
+const voteState = () => votePlay() ? voteNow(state.scenes ?? [], state.actions, partyNames()) : null;
+let voteBusy = false;
+function drawVoteHost() {
+  const now = voteState();
+  const open = Boolean(now?.open);
+  $("vote-form").hidden = open || !votePlay();
+  $("vote-live").hidden = !open;
+  if (!votePlay()) setText("vote-status", "Votes need story posts at this table.");
+  if (!open) return;
+  const names = partyNames();
+  const voted = now.votes.size;
+  setText("vote-now", "⭐ On the TV: " + voted + " of " + names.length + " voted." + (now.top ? " Leading: " + now.leaders.map(name => name.replace(/^The /, "")).join(" and ") + " (" + now.top + ")." : ""));
+  $("vote-close").disabled = voteBusy;
+}
+$("vote").ontoggle = () => { if ($("vote").open) drawVoteHost(); };
+$("vote-form").onsubmit = async event => {
+  event.preventDefault();
+  if (voteBusy || !votePlay()) return;
+  voteBusy = true;
+  try {
+    await backend.postScene(room, voteScene($("vote-question").value));
+    $("vote-question").value = "";
+    $("vote-status").textContent = "⭐ The vote is on the TV. Every phone at the table can vote now.";
+    await sync();
+  } catch (error) {
+    $("vote-status").textContent = error.message;
+  } finally {
+    voteBusy = false;
+    drawVoteHost();
+  }
+};
+$("vote-close").onclick = async () => {
+  const now = voteState();
+  if (!now?.open || voteBusy) return;
+  voteBusy = true;
+  $("vote-close").disabled = true;
+  try {
+    await backend.postScene(room, voteResultScene(now.leaders, now.top));
+    $("vote-status").textContent = now.leaders.length ? "⭐ Inspiration awarded on the TV." : "Nobody voted, so the TV says so.";
+    await sync();
+  } catch (error) {
+    $("vote-status").textContent = error.message;
+  } finally {
+    voteBusy = false;
+    drawVoteHost();
+  }
+};
+// The ballot on each phone: one button per other character.
+function drawBallot() {
+  const box = $("ballot");
+  const now = voteState();
+  const index = myIndex();
+  const me = index !== null ? partyName(index) : null;
+  const show = Boolean(now?.open && me && playsHere());
+  box.hidden = !show;
+  if (!show) { box.dataset.key = ""; return; }
+  const mine = now.votes.get(me) ?? null;
+  const key = now.round + ":" + me + ":" + (mine ?? "") + ":" + partyNames().join("\u0001") + ":" + voteBusy;
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  const buttons = partyNames().filter(name => name !== me).map(name => {
+    const button = element("button", name === mine ? "chip is-active" : "chip", name.replace(/^The /, ""));
+    button.type = "button";
+    button.disabled = voteBusy;
+    button.setAttribute("aria-pressed", String(name === mine));
+    button.onclick = async () => {
+      voteBusy = true;
+      drawBallot();
+      try {
+        await backend.postAction(room, index, voteBallot(name, now.round));
+        navigator.vibrate?.(25);
+        await sync();
+      } catch (error) {
+        statusPop("Your vote didn't go in: " + error.message, "down", true);
+      } finally {
+        voteBusy = false;
+        drawBallot();
+      }
+    };
+    return button;
+  });
+  box.replaceChildren(
+    element("p", "eyebrow gold", "⭐ INSPIRATION VOTE"),
+    element("p", "", now.question.charAt(0).toUpperCase() + now.question.slice(1)),
+    element("div", "chip-row", ""),
+    element("p", "fineprint", mine ? "You voted for " + mine.replace(/^The /, "") + ". Tap someone else to change it." : "Secret ballot: the TV only shows how many are in."));
+  box.querySelector(".chip-row").replaceChildren(...buttons);
+}
+// Holding Inspiration: a callout on the phone and a button in the dice tray.
+// The room read keeps only the latest 30 updates and 40 posts, so who holds it
+// comes from the whole session (read once a visit, and again when a new award
+// or use shows up), merged with the live read.
+let inspireLog = { room: null, scenes: [], actions: [], seen: null, busy: false };
+const inspireKey = () => [...(state?.scenes ?? []).filter(scene => String(scene.text).startsWith("⭐ Inspiration: ")).map(scene => "s" + scene.id),
+  ...(state?.actions ?? []).filter(action => String(action.text).startsWith("⭐ Uses Inspiration")).map(action => "a" + action.id)].join(",");
+function inspireLoad() {
+  if (!state || !backend.sessionLog || inspireLog.busy) return;
+  const key = inspireKey();
+  if (inspireLog.room === room && inspireLog.seen === key) return;
+  const at = room;
+  inspireLog.busy = true;
+  backend.sessionLog(at).then(log => {
+    inspireLog = { room: at, scenes: log?.scenes ?? [], actions: log?.actions ?? [], seen: key, busy: false };
+  }).catch(() => {
+    inspireLog = { ...inspireLog, room: at, seen: key, busy: false };
+  }).finally(() => { if (at === room) drawInspiration(false); });
+}
+const mergeById = (older, live) => [...new Map([...older, ...live].map(entry => [String(entry.id), entry])).values()];
+function myInspiration() {
+  const index = myIndex();
+  const me = index !== null ? partyName(index) : null;
+  if (!me || !state || ended) return false;
+  const whole = inspireLog.room === room;
+  return inspirationHeld(whole ? mergeById(inspireLog.scenes, state.scenes ?? []) : state.scenes ?? [],
+    whole ? mergeById(inspireLog.actions, state.actions ?? []) : state.actions ?? [], me, partyNames());
+}
+function drawInspiration(load = true) {
+  if (load) inspireLoad();
+  $("inspire-held").hidden = !myInspiration();
+  drawInspireDice();
+}
+// Advantage only changes a single d20 (dice.js): no button on damage or healing.
+function singleD20() {
+  const parsed = parseDice($("dice-expression").value.trim() || "d20");
+  const faces = parsed ? parsed.dice.reduce((count, die) => count + die.count, 0) : 0;
+  return Boolean(parsed) && faces === 1 && parsed.dice[0].sides === 20 && parsed.dice[0].sign === 1;
+}
+function drawInspireDice() {
+  const button = $("dice-inspire");
+  button.hidden = !myInspiration() || !votePlay() || dice.locked || dice.mode === "advantage" || !singleD20();
+}
+$("dice-inspire").onclick = async () => {
+  const index = myIndex();
+  if (index === null || !myInspiration() || !singleD20()) { drawInspireDice(); return; }
+  $("dice-inspire").disabled = true;
+  try {
+    await backend.postAction(room, index, useInspiration($("dice-for-text").value || dice.label || ""));
+    setDiceMode("advantage");
+    previewDice();
+    statusPop("⭐ Inspiration used: this roll has advantage.", "gold", true);
+    await sync();
+  } catch (error) {
+    statusPop("Couldn't use Inspiration: " + error.message, "down", true);
+  } finally {
+    $("dice-inspire").disabled = false;
+    drawInspiration();
+  }
+};
+function popMyInspiration(previous, cached) {
+  if (cached || !previous || boardMode || !playsHere()) return;
+  const latest = state.scenes.at(-1);
+  if (!latest || previous.scenes.some(scene => scene.id === latest.id)) return;
+  const index = myIndex();
+  const me = index !== null ? partyName(index) : null;
+  if (!me || !inspirationWinners(latest.text, partyNames()).includes(me)) return;
+  statusPop("⭐ You earned Inspiration! Use it in the dice tray for advantage on one roll.", "gold", true);
+  navigator.vibrate?.([100, 60, 200]);
+}
+// The TV: the question and how many ballots are in, while the vote is open.
+function drawVoteBoard() {
+  const now = voteState();
+  const open = Boolean(now?.open);
+  $("board-vote").hidden = !open;
+  if (!open) return;
+  setText("board-vote-question", now.question.charAt(0).toUpperCase() + now.question.slice(1));
+  const names = partyNames();
+  setText("board-vote-count", now.votes.size + " of " + names.length + " vote" + (names.length === 1 ? "" : "s") + " in");
 }
 
 // ── The DM's line for a natural 20 or 1 (host's phone): Claude writes one
@@ -6183,6 +6367,7 @@ function attackOptionsState(index, sheet, combat) {
 function setDiceMode(mode) {
   dice.mode = mode;
   for (const button of $("dice-mode").children) button.classList.toggle("is-active", button.dataset.mode === mode);
+  drawInspireDice();
 }
 const stepButton = (text, className, onclick) => {
   const button = document.createElement("button");
@@ -9288,6 +9473,7 @@ function drawBoard() {
     boardPage(0);
   }
   drawRiddleBoard(latest);
+  drawVoteBoard();
   const before = state.scenes.at(-2);
   $("board-previously").hidden = !before;
   const beforeText = before ? sceneText(before) : "";
@@ -9295,7 +9481,7 @@ function drawBoard() {
 
   // Moments since the DM's latest post: an attack's call is folded into its
   // hit, an answered roll request into its roll.
-  const actions = (state.actions ?? []).filter(action => !latest || action.created >= latest.created)
+  const actions = (state.actions ?? []).filter(action => (!latest || action.created >= latest.created) && !parseBallot(action.text))
     .map(action => ({ id: "a" + action.id, at: action.created, name: action.name, raw: String(action.text), moment: boardMoment(action.name, action.text) }))
     .filter(entry => entry.moment);
   // A roll request closes when its own answer arrives: the same label from
@@ -10316,7 +10502,8 @@ async function aiDmFight(fight) {
 
 // Lines the AI DM's own turn posts under a character (a roll request, a find):
 // not the players acting, so they never make the autopilot take another turn.
-const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 )/u.test(String(action.text));
+// Inspiration ballots and uses ("⭐ ") aren't the story either.
+const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ )/u.test(String(action.text));
 
 // Loot from a DM turn goes on each character's sheet as a 🎒 line (the
 // host's normal sheet save), so Ask Claude and the AI DM know it's there, and

@@ -175,6 +175,12 @@
         <ol id="board-riddle-hints" class="riddle-hints"></ol>
         <p id="board-riddle-clock" class="riddle-clock"></p>
       </div>
+      <div id="board-vote" class="board-vote" hidden aria-live="polite">
+        <p class="vote-kicker">⭐ Inspiration vote</p>
+        <p id="board-vote-question" class="vote-question"></p>
+        <p id="board-vote-count" class="vote-count"></p>
+        <p class="vote-hint">Vote on your phone. Secret ballot.</p>
+      </div>
       <div id="board-door" class="board-door" hidden aria-live="assertive">
         <div class="door-leaf is-left" aria-hidden="true"></div><div class="door-leaf is-right" aria-hidden="true"></div>
         <p id="board-door-word" class="door-word"></p>
@@ -240,6 +246,8 @@
           <details class="fold"><summary>Earlier updates</summary><ol id="history" class="feed"></ol></details>
         </section>
         <section id="mood-bar" class="mood-bar" hidden aria-label="React out loud: it shows on the TV"></section>
+        <section id="ballot" class="card stack ballot" hidden aria-label="Inspiration vote"></section>
+        <p id="inspire-held" class="callout inspire-held" hidden>⭐ You have Inspiration. Use it in the dice tray for advantage on one roll.</p>
         <section id="secrets" class="card secrets" hidden aria-labelledby="secrets-title">
           <p class="eyebrow red">🤫 ONLY YOU CAN SEE THESE</p>
           <h2 id="secrets-title" class="display xs">Whispers from the DM</h2>
@@ -603,6 +611,19 @@
             </div>
             <label class="check"><input type="checkbox" id="shop-ai" checked> Let Claude voice the merchant (built-in lines when off)</label>
             <p id="shop-status" class="fineprint" role="status"></p>
+          </details>
+          <details id="vote" class="fold">
+            <summary>⭐ Inspiration vote</summary>
+            <p class="fineprint">The table votes on their phones for who had the best moment. The most votes earn Inspiration (advantage on one roll of their choice); a tie means they all earn it. Ballots are secret, and Fan Favorite joins tonight's awards.</p>
+            <form id="vote-form" class="handout-form">
+              <input id="vote-question" maxlength="120" placeholder="Who had the best moment? (or ask your own)" aria-label="What the table votes on">
+              <div class="controls"><button type="submit" class="cta">⭐ Start the vote</button></div>
+            </form>
+            <div id="vote-live" class="handout-form" hidden>
+              <p id="vote-now" class="shop-deal"></p>
+              <div class="controls"><button id="vote-close" type="button" class="cta">⭐ Close the vote and award it</button></div>
+            </div>
+            <p id="vote-status" class="fineprint" role="status"></p>
           </details>
           <details id="riddle" class="fold">
             <summary>🚪 Riddle door</summary>
@@ -1005,6 +1026,7 @@
       <div class="segmented" id="dice-mode" role="group" aria-label="Advantage">
         <button type="button" data-mode="normal" class="is-active">Normal</button><button type="button" data-mode="advantage">Advantage</button><button type="button" data-mode="disadvantage">Disadvantage</button>
       </div>
+      <button type="button" id="dice-inspire" class="secondary dice-inspire" hidden>⭐ Use Inspiration (advantage)</button>
       <div id="dice-share-wrap" class="stack dice-share" hidden>
         <label class="check"><input type="checkbox" id="dice-share" checked> Share the result with the table</label>
         <div id="dice-for" class="dice-for" role="group" aria-label="What the roll is for">

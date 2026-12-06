@@ -1166,6 +1166,17 @@ body.board-dying-on .board-stage,body.board-dying-on .board-moments{filter:satur
 @keyframes shop-drop{0%{transform:translateY(-30px) scale(1.4);opacity:0}100%{transform:none;opacity:1}}
 
 /* The riddle fills the stage until it's solved, a hint countdown beneath. */
+.board-vote{position:absolute;left:clamp(16px,3vw,48px);top:clamp(70px,12vh,130px);z-index:6;width:clamp(240px,26vw,420px);display:grid;gap:8px;padding:16px 20px;border-radius:18px;background:rgba(0,0,0,.6);border:1px solid var(--gold-border);text-align:center;animation:pop-in .3s ease-out}
+.board-vote p{margin:0}
+.vote-kicker{font:700 clamp(.85rem,1.4vw,1.4rem)/1 var(--font-display);letter-spacing:.3em;text-transform:uppercase;color:var(--gold)}
+.vote-question{font:600 clamp(1.1rem,2.2vw,2.2rem)/1.25 var(--font-display);color:#fff}
+.vote-count{font:700 clamp(1.4rem,3vw,3rem)/1 var(--font-display);color:var(--gold)}
+.vote-hint{font-size:clamp(.8rem,1.1vw,1.1rem);opacity:.75}
+.ballot{margin:0 0 14px;border:1px solid var(--gold-border)}
+.ballot p{margin:0}
+.ballot .chip-row{display:flex;flex-wrap:wrap;gap:8px}
+.inspire-held{border:1px solid var(--gold-border)}
+.dice-inspire{width:100%;margin:8px 0}
 .board-riddle{position:absolute;inset:0;z-index:7;display:grid;place-content:center;justify-items:center;gap:2vh;padding:6vh 8vw;text-align:center;background:radial-gradient(ellipse at 50% 40%,color-mix(in srgb,#2a2140 70%,transparent),color-mix(in srgb,var(--bg) 96%,transparent));animation:cine-rise .8s ease-out both}
 .board-riddle p,.board-riddle ol{margin:0}
 .riddle-kicker{font:700 clamp(1rem,2vw,2rem)/1 var(--font-display);letter-spacing:.35em;text-transform:uppercase;color:#b9a3ff}
@@ -1198,4 +1209,4 @@ body.board-dying-on .board-stage,body.board-dying-on .board-moments{filter:satur
 .ballad-lines p.is-sung{opacity:.55}
 .ballad-lines p.is-now{opacity:1;color:#fff}
 .ballad-lines p.is-off{display:none}
-@media (prefers-reduced-motion:reduce){.board-shop,.shop-prices b,.shop-sold,.board-riddle,.riddle-hints li,.board-door,.door-word,.door-answer,.board-ballad{animation:none!important}.door-leaf{display:none}}
+@media (prefers-reduced-motion:reduce){.board-shop,.shop-prices b,.shop-sold,.board-riddle,.board-vote,.riddle-hints li,.board-door,.door-word,.door-answer,.board-ballad{animation:none!important}.door-leaf{display:none}}
