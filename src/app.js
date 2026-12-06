@@ -7408,9 +7408,13 @@ function saveRulings(list) {
   storage.set(RULINGS_KEY(), JSON.stringify(list.slice(-20)));
   drawAiDmRulings();
 }
+// The fight's turn a ruling was made on: the autopilot waits only on the
+// current turn's rulings. One left over from an earlier turn (the turns were
+// moved on by hand) stays on the card for the host but doesn't stop the fight.
+const rulingTurn = () => state?.combat?.turn ? state.combat.turn + "@" + state.combat.round : null;
 function addRuling(ruling, choose) {
   rulingRows.set(ruling.id, { choose });
-  saveRulings([...openRulings().filter(other => other.id !== ruling.id), ruling]);
+  saveRulings([...openRulings().filter(other => other.id !== ruling.id), { ...ruling, turn: rulingTurn() }]);
 }
 function settleRuling(id) {
   rulingRows.delete(id);
@@ -10585,7 +10589,8 @@ function aiDmFightStep(now) {
   // An enemy's attack left a ruling for the host (rage, a rider's save): its
   // buttons live only on the enemy card, so nothing moves or redraws until
   // the host taps it.
-  const rulings = openRulings();
+  const now_ = rulingTurn();
+  const rulings = openRulings().filter(entry => entry.turn && entry.turn === now_);
   if (rulings.length) {
     // A rider's saving throw: the autopilot asks the target to roll it (as a
     // DM would), and their roll settles it, failed or saved.
@@ -10609,7 +10614,7 @@ function aiDmFightStep(now) {
         return true;
       }
     }
-    const left = openRulings();
+    const left = openRulings().filter(entry => entry.turn && entry.turn === now_);
     const waitingOnSave = left.length && left.every(entry => entry.save && entry.asked != null);
     if (!aiDmWaiting && !waitingOnSave) aiDmLog("Waiting for your ruling on an enemy's attack (rage, a reaction or an unsure AC). It's on this card: tap it and the fight goes on.");
     aiDmWaitingFor(waitingOnSave ? "waiting for " + [...new Set(left.map(entry => entry.who))].join(", ") + " to roll a save." : "waiting for your ruling on an enemy's attack.");

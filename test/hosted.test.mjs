@@ -182,7 +182,7 @@ test("the AI DM's autopilot never applies a missed attack, keeps posts sent whil
   const step = app.slice(app.indexOf("function aiDmFightStep(now)"));
   // A ruling left on an enemy card stops every fight step before anything else.
   // Open rulings are a saved list (they survive a reload), checked before anything else moves.
-  assert.ok(step.includes("const rulings = openRulings();\n  if (rulings.length) {") && step.indexOf("openRulings()") < step.indexOf("#hit-list li.hit-ask"));
+  assert.ok(step.includes("if (rulings.length) {") && step.indexOf("openRulings()") < step.indexOf("#hit-list li.hit-ask"));
   // The enemy turn it already ran is kept on the phone, so a reload never runs the same enemy twice.
   assert.match(step, /if \(storage\.get\(AI_DM_ENEMY\(\)\) === key\) \{\s*stepTurn\(1\)/);
   assert.ok(step.indexOf("storage.set(AI_DM_ENEMY(), key)") < step.indexOf("run.click()"), "marked before its attacks go out");

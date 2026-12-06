@@ -1409,3 +1409,13 @@ test("a fight like Dec 5's runs a full round in tracker order: ties, a downed en
   assert.deepEqual(seen, ["pc:1", "pc:0", "en:h1", "en:h3", "pc:3", "pc:2", "en:h2", "en:d2", "pc:1"], "the downed Wisp and Drowned 1 are skipped; the tie at 8 goes in listed order");
   assert.equal(round, 3, "back to the top is a new round");
 });
+
+test("a ruling left from an earlier turn doesn't stop the autopilot", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+  // Each ruling records the turn it was made on; the fight step waits only on this turn's.
+  assert.match(app, /saveRulings\(\[\.\.\.openRulings\(\)\.filter\(other => other\.id !== ruling\.id\), \{ \.\.\.ruling, turn: rulingTurn\(\) \}\]\)/);
+  const step = app.slice(app.indexOf("function aiDmFightStep"), app.indexOf("const call = document.querySelector(\"#hit-list"));
+  assert.match(step, /const rulings = openRulings\(\)\.filter\(entry => entry\.turn && entry\.turn === now_\);/);
+  assert.ok(!/openRulings\(\)\.length/.test(step), "no wait on every ruling ever left open");
+});
