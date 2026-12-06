@@ -5,8 +5,7 @@
 // the room is live, and the limits allow it (or returns a cached answer). The
 // Claude call uses this project's ANTHROPIC_API_KEY secret; the answer is cached
 // with the service role. advice.js is a copy of src/advice.js (npm test checks).
-import { storyReady, newestActionId, tableText, turnPosts, lootPlan, journalAfter, fightJoin, downNow, logWith } from "./autopilot.js";
-import { publicEnemies } from "./encounter.js";
+import { storyReady, newestActionId, tableText, turnPosts, lootPlan, journalAfter, fightJoin, downNow, logWith, publicEnemies } from "./autopilot.js";
 import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish, MERCHANT_MODE, merchantRequest, readMerchant, readRiddle, readBallad } from "./advice.js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";

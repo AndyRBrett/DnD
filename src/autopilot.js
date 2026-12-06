@@ -13,6 +13,9 @@ export const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 )/u.test(St
 // Something a character tried, as opposed to the app's own lines.
 export const declaredPost = action => /^[\p{L}"“'(]/u.test(String(action?.text ?? "")) && !/^is (no longer )?concentrating/i.test(String(action?.text ?? ""));
 
+// Re-exported for dnd-advise, so it imports one module.
+export { publicEnemies };
+
 const ids = value => Number(value) || 0;
 export const newestActionId = room => Math.max(0, ...(room?.actions ?? []).map(action => ids(action.id)));
 export const newestSceneId = room => Math.max(0, ...(room?.scenes ?? []).map(scene => ids(scene.id)));
