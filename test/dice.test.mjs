@@ -1347,3 +1347,59 @@ test("fog of war: walls block sight, corners can't be peeked through, and anyone
   assert.ok(peek.has("6,3") && peek.has("11,3"), "straight through the door");
   assert.ok(!peek.has("4,0") && !peek.has("4,7"), "not round the corner behind the wall");
 });
+
+test("the autopilot settles an enemy's rider from the target's own save roll", async () => {
+  const { riderSaveAnswer } = await import("../src/encounter.js");
+  const ask = { roll: "Constitution save", target: { kind: "DC", value: 13 } };
+  const actions = [
+    { id: 10, name: "Arcturus", text: "🎲 Constitution save (DC 13): 18 (d20 [16] +2) · ✓ meets DC 13" }, // before the ask
+    { id: 21, name: "Arcturus", text: "🎲 DM asks: Constitution save, DC 13 — Hunter's Bite" },
+    { id: 22, name: "Dum Dum", text: "🎲 Constitution save (DC 13): 4 (d20 [2] +2) · ✗ under DC 13" } // someone else
+  ];
+  assert.equal(riderSaveAnswer(actions, "Arcturus", ask, 20), null, "no answer yet: an old roll and another character's don't count");
+  assert.equal(riderSaveAnswer([...actions, { id: 23, name: "Arcturus", text: "🎲 Constitution save (DC 13): 9 (d20 [7] +2) · ✗ under DC 13" }], "Arcturus", ask, 20), "failed");
+  assert.equal(riderSaveAnswer([...actions, { id: 23, name: "Arcturus", text: "🎲 Constitution save (DC 13): 13 (d20 [11] +2) · ✓ meets DC 13" }], "Arcturus", ask, 20), "saved");
+  assert.equal(riderSaveAnswer([...actions, { id: 23, name: "Arcturus", text: "🎲 Dexterity save (DC 13): 19 (d20 [17] +2)" }], "Arcturus", ask, 20), null, "a different save");
+});
+
+test("Run turn lands a hit's extra damage with it, and the autopilot asks for a rider's save", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+  // Extra damage with no save ("+2d6 necrotic") is applied with the weapon
+  // damage, so a hit doesn't leave the autopilot waiting on a tap.
+  assert.match(app, /box\.applyNow = \(\) => give\(extra\.total, "", full\)/);
+  assert.match(app, /apply\(shown\.total, full\);\s*auto\.damage \+= shown\.total;\s*if \(riderBox\?\.applyNow\) auto\.damage \+= riderBox\.applyNow\(\);/);
+  assert.match(app, /if \(auto && rider && openRulings\(\)\.some\(entry => entry\.hit === landed\.id\)\) auto\.open = true;/);
+  // A rider with a save: the target is asked to roll it and their roll settles it.
+  const step = app.slice(app.indexOf("function aiDmFightStep"), app.indexOf("const call = document.querySelector(\"#hit-list"));
+  assert.match(step, /tellTable\(ruling\.index, rollAskText\(ruling\.save\.roll, ruling\.save\.target, ruling\.source\)\)/);
+  assert.match(step, /riderSaveAnswer\(state\.actions, name, ruling\.save, ruling\.asked\)/);
+  assert.match(step, /resolveRuling\(ruling\.id, answer === "failed" \? 0 : 1\)/);
+  assert.equal((app.match(/save: riderSave\(rider\)|ruling\.save = riderSave\(rider\)/g) ?? []).length, 2, "both kinds of save rider carry the save");
+});
+
+test("a fight like Dec 5's runs a full round in tracker order: ties, a downed enemy, players and enemies mixed", async () => {
+  const { combatOrder, nextTurn } = await import("../src/encounter.js");
+  const party = [{ name: "The White Wizard" }, { name: "Arcturus" }, { name: "Dum Dum" }, { name: "Brother Oslo" }];
+  const combat = {
+    party: { 0: 19, 1: 25, 2: 11, 3: 12 },
+    enemies: [
+      { id: "w2", name: "Rainwrought Wisp 2", status: "down", initiative: 16 },
+      { id: "h1", name: "Rooftop Hunter 1", status: "bloodied", initiative: 19 },
+      { id: "h2", name: "Rooftop Hunter 2", status: "bloodied", initiative: 8 },
+      { id: "h3", name: "Rooftop Hunter 3", status: "ok", initiative: 16 },
+      { id: "d1", name: "Well-Wrought Drowned 1", status: "down", initiative: 13 },
+      { id: "d2", name: "Well-Wrought Drowned 2", status: "bloodied", initiative: 8 }
+    ]
+  };
+  const order = combatOrder(combat, party);
+  let turn = order[0].key;
+  let round = 2;
+  const seen = [turn];
+  for (let step = 0; step < 8; step++) {
+    ({ turn, round } = nextTurn(order, turn, round));
+    seen.push(turn);
+  }
+  assert.deepEqual(seen, ["pc:1", "pc:0", "en:h1", "en:h3", "pc:3", "pc:2", "en:h2", "en:d2", "pc:1"], "the downed Wisp and Drowned 1 are skipped; the tie at 8 goes in listed order");
+  assert.equal(round, 3, "back to the top is a new round");
+});

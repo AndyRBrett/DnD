@@ -846,6 +846,19 @@ export function parseRollAsk(text) {
   if (check && abilityNamed(check[1])) return { roll, kind: "check", ability: abilityNamed(check[1]), target, note };
   return { roll, kind: "skill", ability: null, target, note };
 }
+// A rider's saving throw the autopilot asked a character for (an enemy's hit
+// that also says "DC 13 Con save"): "saved" or "failed" once their roll
+// is posted after the ask (the dice tray marks it against the DC), else null.
+// name is the character's full name; after is the last action id before the ask.
+export function riderSaveAnswer(actions, name, ask, after) {
+  const label = "🎲 " + rollAskLabel(ask) + ":";
+  const answer = (actions ?? []).filter(action => action.name === name && Number(action.id) > Number(after) && String(action.text).startsWith(label))
+    .sort((x, y) => Number(x.id) - Number(y.id))[0];
+  if (!answer) return null;
+  const total = Number(String(answer.text).slice(label.length).trim().match(/^-?\d+/)?.[0]);
+  if (!Number.isFinite(total)) return null;
+  return total >= ask.target.value ? "saved" : "failed";
+}
 // The roll's label on the answer line, and whether it beat the DC or AC.
 export const rollAskLabel = ask => ask.roll + (ask.target ? " (" + ask.target.kind + " " + ask.target.value + ")" : "");
 export function rollAskVerdict(ask, total) {
