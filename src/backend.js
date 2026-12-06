@@ -316,7 +316,13 @@ function hostedBackend({ url, anonKey }) {
     hostList: () => rpc("dnd_host_list"),
     addHost: email => rpc("dnd_add_host", { p_email: email }),
     removeHost: email => rpc("dnd_remove_host", { p_email: email }),
-    postAction: (code, character, text) => rpc("dnd_post_action", { p_code: code, p_character: character, p_text: text }),
+    // A post also wakes the server's autopilot when the table is due
+    // (migration 0037), so the DM's turn doesn't wait for its next sweep.
+    async postAction(code, character, text) {
+      const out = await rpc("dnd_post_action", { p_code: code, p_character: character, p_text: text });
+      rpc("dnd_ap_nudge", { p_code: code }).catch(() => {});
+      return out;
+    },
     myRooms: () => rpc("dnd_my_rooms"),
     postScene: (code, text, id) => rpc("dnd_post_scene", { p_code: code, p_text: text, p_id: id ?? null }),
     saveParty: (code, party) => rpc("dnd_save_party", { p_code: code, p_party: party }),
