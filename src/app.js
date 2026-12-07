@@ -3,7 +3,7 @@ import { createMusic } from "./music.js";
 import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
-import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
+import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
 import { naturalRoll, cinematicLine, cinematicTitle, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
@@ -799,6 +799,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   step(() => { if (!cached && asHost) checkBosses(); });
   step(() => { if (asHost && $("boss").open) drawBossForm(); });
   step(() => { if (asHost && $("shop").open) drawShop(); });
+  step(() => { if (asHost && $("npc").open) drawNpc(); });
   step(() => { if (asHost && $("riddle").open) drawRiddle(); });
   step(() => { if (asHost && $("vote").open) drawVoteHost(); });
   step(() => { if (!boardMode) { drawBallot(); drawInspiration(); } });
@@ -4720,6 +4721,150 @@ $("shop-close").onclick = () => {
   $("shop-status").textContent = "The stall is closed.";
   drawShop();
 };
+
+// ── Talk to an NPC (DM): a player talks to an NPC out loud and the NPC
+// answers in character. The host's phone hears it (the browser's own speech
+// recognition, free); Claude writes the answer on the cheap model, inside its
+// own cap; the answer is posted, so the TV reads it in the NPC's own voice and
+// the story keeps it. The talk so far stays on this phone, per NPC. ──
+const NPC_KEY = () => "dnd-npc:" + room;
+const npcUsed = () => Number(storage.get(NPC_KEY() + ":count") ?? 0);
+const npcTalkKey = name => NPC_KEY() + ":talk:" + String(name).replace(/\s+/g, " ").trim().toLowerCase();
+const npcTalk = name => { const talk = readJson(npcTalkKey(name), []); return Array.isArray(talk) ? talk : []; };
+const npcName = () => $("npc-name").value.replace(/\s+/g, " ").trim();
+const npcJournal = name => (journal?.npcs ?? []).find(entry => entry.name.trim().toLowerCase() === String(name).trim().toLowerCase()) ?? null;
+const NPC_WHO_HINT = "Who they are (optional): nervous, hiding a smuggler in the cellar";
+let npcBusy = false;
+let npcHearing = null; // the recognition while this panel listens to a player
+let npcNote = ""; // the last outcome, kept on screen until the next ask
+function drawNpc() {
+  const claude = Boolean(state?.ai) && Boolean(backend.dmAsk);
+  const known = (journal?.npcs ?? []).map(entry => entry.name);
+  if ($("npc-known").dataset.names !== JSON.stringify(known)) {
+    $("npc-known").dataset.names = JSON.stringify(known);
+    $("npc-known").replaceChildren(...known.map(name => new Option(name)));
+  }
+  const names = (state?.party ?? []).map(member => member.name);
+  if ($("npc-speaker").dataset.names !== JSON.stringify(names)) {
+    const kept = $("npc-speaker").value;
+    $("npc-speaker").dataset.names = JSON.stringify(names);
+    $("npc-speaker").replaceChildren(...names.map(name => new Option(name.replace(/^The /, ""), name)));
+    if (names.includes(kept)) $("npc-speaker").value = kept;
+  }
+  const entry = npcJournal(npcName());
+  $("npc-who").placeholder = entry?.note ? "Who they are (the journal says: " + entry.note.slice(0, 80) + ")" : NPC_WHO_HINT;
+  $("npc-mic").hidden = !(isSecureContext && (window.SpeechRecognition || window.webkitSpeechRecognition));
+  const out = !claude || npcUsed() >= NPC_TABLE_LIMIT;
+  $("npc-go").disabled = out || npcBusy;
+  $("npc-mic").disabled = out || (npcBusy && !npcHearing);
+  $("npc-forget").disabled = npcBusy;
+  if ($("npc-status").dataset.busy) return;
+  const lines = npcName() ? npcTalk(npcName()).length : 0;
+  setText("npc-status", npcNote || (!claude ? "Claude is off at this table, so NPCs can't answer here."
+    : npcUsed() >= NPC_TABLE_LIMIT ? "This table has used its " + NPC_TABLE_LIMIT + " NPC answers."
+    : [lines ? npcName() + " remembers the last " + lines + " lines of this talk." : "", npcUsed() ? npcUsed() + " of " + NPC_TABLE_LIMIT + " NPC answers used at this table." : ""].filter(Boolean).join(" ")));
+}
+$("npc").ontoggle = () => {
+  if ($("npc").open) { drawNpc(); return; }
+  if (npcHearing) { npcHearing.cancelled = true; try { npcHearing.abort(); } catch {} }
+};
+$("npc-name").oninput = () => { npcNote = ""; drawNpc(); };
+$("npc-said").oninput = () => { npcNote = ""; };
+$("npc-forget").onclick = () => {
+  const name = npcName();
+  if (!name) return;
+  storage.remove(npcTalkKey(name));
+  npcNote = name + " starts fresh and won't remember the talk so far.";
+  drawNpc();
+};
+// 🎙️ Talk: hears one thing a player says, then asks for the answer. The DM's
+// own listening (the mic that turns speech into updates) pauses meanwhile, so
+// the player's words don't also become an update, and starts again after.
+$("npc-mic").onclick = () => {
+  if (npcHearing) { try { npcHearing.stop(); } catch {} return; }
+  const Hear = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Hear || npcBusy) return;
+  const name = npcName();
+  if (!name) { npcNote = "Name the NPC first."; drawNpc(); $("npc-name").focus(); return; }
+  const resume = listening;
+  if (resume) stopMic();
+  const speech = new Hear();
+  npcHearing = speech;
+  speech.lang = "en-US";
+  speech.interimResults = true;
+  speech.continuous = false;
+  $("npc-said").value = "";
+  npcNote = "";
+  $("npc-mic").textContent = "⏹ Done";
+  $("npc-status").dataset.busy = "1";
+  $("npc-status").textContent = "Listening… " + ($("npc-speaker").value.replace(/^The /, "") || "Go ahead") + ", talk to " + name + ".";
+  drawNpc();
+  speech.onresult = event => {
+    if (npcHearing !== speech) return;
+    let heard = "";
+    for (let index = 0; index < event.results.length; index += 1) heard += event.results[index][0].transcript + " ";
+    $("npc-said").value = heard.replace(/\s+/g, " ").trim().slice(0, 300);
+  };
+  speech.onerror = event => {
+    if (npcHearing !== speech || event.error === "aborted") return;
+    npcNote = event.error === "no-speech" ? "Didn't catch that. Tap Talk and try again, or type it."
+      : ["not-allowed", "service-not-allowed"].includes(event.error) ? "The browser blocked the mic. Allow microphone access for this site, or type what they say."
+      : "The mic stopped (" + event.error + "). Type what they say instead.";
+  };
+  const done = () => {
+    if (npcHearing !== speech) return;
+    npcHearing = null;
+    $("npc-mic").textContent = "🎙️ Talk";
+    delete $("npc-status").dataset.busy;
+    if (resume && !ended) startMic();
+    if (!speech.cancelled && $("npc-said").value.trim()) { npcAsk(); return; }
+    if (!speech.cancelled && !npcNote) npcNote = "Didn't catch that. Tap Talk and try again, or type it.";
+    drawNpc();
+  };
+  speech.onend = done;
+  try { speech.start(); } catch { npcNote = "The mic wouldn't start. Type what they say instead."; done(); }
+};
+$("npc-form").onsubmit = event => { event.preventDefault(); npcAsk(); };
+// One answer at a time: the NPC's line from Claude, posted for the TV.
+async function npcAsk() {
+  if (npcBusy || npcHearing) return;
+  const name = npcName();
+  const said = $("npc-said").value.replace(/\s+/g, " ").trim();
+  const speaker = $("npc-speaker").value;
+  if (!name || !said) { npcNote = !name ? "Name the NPC first." : "Tap Talk, or type what they say."; drawNpc(); return; }
+  if (!state?.ai || !backend.dmAsk || npcUsed() >= NPC_TABLE_LIMIT) { drawNpc(); return; }
+  const entry = npcJournal(name);
+  const talk = npcTalk(name);
+  // The newest update everyone saw that isn't an NPC's answer, so a long talk
+  // (or one with another NPC) keeps where the party is.
+  const latest = [...(state.scenes ?? [])].reverse().find(scene => !sceneAudience(scene.text) && !parseNpcTalk(scene.text));
+  npcBusy = true;
+  npcNote = "";
+  $("npc-status").dataset.busy = "1";
+  $("npc-status").textContent = name + " is thinking…";
+  drawNpc();
+  try {
+    const prompt = npcPrompt({
+      name, who: $("npc-who").value, speaker, said, talk,
+      known: entry ? [entry.note, entry.where ? "met at " + entry.where : ""].filter(Boolean).join("; ") : "",
+      scene: latest ? plainSpeech(sceneText(latest)) : ""
+    });
+    const { line } = await backend.dmAsk(room, "npc", prompt);
+    if (!line) throw new Error(name + " had nothing to say. Try again.");
+    storage.set(NPC_KEY() + ":count", String(npcUsed() + 1));
+    await backend.postScene(room, npcScene(name, speaker, line));
+    storage.set(npcTalkKey(name), JSON.stringify(npcTalkAdd(talk, speaker, said, name, line)));
+    $("npc-said").value = "";
+    npcNote = "🗣️ " + name + " answered on the TV.";
+    sync();
+  } catch (error) {
+    npcNote = error.message;
+  } finally {
+    npcBusy = false;
+    delete $("npc-status").dataset.busy;
+    drawNpc();
+  }
+}
 
 // ── Riddle door (DM): a riddle on the TV with hints on a timer. The answer
 // and the hints stay on this phone until they're needed. ──

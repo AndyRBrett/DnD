@@ -12,7 +12,7 @@ import { storyReady, newestActionId, tableText, turnPosts, tauntPost, lootPlan, 
   lairDueUsed, legendaryDueUsed, fightLayout } from "./autopilot.js";
 import { enemyTurnCheck, fightTurnNow, freshFight } from "./encounter.js";
 import { RULES } from "./rules-version.js";
-import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish, MERCHANT_MODE, merchantRequest, readMerchant, readRiddle, readBallad } from "./advice.js";
+import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish, MERCHANT_MODE, merchantRequest, readMerchant, NPC_MODE, NPC_PROMPT_CHARS, npcRequest, readNpc, readRiddle, readBallad } from "./advice.js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -63,10 +63,12 @@ Deno.serve(async req => {
   // adventure or character, or an AI DM turn ("run": the host's turn for
   // Claude as DM). The prompt is optional for a turn and an adventure.
   // A flourish (one line for a natural 20 or 1) is a DM tool too, counted the same way.
-  // So is a merchant's line (one haggling reply, the price set by the app).
-  if (DM_TOOL_MODES.includes(input.mode as string) || input.mode === "run" || input.mode === FLOURISH_MODE || input.mode === MERCHANT_MODE) {
+  // So is a merchant's line (one haggling reply, the price set by the app),
+  // and an NPC's spoken answer to a player (Talk to an NPC), which carries
+  // the last few lines of that talk, so its prompt may run longer.
+  if (DM_TOOL_MODES.includes(input.mode as string) || input.mode === "run" || input.mode === FLOURISH_MODE || input.mode === MERCHANT_MODE || input.mode === NPC_MODE) {
     if (!code) return reply({ error: "Invalid request." }, 400);
-    const prompt = typeof input.prompt === "string" ? input.prompt.trim().slice(0, 600) : "";
+    const prompt = typeof input.prompt === "string" ? input.prompt.trim().slice(0, input.mode === NPC_MODE ? NPC_PROMPT_CHARS : 600) : "";
     if (!prompt && !["run", "adventure", "chapter"].includes(input.mode as string)) {
       return reply({ error: input.mode === "enemies" ? "Describe the enemies you want." : input.mode === "character" ? "Describe the character you want." : "Ask the assistant something." }, 400);
     }
@@ -310,6 +312,12 @@ async function answerDm(req: Request, reply: (body: unknown, status?: number) =>
     }
     if (mode === MERCHANT_MODE) {
       const said = await readMerchant(await fetch(CLAUDE_URL, { ...merchantRequest(ANTHROPIC_API_KEY, prompt), signal: AbortSignal.timeout(30000) }), tokens.onUsage);
+      await tokens.flush();
+      return reply(said);
+    }
+    // An NPC's answer reads only what the host's phone sent, like the merchant.
+    if (mode === NPC_MODE) {
+      const said = await readNpc(await fetch(CLAUDE_URL, { ...npcRequest(ANTHROPIC_API_KEY, prompt), signal: AbortSignal.timeout(30000) }), tokens.onUsage);
       await tokens.flush();
       return reply(said);
     }

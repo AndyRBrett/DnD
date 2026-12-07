@@ -435,6 +435,45 @@ export function haggleRoll(actions, name, now = Date.now(), window = 180000) {
 // At most this many Claude lines a table; the built-in lines cover the rest.
 export const MERCHANT_TABLE_LIMIT = 30;
 
+// ── Talk to an NPC ──────────────────────────────────────────────────────
+// A player talks to an NPC out loud (the host's phone hears it, or the DM
+// types it); the NPC's answer is posted as an update ("🗣️ Mira answers Roan:
+// "…""), so the TV reads it in Mira's own voice and the story keeps it. The
+// talk so far stays on the host's phone, a few exchanges per NPC.
+export const NPC_TALK = "🗣️ ";
+export const NPC_TABLE_LIMIT = 40;
+export const NPC_KEEP = 6; // exchanges remembered per NPC
+const npcClean = (value, max) => String(value ?? "").replace(/["“”]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
+const npcWho = name => npcClean(name, 40).replace(/^The /, "");
+// What Claude is told: who the NPC is, what the journal knows of them, the
+// scene, the last lines of this talk (the oldest dropped first to fit) and
+// what the player just said. At most 1500 characters.
+export function npcPrompt({ name, who = "", known = "", scene = "", talk = [], speaker = "", said = "" }) {
+  const head = "THE NPC: " + npcClean(name, 60) + (npcClean(who, 160) ? ", " + npcClean(who, 160) : "")
+    + (npcClean(known, 240) ? "\nWHAT THE PARTY KNOWS OF THEM: " + npcClean(known, 240) : "")
+    + (npcClean(scene, 400) ? "\nTHE SCENE: " + npcClean(scene, 400) : "");
+  const now = "\nNOW " + (npcWho(speaker) || "A PLAYER").toUpperCase() + " SAYS: " + npcClean(said, 300);
+  const lines = (Array.isArray(talk) ? talk : []).slice(-NPC_KEEP * 2).map(entry => npcWho(entry?.who) + ": " + npcClean(entry?.said, 160)).filter(line => !/^: /.test(line));
+  while (lines.length && (head + "\nEARLIER IN THIS TALK:\n" + lines.join("\n") + now).length > 1500) lines.shift();
+  return (head + (lines.length ? "\nEARLIER IN THIS TALK:\n" + lines.join("\n") : "") + now).slice(0, 1500);
+}
+// The update: the NPC's words in quotes, after who they're answering.
+export function npcScene(name, speaker, line) {
+  const npc = npcClean(name, 60).replace(/[:]/g, "");
+  const to = npcWho(speaker).replace(/[:]/g, "");
+  return NPC_TALK + npc + (to ? " answers " + to : "") + ": \"" + npcClean(line, 320) + "\"";
+}
+// An NPC's update read back: { name, speaker, line } or null.
+export function parseNpcTalk(text) {
+  const found = String(text ?? "").match(/^🗣️ (.+?)(?: answers (.+?))?: "(.*)"$/su);
+  return found ? { name: found[1], speaker: found[2] ?? "", line: found[3] } : null;
+}
+// The talk with one more exchange, keeping the newest NPC_KEEP.
+export function npcTalkAdd(talk, speaker, said, name, line) {
+  const next = [...(Array.isArray(talk) ? talk : []), { who: npcWho(speaker) || "A player", said: npcClean(said, 300) }, { who: npcClean(name, 60), said: npcClean(line, 320) }];
+  return next.slice(-NPC_KEEP * 2);
+}
+
 // ── Riddle doors ────────────────────────────────────────────────────────
 // The DM posts a riddle ("🚪 Riddle: …", with how often a hint comes); the
 // host's phone posts each hint when it's due ("🚪 Hint 2: …"), and the end

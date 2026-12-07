@@ -621,6 +621,18 @@
             <label class="check"><input type="checkbox" id="shop-ai" checked> Let Claude voice the merchant (built-in lines when off)</label>
             <p id="shop-status" class="fineprint" role="status"></p>
           </details>
+          <details id="npc" class="fold">
+            <summary>🗣️ Talk to an NPC</summary>
+            <p class="fineprint">A player talks to an NPC out loud and the NPC answers in character, in their own voice on the TV. Pick the NPC and who's talking, tap Talk and let them speak (or type what they say). The NPC remembers the last few lines of the talk.</p>
+            <form id="npc-form" class="handout-form">
+              <input id="npc-name" list="npc-known" maxlength="60" placeholder="NPC (Mira the innkeeper)" aria-label="The NPC" required autocomplete="off"><datalist id="npc-known"></datalist>
+              <input id="npc-who" maxlength="160" placeholder="Who they are (optional): nervous, hiding a smuggler in the cellar" aria-label="Who the NPC is">
+              <select id="npc-speaker" aria-label="Who's talking"></select>
+              <textarea id="npc-said" maxlength="300" rows="2" placeholder="What they say to the NPC" aria-label="What the player says"></textarea>
+              <div class="controls"><button type="button" id="npc-mic" class="ghost">🎙️ Talk</button><button type="submit" id="npc-go" class="cta">💬 Hear the answer</button><button type="button" id="npc-forget" class="quiet">Start over</button></div>
+            </form>
+            <p id="npc-status" class="fineprint" role="status"></p>
+          </details>
           <details id="vote" class="fold">
             <summary>⭐ Inspiration vote</summary>
             <p class="fineprint">The table votes on their phones for who had the best moment. The most votes earn Inspiration (advantage on one roll of their choice); a tie means they all earn it. Ballots are secret, and Fan Favorite joins tonight's awards.</p>
