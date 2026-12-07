@@ -280,7 +280,9 @@ export function partyPrompt(me, party, scenes, actions = [], { partial = false }
     + (String(character.moves ?? "").trim() || "(no abilities recorded)");
   const story = [
     ...(scenes ?? []).map(scene => ({ at: Number(scene.created) || 0, order: 0, line: "DM: " + String(scene.text ?? "").replace(/^🔒 To: ([^\n]*)\n/u, "(only to $1) ") })),
-    ...(actions ?? []).map(action => ({ at: Number(action.created) || 0, order: 1, line: (action.name || "A player") + ": " + action.text }))
+    // A player's secret plot twist ("🌀 Twist: …") is only for the DM.
+    ...(actions ?? []).filter(action => !String(action.text ?? "").startsWith("🌀 Twist: "))
+      .map(action => ({ at: Number(action.created) || 0, order: 1, line: (action.name || "A player") + ": " + action.text }))
   ].sort((a, b) => a.at - b.at || a.order - b.order).map(entry => "- " + entry.line);
   return [
     "Help me decide what my D&D character can do next. Use our campaign context if you have it.",

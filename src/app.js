@@ -4607,13 +4607,24 @@ $("dice-inspire").onclick = async () => {
     // its use, and only the first use after the award gets the advantage.
     const tag = Math.random().toString(36).slice(2, 8).padEnd(4, "0");
     await backend.postAction(room, index, useInspiration($("dice-for-text").value || dice.label || "", tag));
-    await sync();
+    // A fresh read of the table after the post (not sync(), which skips while
+    // another refresh is running and swallows errors): advantage only when
+    // this device's use is the one that spent the award.
     const me = partyName(index);
-    const whole = inspireLog.room === room;
-    const spender = inspirationSpender(whole ? mergeById(inspireLog.scenes, state.scenes ?? []) : state.scenes ?? [],
-      whole ? mergeById(inspireLog.actions, state.actions ?? []) : state.actions ?? [], me, partyNames());
-    if (spender && spender.tag && spender.tag !== tag) {
-      statusPop("⭐ Your Inspiration was already used on another device, so this roll is normal.", "down", true);
+    let spender = null;
+    for (let attempt = 0; attempt < 3 && spender?.tag !== tag; attempt++) {
+      if (attempt) await new Promise(resolve => setTimeout(resolve, 700));
+      const fresh = await backend.room(room).catch(() => null);
+      if (!fresh) continue;
+      const whole = inspireLog.room === room;
+      spender = inspirationSpender(whole ? mergeById(inspireLog.scenes, fresh.scenes ?? []) : fresh.scenes ?? [],
+        whole ? mergeById(inspireLog.actions, fresh.actions ?? []) : fresh.actions ?? [], me, partyNames());
+      if (spender && spender.tag !== tag) break;
+    }
+    sync();
+    if (spender?.tag !== tag) {
+      statusPop(spender ? "⭐ Your Inspiration was already used on another device, so this roll is normal."
+        : "⭐ Couldn't confirm your Inspiration with the table, so this roll is normal. Ask the DM if it should have advantage.", "down", true);
       return;
     }
     setDiceMode("advantage");

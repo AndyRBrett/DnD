@@ -175,3 +175,18 @@ test("the nemesis escapes only through a way out the scene allows; cornered, the
   assert.match(aiDmSystem, /only when the scene as established leaves them a believable way out/);
   assert.match(aiDmSystem, /don't invent one: the party captures or ends them, so set beaten true/);
 });
+
+test("plot twists stay out of the copied party prompt too", async () => {
+  const { partyPrompt } = await import("../src/scene-options.js");
+  const me = { name: "Mira", role: "Rogue", moves: [] };
+  const text = partyPrompt(me, [me], [{ id: 1, text: "The vault.", created: 10 }],
+    [{ id: 2, name: "Mira", text: "I pick the lock.", created: 20 }, { id: 3, name: "Oslo", text: twistPost("the vault is empty"), created: 30 }]);
+  assert.ok(text.includes("I pick the lock."));
+  assert.ok(!text.includes("the vault is empty"));
+});
+
+test("Inspiration: advantage only after a fresh read shows this device's use spent the award", async () => {
+  const app = await read("src/app.js");
+  assert.match(app, /const fresh = await backend\.room\(room\)\.catch\(\(\) => null\);\n      if \(!fresh\) continue;/);
+  assert.match(app, /if \(spender\?\.tag !== tag\) \{/, "no confirmed spend, no advantage");
+});
