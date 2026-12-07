@@ -4835,7 +4835,9 @@ async function npcAsk() {
   if (!state?.ai || !backend.dmAsk || npcUsed() >= NPC_TABLE_LIMIT) { drawNpc(); return; }
   const entry = npcJournal(name);
   const talk = npcTalk(name);
-  const latest = state.scenes?.at(-1);
+  // The newest update everyone saw that isn't an NPC's answer, so a long talk
+  // (or one with another NPC) keeps where the party is.
+  const latest = [...(state.scenes ?? [])].reverse().find(scene => !sceneAudience(scene.text) && !parseNpcTalk(scene.text));
   npcBusy = true;
   npcNote = "";
   $("npc-status").dataset.busy = "1";
@@ -4845,7 +4847,7 @@ async function npcAsk() {
     const prompt = npcPrompt({
       name, who: $("npc-who").value, speaker, said, talk,
       known: entry ? [entry.note, entry.where ? "met at " + entry.where : ""].filter(Boolean).join("; ") : "",
-      scene: latest && !sceneAudience(latest.text) && !parseNpcTalk(latest.text) ? plainSpeech(sceneText(latest)) : ""
+      scene: latest ? plainSpeech(sceneText(latest)) : ""
     });
     const { line } = await backend.dmAsk(room, "npc", prompt);
     if (!line) throw new Error(name + " had nothing to say. Try again.");

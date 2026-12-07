@@ -71,5 +71,6 @@ test("the hosted and Worker backends answer an NPC only for a live table's host,
   assert.match(worker, /readNpc\(response, logTokens\("npc"\)\)/);
   const app = await read("src/app.js");
   assert.match(app, /backend\.dmAsk\(room, "npc", prompt\)/);
+  assert.ok(app.includes("const latest = [...(state.scenes ?? [])].reverse().find(scene => !sceneAudience(scene.text) && !parseNpcTalk(scene.text));"), "the scene is the newest public update that isn't an NPC's answer, not just the last one");
   assert.match(app, /if \(asHost && \$\("npc"\)\.open\) drawNpc\(\);/);
 });
