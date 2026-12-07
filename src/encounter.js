@@ -1829,6 +1829,39 @@ export function takeItem(moves, name) {
 // Coins from loot ("38 gold pieces", "120 gp") go to gold, not the item list.
 export const coinAmount = item => Number(String(item ?? "").match(/^(\d[\d,]*)\s*(?:gp|gold(?: pieces?| coins?)?)$/i)?.[1].replace(/,/g, "") ?? 0);
 // A player's inventory request, from their story line.
+// ── Side quests between game nights: the one line a finished quest posts
+// under the character ("📜 Side quest (The Drowned Bell): Roan … Lead: …
+// 🎁 25 gp + Tarnished Compass"), at most 300 characters. The 🎁 part is an
+// inventory request like 💰 and 🎒 lines, so the host's phone puts it on the
+// sheet once. The AI DM reads the rest (and the autopilot doesn't count it as
+// acting at the table).
+export const SIDE_QUEST_MARK = "📜 ";
+export const SIDE_QUEST_GOLD_MAX = 50;
+export function sideQuestLine(title, outcome) {
+  const clean = (value, max) => String(value ?? "").replace(/🎁/gu, "").replace(/\s+/g, " ").trim().slice(0, max);
+  const cut = (text, room) => text.length <= room ? text : text.slice(0, Math.max(0, room - 1)).replace(/\s+\S*$/, "") + "…";
+  const gold = Math.min(SIDE_QUEST_GOLD_MAX, Math.max(0, Math.round(Number(outcome?.gold) || 0)));
+  const item = clean(outcome?.item, 40).replace(/ \+ /g, " and ");
+  const reward = [gold ? gold + " gp" : "", item].filter(Boolean).join(" + ");
+  const head = SIDE_QUEST_MARK + "Side quest" + (clean(title, 50) ? " (" + clean(title, 50) + ")" : "") + ": ";
+  const tail = reward ? " 🎁 " + reward : "";
+  const room = 300 - head.length - tail.length;
+  const ending = clean(outcome?.ending, 300) || "Back from a side quest.";
+  const lead = clean(outcome?.lead, 240);
+  const body = lead && ending.length + lead.length + 7 <= room ? ending + " Lead: " + lead : cut(ending, room);
+  return head + body + tail;
+}
+// The 🎁 part read back: { gold, item }.
+export function sideQuestReward(text) {
+  let gold = 0;
+  let item = "";
+  for (const part of String(text ?? "").split(" + ")) {
+    const coins = part.trim().match(/^(\d+) gp$/);
+    if (coins) gold = Math.min(SIDE_QUEST_GOLD_MAX, Number(coins[1]));
+    else if (!item && part.trim()) item = part.trim().slice(0, 40);
+  }
+  return { gold, item };
+}
 export function inventoryRequest(text) {
   const raw = String(text ?? "");
   let match;
@@ -1838,6 +1871,7 @@ export function inventoryRequest(text) {
   if ((match = raw.match(/^💰 buys (.+) for (\d+) gp$/u))) return { kind: "buy", item: match[1].trim(), gold: Number(match[2]) };
   if ((match = raw.match(/^💰 sells (.+) for (\d+) gp$/u))) return { kind: "sell", item: match[1].trim(), gold: Number(match[2]) };
   if ((match = raw.match(/^💰 (pays|gets) (\d+) gp$/u))) return { kind: match[1] === "pays" ? "pay" : "get", gold: Number(match[2]) };
+  if ((match = raw.match(/^📜 .* 🎁 (.+)$/u))) return { kind: "sidequest", ...sideQuestReward(match[1]) };
   return null;
 }
 // Applies one request from `who` (a party member's name) to the party's
@@ -1880,6 +1914,11 @@ function changeInventory(party, who, request) {
     me.moves = taken.moves;
     to.moves = addItem(to.moves, request.item, taken.detail);
     return { party: next, note: short(who) + " gave " + request.item + " to " + short(to.name) + "." };
+  }
+  if (request.kind === "sidequest") {
+    me.moves = setGold(me.moves, gold + request.gold);
+    if (request.item) me.moves = addItem(me.moves, request.item);
+    return { party: next, note: short(who) + " brought back " + [request.gold ? request.gold + " gp" : "", request.item].filter(Boolean).join(" and ") + " from a side quest." };
   }
   if (request.kind === "buy") {
     if (request.gold > gold) return { party: null, note: short(who) + " can't afford " + request.item + " (" + request.gold + " gp, has " + gold + ")." };

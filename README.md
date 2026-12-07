@@ -21,6 +21,7 @@ The app uses the UFC Picked Fight visual system: near-black cards, red primary a
 - **Scene:** the DM's current scene, *Since then* (players' actions, newest first), earlier updates, and *What is <character> doing?* (the button says who you're posting as; a counter appears near the 1000-character limit, `supabase/migrations/0016_dnd_longer_actions.sql`). On the DM's phone, posts that arrived while an update was being written stay in *Since then*, marked "posted while you were writing", until the next update. The DM's *Transcript and manual updates* box remembers whether it was open.
 - **Moves ("What can I do?"):** quick ideas from your sheet first (labeled *From your sheet*), then Ask Claude underneath (labeled *Claude reads the whole story*). When Claude is off, one line says so instead of a missing tab.
 - **Sheet:** roll tiles (tap one to roll it), the full character sheet, D&D basics, and copy-to-AI-chat.
+- **📜 Side quest** (Sheet tab, hosted): between game nights each player gets one short solo quest a week for their character: three scenes, a choice after the first two (or type your own), written by Claude to fit the campaign. What they bring back (up to 50 gp and a minor item) goes on the sheet, and the AI DM picks up the lead at the next game.
 - **Combat** (only during a fight): initiative order, whose turn it is, and enemies as Healthy, Bloodied, or Down.
 - **DM** (host only): microphone, manual updates, the encounter tracker, actions for each character, character sheet editor, campaign history, and end table.
 

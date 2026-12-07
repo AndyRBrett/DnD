@@ -17,8 +17,9 @@ import { conditions as CONDITIONS } from "./rules.js";
 
 // Lines the AI DM's own turn posts under a character (a roll request, a find):
 // not the players acting (the same test as the app's dmMadePost). Inspiration
-// ballots and uses ("⭐ ") aren't the story either.
-export const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ )/u.test(String(action?.text ?? ""));
+// ballots and uses ("⭐ ") aren't the story either, and neither is a side
+// quest a player finished between game nights ("📜 ").
+export const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 )/u.test(String(action?.text ?? ""));
 // Something a character tried, as opposed to the app's own lines.
 export const declaredPost = action => /^[\p{L}"“'(]/u.test(String(action?.text ?? "")) && !/^is (no longer )?concentrating/i.test(String(action?.text ?? ""));
 
