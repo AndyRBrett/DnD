@@ -390,13 +390,16 @@ function hostedBackend({ url, anonKey }) {
     },
     // A side quest between game nights (dnd-advise, mode "sidequest"): step
     // "get" reads this week's quest (free), "start" opens it, "choose" plays
-    // the next scene. Returns { quest, next } (next: when next week's opens).
+    // the next scene, "post" claims the finished quest for the table once for
+    // all devices (won: true when this caller should post it) and "unpost"
+    // gives that claim back. Returns { quest, next } (next: when next week's
+    // opens).
     async sideQuest(code, character, step, choice = "", journal = "") {
       const { response, data } = await timedFetch(url + "/functions/v1/dnd-advise", {
         method: "POST",
         headers: { apikey: anonKey, Authorization: "Bearer " + await token(), "content-type": "application/json" },
         body: JSON.stringify({ code, mode: "sidequest", character, step, choice, journal })
-      }, step === "get" ? TIMEOUTS.read : TIMEOUTS.claude);
+      }, ["get", "post", "unpost"].includes(step) ? TIMEOUTS.read : TIMEOUTS.claude);
       if (!response.ok) throw failure(data?.error ?? data?.message, response.status);
       return data;
     },

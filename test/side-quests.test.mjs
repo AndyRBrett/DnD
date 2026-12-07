@@ -96,5 +96,22 @@ test("the hosted side quest: a live table, the player's own character, a row a w
   assert.match(sql, /references public\.dnd_rooms\(code\) on delete cascade/);
   const app = await read("src/app.js");
   assert.match(app, /return Boolean\(backend\.sideQuest\) && index !== null/, "no card without the hosted server");
-  assert.match(app, /storage\.get\(sideQuestPosted\(data\)\) === "1"\) return;/, "posted once from this phone");
+  // Codex review on #193: one post for every device, under the quest's character,
+  // and a failed save is an error, not a success.
+  assert.match(body, /if \(!after\) throw new AdviceError/, "an unsaved scene goes through the error path");
+  assert.ok(!/view\(after \?\?/.test(body), "no success from an unsaved scene");
+  assert.match(body, /step === "post" \? "&posted_at=is\.null"/, "the table post is claimed once on the server");
+  assert.match(body, /won: step === "post" && claimed\.length > 0/);
+  assert.match(edge, /\["get", "start", "choose", "post", "unpost"\]\.includes/);
+  assert.match(sql, /posted_at timestamptz/);
+  assert.match(sql, /add column if not exists posted_at timestamptz;/);
+  assert.ok(!/sideQuestPosted|dnd-sidequest-posted/.test(app), "no per-browser marker");
+  const post = app.slice(app.indexOf("async function postSideQuest"), app.indexOf('$("sq-start").onclick'));
+  assert.match(post, /const index = data\?\.character;/, "posts as the character who played the quest");
+  assert.ok(!/myIndex\(\)/.test(post), "not whichever character is picked now");
+  assert.ok(post.indexOf('"post"') < post.indexOf("backend.postAction(room"), "claims before posting");
+  assert.match(post, /if \(claim\.won\)/);
+  assert.match(post, /if \(claimed && !posted\)[\s\S]*"unpost"/, "a failed post gives the claim back");
+  assert.match(app, /sideQuest\.data = \{ \.\.\.data, character: index \};/);
+  assert.match(app, /!quest\.posted && backend\.postAction/);
 });

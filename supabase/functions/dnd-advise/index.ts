@@ -77,7 +77,7 @@ Deno.serve(async req => {
   if (input.mode === SIDE_QUEST_MODE) {
     const who = Number(input.character);
     if (!code || !Number.isInteger(who) || who < 0 || who > 7) return reply({ error: "Invalid request." }, 400);
-    const step = ["get", "start", "choose"].includes(input.step as string) ? input.step as string : "get";
+    const step = ["get", "start", "choose", "post", "unpost"].includes(input.step as string) ? input.step as string : "get";
     const choice = typeof input.choice === "string" ? input.choice.replace(/\s+/g, " ").trim().slice(0, 200) : "";
     return await answerSideQuest(req, reply, code, who, step, choice, typeof input.journal === "string" ? input.journal.slice(0, 600) : "");
   }
@@ -267,7 +267,7 @@ async function answerQuestion(req: Request, reply: (body: unknown, status?: numb
 const SIDE_TABLE_WEEK = 8;
 const SIDE_DAY_LIMIT = 150;
 type SideStep = { scene: string; choices: string[]; picked?: string };
-type SideRow = { id: number; user_id: string; title: string; steps: SideStep[]; outcome: Record<string, unknown> | null; busy_until: string | null };
+type SideRow = { id: number; user_id: string; title: string; steps: SideStep[]; outcome: Record<string, unknown> | null; busy_until: string | null; posted_at: string | null };
 
 async function answerSideQuest(req: Request, reply: (body: unknown, status?: number) => Response, code: string, character: number, step: string, choice: string, journal: string) {
   const roomResponse = await fetch(SUPABASE_URL + "/rest/v1/rpc/dnd_room_v2", {
@@ -284,14 +284,29 @@ async function answerSideQuest(req: Request, reply: (body: unknown, status?: num
   const week = sideQuestWeek();
   const next = sideQuestNext(week);
   const table = SUPABASE_URL + "/rest/v1/dnd_side_quests";
-  const fields = "select=id,user_id,title,steps,outcome,busy_until";
+  const fields = "select=id,user_id,title,steps,outcome,busy_until,posted_at";
   const read = async (): Promise<SideRow | null> => {
     const response = await fetch(table + "?" + fields + "&code=eq." + code + "&character_index=eq." + character + "&week=eq." + week, { headers: service });
     const rows = response.ok ? await response.json() : [];
     return rows[0] ?? null;
   };
-  const view = (row: SideRow | null) => row ? { title: row.title, steps: row.steps, outcome: row.outcome, mine: row.user_id === uid } : null;
+  const view = (row: SideRow | null) => row ? { title: row.title, steps: row.steps, outcome: row.outcome, mine: row.user_id === uid, posted: Boolean(row.posted_at) } : null;
   let quest = await read();
+  // Posting the finished quest to the table: "post" claims it once for every
+  // device (won: true only for the caller that should post the line), and
+  // "unpost" gives the claim back when that post failed, so it can be retried.
+  if (step === "post" || step === "unpost") {
+    if (!quest?.outcome) return reply({ error: "Finish the side quest first." }, 409);
+    if (quest.user_id !== uid) return reply({ error: "Only the player who went on this side quest can add it to the table." }, 403);
+    const claim = await fetch(table + "?" + fields + "&id=eq." + quest.id + "&user_id=eq." + uid + (step === "post" ? "&posted_at=is.null" : "&posted_at=not.is.null"), {
+      method: "PATCH",
+      headers: { ...service, "Content-Type": "application/json", Prefer: "return=representation" },
+      body: JSON.stringify({ posted_at: step === "post" ? new Date().toISOString() : null })
+    });
+    if (!claim.ok) return reply({ error: "Couldn't reach the side quest. Try again." }, 502);
+    const claimed = await claim.json();
+    return reply({ quest: view(claimed[0] ?? await read()), next, won: step === "post" && claimed.length > 0 });
+  }
   // A quest whose first scene never came back (a call cut off) can be started again.
   if (step === "get" || (step === "start" && quest?.steps.length) || quest?.outcome) return reply({ quest: view(quest), next });
   if (!quest) {
@@ -351,8 +366,11 @@ async function answerSideQuest(req: Request, reply: (body: unknown, status?: num
       headers: { ...service, "Content-Type": "application/json", Prefer: "return=representation" },
       body: JSON.stringify({ title: row.title || scene.title, steps, outcome, busy_until: null, updated_at: new Date().toISOString() })
     });
-    const after = saved.ok ? (await saved.json())[0] : null;
-    return reply({ quest: view(after ?? { ...row, title: row.title || scene.title, steps, outcome }), next });
+    // Only a scene that was saved counts: otherwise the catch below gives the
+    // quest back (or clears an empty one) and the player can try again.
+    const after = saved.ok ? (await saved.json())[0] as SideRow | undefined : undefined;
+    if (!after) throw new AdviceError("Couldn't save the side quest. Try again.");
+    return reply({ quest: view(after), next });
   } catch (error) {
     await tokens.flush();
     // A quest that never got its first scene doesn't use up the week.

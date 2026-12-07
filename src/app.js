@@ -1590,9 +1590,8 @@ $("inv-pay").onclick = () => {
 // a choice after the first two. The finished quest goes to the table as one
 // story line (sideQuestLine) whose 🎁 part the host's phone puts on the
 // sheet, like any 💰 or 🎒 line. Read again at most once a minute.
-const sideQuest = { key: "", data: null, at: 0, busy: false };
+const sideQuest = { key: "", data: null, at: 0, busy: false, posting: false };
 const sideQuestKey = () => room + ":" + $("character").value;
-const sideQuestPosted = data => "dnd-sidequest-posted:" + room + ":" + $("character").value + ":" + data.next;
 const sideQuestShown = () => {
   const index = myIndex();
   return Boolean(backend.sideQuest) && index !== null && Boolean(state?.party?.[index]) && !ended && !boardMode;
@@ -1604,7 +1603,8 @@ async function loadSideQuest() {
   sideQuest.key = key;
   sideQuest.at = Date.now();
   try {
-    sideQuest.data = await backend.sideQuest(room, myIndex(), "get");
+    const index = myIndex();
+    sideQuest.data = { ...await backend.sideQuest(room, index, "get"), character: index };
   } catch {
     sideQuest.data = null; // also while Claude is off on the server: no card
   }
@@ -1636,7 +1636,8 @@ function drawSideQuest() {
   $("sq-own").hidden = !playing;
   $("sq-start").hidden = Boolean(quest && (steps.length || !quest.mine));
   $("sq-start").disabled = sideQuest.busy;
-  $("sq-post").hidden = !(outcome && quest.mine && backend.postAction && storage.get(sideQuestPosted(data)) !== "1");
+  $("sq-post").hidden = !(outcome && quest.mine && !quest.posted && backend.postAction);
+  $("sq-post").disabled = sideQuest.posting;
   const next = new Date(Number(data.next)).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
   $("sq-next").textContent = quest && !quest.mine && !outcome ? "Someone else at the table is playing " + who + "'s side quest this week."
     : outcome ? "The next one opens " + next + "." : "";
@@ -1651,7 +1652,7 @@ async function sideQuestStep(step, choice = "") {
   drawSideQuest();
   try {
     const data = await backend.sideQuest(room, index, step, choice, sideQuestJournal());
-    sideQuest.data = data;
+    sideQuest.data = { ...data, character: index };
     sideQuest.key = room + ":" + index;
     sideQuest.at = Date.now();
     $("sq-status").textContent = "";
@@ -1661,22 +1662,39 @@ async function sideQuestStep(step, choice = "") {
   }
   sideQuest.busy = false;
   drawSideQuest();
-  if (sideQuest.data?.quest?.outcome && sideQuest.data.quest.mine) postSideQuest();
+  if (sideQuest.data?.quest?.outcome && sideQuest.data.quest.mine && !sideQuest.data.quest.posted) postSideQuest();
 }
-// Once per quest from this phone; the button tries again if it failed.
+// Once per quest, whichever of the player's devices gets there first: the
+// server hands out one claim ("post"), and only the winner posts the line,
+// as the character who went on the quest (captured when it was read). A
+// failed post gives the claim back ("unpost") so the button can try again.
 async function postSideQuest() {
   const data = sideQuest.data;
-  const index = myIndex();
-  if (!data?.quest?.outcome || !data.quest.mine || index === null || !backend.postAction || storage.get(sideQuestPosted(data)) === "1") return;
+  const index = data?.character;
+  if (sideQuest.posting || !data?.quest?.outcome || !data.quest.mine || data.quest.posted || !Number.isInteger(index) || !backend.postAction) return;
+  sideQuest.posting = true;
+  drawSideQuest();
+  let claimed = false;
+  let posted = false;
   try {
-    await backend.postAction(room, index, sideQuestLine(data.quest.title, data.quest.outcome));
-    storage.set(sideQuestPosted(data), "1");
-    const found = data.quest.outcome.gold > 0 || data.quest.outcome.item;
-    $("sq-status").textContent = "Added to the table." + (found && !isHost ? " The DM's phone puts what you found on your sheet." : "");
-    await sync();
+    const claim = await backend.sideQuest(room, index, "post");
+    if (sideQuest.data === data) sideQuest.data = { ...claim, character: index };
+    if (claim.won) {
+      claimed = true;
+      await backend.postAction(room, index, sideQuestLine(data.quest.title, data.quest.outcome));
+      posted = true;
+      const found = data.quest.outcome.gold > 0 || data.quest.outcome.item;
+      $("sq-status").textContent = "Added to the table." + (found && !isHost ? " The DM's phone puts what you found on your sheet." : "");
+      await sync();
+    }
   } catch (error) {
+    if (claimed && !posted) {
+      const back = await backend.sideQuest(room, index, "unpost").catch(() => null);
+      if (back && sideQuest.data?.character === index) sideQuest.data = { ...back, character: index };
+    }
     $("sq-status").textContent = "Couldn't add it to the table: " + error.message;
   }
+  sideQuest.posting = false;
   drawSideQuest();
 }
 $("sq-start").onclick = () => sideQuestStep("start");
