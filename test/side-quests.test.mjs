@@ -73,7 +73,7 @@ test("a side quest line isn't acting at the table: the AI DM doesn't take a turn
   assert.equal(storyReady({ room, mark: { after: 0 } }).go, false);
   assert.equal(storyReady({ room: { ...room, actions: [{ ...post, text: "I open the door." }] }, mark: { after: 0 } }).go, true, "a real move still would");
   const app = await read("src/app.js");
-  assert.ok(app.includes("const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 )/u.test(String(action.text));"), "the host screen's test matches the server's");
+  assert.ok(app.includes("const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 |🌀 Twist: )/u.test(String(action.text));"), "the host screen's test matches the server's");
   assert.match(aiDmSystem, /A player line that starts with 📜 is a side quest/);
 });
 

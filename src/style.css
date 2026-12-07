@@ -926,6 +926,28 @@ body.in-combat .card-link{display:block}
 .effect-timers li.is-ending,.board-effects li.is-ending{border-color:var(--red);background:rgba(229,57,53,.15)}
 .board-effects{justify-content:center;margin:6px 0 10px}
 .board-effects li{font-size:clamp(.8rem,1.2vw,1.05rem)}
+
+/* Clocks: pies that fill segment by segment (journal and TV). */
+.clock-pie{--size:6;--filled:0;--ink:var(--red);display:inline-block;flex:none;width:2.2em;height:2.2em;border-radius:50%;border:2px solid var(--ink);
+  background:conic-gradient(var(--ink) 0 calc(var(--filled) / var(--size) * 360deg),transparent 0),
+    repeating-conic-gradient(from 0deg,transparent 0 calc(360deg / var(--size) - 2deg),rgba(255,255,255,.35) 0 calc(360deg / var(--size)));
+  background-blend-mode:normal;transition:background .6s ease}
+.clock-pie.is-progress{--ink:var(--gold)}
+.journal-clocks{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:8px}
+.journal-clocks li{display:flex;align-items:center;gap:10px}
+.journal-clocks li > span{flex:1}
+.journal-clocks button{min-height:0;padding:4px 10px;font-size:.85rem}
+.journal-clocks li.is-full > span{font-weight:700}
+.board-clocks{list-style:none;margin:6px 0 10px;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:14px}
+.board-clocks li{display:flex;align-items:center;gap:10px;font-size:clamp(.9rem,1.4vw,1.25rem);padding:6px 14px 6px 8px;border-radius:999px;background:rgba(0,0,0,.45);border:1px solid var(--gold-border)}
+.board-clocks .clock-pie{width:clamp(28px,3vw,48px);height:clamp(28px,3vw,48px)}
+.board-clocks li.is-ticked{animation:clock-tick 1.2s ease-out 2}
+.board-clocks li.is-full{border-color:var(--red);box-shadow:0 0 18px rgba(229,57,53,.6)}
+.board-clocks li.is-full.is-progress{border-color:var(--gold);box-shadow:0 0 18px rgba(255,200,80,.6)}
+@keyframes clock-tick{0%{transform:scale(1)}30%{transform:scale(1.12)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion: reduce){.board-clocks li.is-ticked{animation:none}.clock-pie{transition:none}}
+.twist summary{cursor:pointer;font-weight:600}
+.twist textarea{width:100%}
 .board-zones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px auto 4px;max-width:900px;width:100%}
 .board-zone{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;border:1px solid var(--border2);border-radius:12px;background:color-mix(in srgb,var(--card) 70%,transparent)}
 .board-zone b{font:700 clamp(.7rem,1vw,.9rem)/1 var(--font-display);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}

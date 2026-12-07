@@ -631,7 +631,24 @@ export function inspirationWinners(text, names = []) {
   if (head === raw.slice(INSPIRE_WON.length)) return [];
   return names.filter(name => new RegExp("(^|[\\s,!])" + short(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?=$|[\\s,])", "i").test(head));
 }
-export const useInspiration = (what = "") => INSPIRE_USED + " for advantage" + (voteClean(what) ? " on " + voteClean(what).slice(0, 40) : "") + ".";
+// tag: a few letters this device picks, so two devices spending the same
+// award can tell whose use came first (inspirationSpender). The story shows
+// the line without it (inspireShown).
+export const useInspiration = (what = "", tag = "") => INSPIRE_USED + " for advantage" + (voteClean(what) ? " on " + voteClean(what).slice(0, 40) : "") + "."
+  + (/^[a-z0-9]{4,12}$/.test(tag) ? " · use " + tag : "");
+const USE_TAG = / · use ([a-z0-9]{4,12})$/;
+export const inspireShown = text => String(text ?? "").startsWith(INSPIRE_USED) ? String(text).replace(USE_TAG, "") : String(text ?? "");
+// Which use spent the latest award: the first use (by post id) after it.
+// Returns { tag, id } or null. A second device that posted a use for the same
+// award comes after it, so it gets no advantage.
+export function inspirationSpender(scenes, actions, name, names = [name]) {
+  if (!name) return null;
+  const won = Math.max(0, ...(scenes ?? []).filter(scene => inspirationWinners(scene.text, names).some(winner => sameName(winner, name))).map(scene => Number(scene.created) || 0));
+  if (!won) return null;
+  const first = (actions ?? []).filter(action => sameName(action.name, name) && String(action.text).startsWith(INSPIRE_USED) && (Number(action.created) || 0) > won)
+    .sort((a, b) => Number(a.id) - Number(b.id))[0];
+  return first ? { id: first.id, tag: String(first.text).match(USE_TAG)?.[1] ?? "" } : null;
+}
 // Whether this character holds Inspiration now: won after they last used it.
 // (5e: you have it or you don't; a second win doesn't stack.)
 export function inspirationHeld(scenes, actions, name, names = [name]) {

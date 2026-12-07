@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -15,7 +15,7 @@ import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -790,7 +790,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   step(() => { if (!previousCached && playsHere()) checkOpportunities(fresh); });
   step(() => { if (!previousCached && playsHere()) checkReactionAsks(fresh); });
   step(() => { if (!boardMode) popStatusChanges(fresh, cached); });
-  step(() => { if (!boardMode && !cached && (!previous || scenesChanged)) loadJournal(); });
+  step(() => { if (!cached && (!previous || scenesChanged)) loadJournal(); });
   step(() => { if (!cached) { rememberEffects(fresh); catchUpEffects(); } });
   step(() => { if (!cached && fresh.combat) loadMap(); else if (!fresh.combat && Object.keys(mapTokens).length) { mapTokens = {}; mapPick = null; } });
   step(() => { if (!cached && asHost) applyInventoryRequests(fresh).then(() => drawInventory()); });
@@ -802,7 +802,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   step(() => { if (asHost && $("npc").open) drawNpc(); });
   step(() => { if (asHost && $("riddle").open) drawRiddle(); });
   step(() => { if (asHost && $("vote").open) drawVoteHost(); });
-  step(() => { if (!boardMode) { drawBallot(); drawInspiration(); } });
+  step(() => { if (!boardMode) { drawBallot(); drawInspiration(); drawTwist(); } });
   step(() => { if (asHost) { drawFlourish(); if ($("loot").open) drawLootForm(); if ($("whisper").open) drawWhisperForm(); } });
   step(() => { if (boardMode) drawBoardMood(cached); else { drawMoodBar(); drawSecrets(cached); } });
   step(() => drawInventory());
@@ -2082,7 +2082,8 @@ function openStoryEditor(container, entry) {
 function drawStory() {
   const latest = myScene();
   // Inspiration ballots are secret: the TV shows how many are in, not who.
-  const actions = (state.actions ?? []).filter(action => !parseBallot(action.text)).map(action => ({ ...action, kind: "action" }));
+  // Plot twists are secret too: only the AI DM (or a human DM's phone) reads them.
+  const actions = (state.actions ?? []).filter(action => !parseBallot(action.text) && !isTwistPost(action.text)).map(action => ({ ...action, text: inspireShown(action.text), kind: "action" }));
   // DM only: posts that came in while the latest update was being written.
   const over = isHost ? readJson(writtenOverKey(), null) : null;
   const previous = state.scenes[state.scenes.indexOf(latest) - 1];
@@ -3954,8 +3955,10 @@ async function loadJournal() {
     journal = data === null ? null : cleanJournal(data);
   } catch { /* keep what this phone has */ }
   drawJournal();
+  if (boardMode) drawBoardClocks();
 }
-setInterval(() => { if (!document.hidden && state && !boardMode) loadJournal(); }, 30000);
+// The TV reads the journal too, for the clocks (every 15 seconds while shown).
+setInterval(() => { if (!document.hidden && state && (boardMode || Date.now() - journalAt >= 30000)) loadJournal(); }, 15000);
 async function saveJournal(next) {
   journal = cleanJournal(next);
   drawJournal();
@@ -3967,7 +3970,7 @@ async function saveJournal(next) {
   }
 }
 function drawJournal() {
-  const empty = !journal || (!journal.quests.length && !journal.npcs.length && !journal.nemesis);
+  const empty = !journal || (!journal.quests.length && !journal.npcs.length && !journal.nemesis && !journal.clocks?.length);
   $("journal").hidden = !journal || (empty && !isHost) || ended;
   if ($("journal").hidden) return;
   $("journal-quest-form").hidden = !isHost;
@@ -3999,6 +4002,69 @@ function drawJournal() {
     return item;
   }) : [element("li", "fineprint", "Nobody yet.")]));
   drawNemesis(remove);
+  drawClocks();
+}
+// ── Clocks in the journal: everyone sees the pies; the host ticks them by
+// hand, adds one or clears one. The AI DM ticks them on its turns. ──
+const clockPie = clock => {
+  const pie = element("i", "clock-pie" + (clock.kind === "progress" ? " is-progress" : ""));
+  pie.style.setProperty("--size", String(clock.size));
+  pie.style.setProperty("--filled", String(clock.filled));
+  pie.setAttribute("aria-hidden", "true");
+  return pie;
+};
+function drawClocks() {
+  const clocks = cleanClocks(journal?.clocks);
+  $("journal-clocks-box").hidden = !clocks.length && !isHost;
+  $("journal-clock-form").hidden = !isHost || clocks.length >= CLOCKS_MAX;
+  if (!clocks.length) {
+    $("journal-clocks").replaceChildren(element("li", "fineprint", "No clocks running."));
+    return;
+  }
+  const tick = (clock, by) => saveJournal({ ...journal, clocks: mergeClocks(journal.clocks, [{ name: clock.name, tick: by }]).clocks });
+  $("journal-clocks").replaceChildren(...clocks.map(clock => {
+    const item = element("li", clockFull(clock) ? "is-full" : "");
+    item.append(clockPie(clock), element("span", "", clockLabel(clock) + (clockFull(clock) ? (clock.kind === "progress" ? " · done!" : " · it happens!") : "")));
+    if (isHost) {
+      const button = (text, label, onclick) => {
+        const node = element("button", "secondary", text);
+        node.type = "button";
+        node.setAttribute("aria-label", label);
+        node.onclick = onclick;
+        return node;
+      };
+      item.append(button("−", "Take a segment off " + clock.name, () => tick(clock, -1)),
+        button("+", "Fill a segment of " + clock.name, () => tick(clock, 1)),
+        button("✕", "Clear " + clock.name, () => saveJournal({ ...journal, clocks: journal.clocks.filter(other => other.id !== clock.id) })));
+    }
+    return item;
+  }));
+}
+$("journal-clock-form").onsubmit = event => {
+  event.preventDefault();
+  const name = $("journal-clock-name").value.trim();
+  if (!name || !journal) return;
+  $("journal-clock-name").value = "";
+  saveJournal({ ...journal, clocks: mergeClocks(journal.clocks, [{ name, size: Number($("journal-clock-size").value), kind: $("journal-clock-kind").value, tick: 0 }]).clocks });
+};
+// The TV: the clocks under the story; a tick makes its pie pulse.
+let boardClocksSeen = null;
+function drawBoardClocks() {
+  const list = $("board-clocks");
+  const clocks = ended ? [] : cleanClocks(journal?.clocks);
+  list.hidden = !clocks.length;
+  const before = boardClocksSeen ?? new Map();
+  const now = new Map(clocks.map(clock => [clock.id, clock.filled]));
+  const key = clocks.map(clock => clock.id + ":" + clock.filled + "/" + clock.size + clock.name).join("|");
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  list.replaceChildren(...clocks.map(clock => {
+    const item = element("li", [clockFull(clock) ? "is-full" : "", clock.kind === "progress" ? "is-progress" : "",
+      boardClocksSeen && before.get(clock.id) !== clock.filled ? "is-ticked" : ""].filter(Boolean).join(" "));
+    item.append(clockPie(clock), element("span", "", clock.name + " · " + clock.filled + "/" + clock.size));
+    return item;
+  }));
+  boardClocksSeen = now;
 }
 // The nemesis card: who they are, how often they've escaped and what they
 // remember. Players see it once there is one; the host can name one or
@@ -4537,16 +4603,90 @@ $("dice-inspire").onclick = async () => {
   if (index === null || !myInspiration() || !singleD20()) { drawInspireDice(); return; }
   $("dice-inspire").disabled = true;
   try {
-    await backend.postAction(room, index, useInspiration($("dice-for-text").value || dice.label || ""));
+    // Two devices (a phone and a tab) can both still show the star: each tags
+    // its use, and only the first use after the award gets the advantage.
+    const tag = Math.random().toString(36).slice(2, 8).padEnd(4, "0");
+    await backend.postAction(room, index, useInspiration($("dice-for-text").value || dice.label || "", tag));
+    await sync();
+    const me = partyName(index);
+    const whole = inspireLog.room === room;
+    const spender = inspirationSpender(whole ? mergeById(inspireLog.scenes, state.scenes ?? []) : state.scenes ?? [],
+      whole ? mergeById(inspireLog.actions, state.actions ?? []) : state.actions ?? [], me, partyNames());
+    if (spender && spender.tag && spender.tag !== tag) {
+      statusPop("⭐ Your Inspiration was already used on another device, so this roll is normal.", "down", true);
+      return;
+    }
     setDiceMode("advantage");
     previewDice();
     statusPop("⭐ Inspiration used: this roll has advantage.", "gold", true);
-    await sync();
   } catch (error) {
     statusPop("Couldn't use Inspiration: " + error.message, "down", true);
   } finally {
     $("dice-inspire").disabled = false;
     drawInspiration();
+  }
+};
+// ── Plot twists: once a session, a player slips the DM one secret twist.
+// It's a post the story, the TV and every other prompt leave out; the AI DM
+// reads it in TABLE STATE, and a human DM's phone lists it here. Whether this
+// character has used theirs comes from the whole session (the room read only
+// keeps the latest posts), read when the card opens and before sending. ──
+let twistLog = { room: null, actions: [] };
+let twistBusy = false;
+async function twistLoad() {
+  if (!backend.sessionLog) return;
+  const at = room;
+  const log = await backend.sessionLog(at).catch(() => null);
+  if (log && at === room) twistLog = { room: at, actions: log.actions ?? [] };
+}
+const twistActions = () => twistLog.room === room ? mergeById(twistLog.actions, state?.actions ?? []) : state?.actions ?? [];
+function drawTwist() {
+  const box = $("twist");
+  const humanDm = isHost && !aiDmEnabled();
+  const index = myIndex();
+  const me = index !== null ? partyName(index) : null;
+  box.hidden = !state || ended || !votePlay() || (!humanDm && !(me && playsHere()));
+  if (box.hidden) return;
+  const twists = sessionTwists(twistActions(), partyNames());
+  $("twist-dm").hidden = !humanDm;
+  $("twist-form").hidden = humanDm;
+  if (humanDm) {
+    box.querySelector("summary").textContent = "🌀 Secret plot twists from the players (" + twists.length + ")";
+    renderInto($("twist-dm"), twists.length ? twists.map(twist => element("li", "", twist.name.replace(/^The /, "") + ": " + twist.text))
+      : [element("li", "fineprint", "None yet. Each player can send one a session; work it in your own way.")]);
+    return;
+  }
+  box.querySelector("summary").textContent = "🌀 Slip the DM a secret plot twist";
+  const mine = twists.find(twist => twist.name === me);
+  $("twist-text").hidden = Boolean(mine);
+  $("twist-send").hidden = Boolean(mine);
+  $("twist-send").disabled = twistBusy;
+  if (mine) setText("twist-status", "🌀 Your twist is with the DM: “" + mine.text + "” Watch for it.");
+}
+$("twist").ontoggle = () => { if ($("twist").open) twistLoad().then(drawTwist); };
+$("twist-form").onsubmit = async event => {
+  event.preventDefault();
+  const index = myIndex();
+  const text = $("twist-text").value.trim();
+  if (twistBusy || index === null || !text) return;
+  twistBusy = true;
+  drawTwist();
+  try {
+    await twistLoad();
+    if (twistUsed(twistActions(), partyName(index), partyNames())) {
+      setText("twist-status", "You've already sent your twist this session.");
+      return;
+    }
+    await backend.postAction(room, index, twistPost(text.slice(0, TWIST_CHARS)));
+    $("twist-text").value = "";
+    navigator.vibrate?.(25);
+    await sync();
+    await twistLoad();
+  } catch (error) {
+    setText("twist-status", "Your twist didn't go in: " + error.message);
+  } finally {
+    twistBusy = false;
+    drawTwist();
   }
 };
 function popMyInspiration(previous, cached) {
@@ -9809,8 +9949,8 @@ function drawBoard() {
 
   // Moments since the DM's latest post: an attack's call is folded into its
   // hit, an answered roll request into its roll.
-  const actions = (state.actions ?? []).filter(action => (!latest || action.created >= latest.created) && !parseBallot(action.text))
-    .map(action => ({ id: "a" + action.id, at: action.created, name: action.name, raw: String(action.text), moment: boardMoment(action.name, action.text) }))
+  const actions = (state.actions ?? []).filter(action => (!latest || action.created >= latest.created) && !parseBallot(action.text) && !isTwistPost(action.text))
+    .map(action => ({ id: "a" + action.id, at: action.created, name: action.name, raw: String(action.text), moment: boardMoment(action.name, inspireShown(action.text)) }))
     .filter(entry => entry.moment);
   // A roll request closes when its own answer arrives: the same label from
   // the same character, one answer per check or save (as on their phone).
@@ -9875,6 +10015,7 @@ function drawBoard() {
     $("board-effects").hidden = !effects.length;
     renderInto($("board-effects"), effects.map(effect => element("li", effect.left === 1 ? "is-ending" : "", "⏳ " + effectText(effect))));
   } else { $("board-effects").hidden = true; $("board-map").hidden = true; }
+  drawBoardClocks();
   if (combat && !board.combat && !first) boardFlash("ROLL INITIATIVE", "red");
   if (!combat && board.combat && [...board.enemies.values()].length && [...board.enemies.values()].every(status => status === "down")) boardFlash("VICTORY", "gold");
   board.combat = Boolean(combat);
@@ -10835,7 +10976,7 @@ async function aiDmFight(fight) {
 // Lines the AI DM's own turn posts under a character (a roll request, a find):
 // not the players acting, so they never make the autopilot take another turn.
 // Inspiration ballots and uses ("⭐ ") aren't the story either.
-const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 )/u.test(String(action.text));
+const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 |🌀 Twist: )/u.test(String(action.text));
 
 // Loot from a DM turn goes on each character's sheet as a 🎒 line (the
 // host's normal sheet save), so Ask Claude and the AI DM know it's there, and
@@ -10889,7 +11030,8 @@ async function aiDmTurn(steer = "", why = "") {
   try {
     const prevMark = readJson(AI_DM_MARK(), null);
     const tauntReady = nemesisTauntReady(journal, state?.scenes ?? [], state?.combat ?? null);
-    const table = [AI_DM_DIFFICULTIES[aiDmDifficulty()], state.combat ? "" : aiDmSpotlight(), dmTableState(), journal ? journalLines(journal, 1200, tauntReady) : ""].filter(Boolean).join("\n");
+    const twists = twistLines(state.actions ?? [], state.scenes ?? [], partyNames());
+    const table = [AI_DM_DIFFICULTIES[aiDmDifficulty()], state.combat ? "" : aiDmSpotlight(), dmTableState(), twists, journal ? journalLines(journal, 1200, tauntReady) : ""].filter(Boolean).join("\n");
     const turn = await backend.dmAsk(room, "run", steer, table.slice(0, 3000), $("ai-dm-notes").value);
     answered = true;
     turn.narration = tidyModelText(turn.narration) || turn.narration;
@@ -10924,7 +11066,7 @@ async function aiDmTurn(steer = "", why = "") {
       ...(turn.hostNote ? [element("blockquote", "", "Only you see this: " + turn.hostNote)] : []));
     $("ai-dm-out").hidden = false;
     if (turn.loot?.length) await aiDmLoot(turn.loot);
-    if (journal && (turn.journal?.quests?.length || turn.journal?.npcs?.length || turn.journal?.nemesis)) {
+    if (journal && (turn.journal?.quests?.length || turn.journal?.npcs?.length || turn.journal?.nemesis || turn.journal?.clocks?.length)) {
       const merged = mergeJournal(journal, turn.journal);
       if (merged.changed) {
         await saveJournal(merged.journal);

@@ -22,6 +22,8 @@ The app uses the UFC Picked Fight visual system: near-black cards, red primary a
 - **Moves ("What can I do?"):** quick ideas from your sheet first (labeled *From your sheet*), then Ask Claude underneath (labeled *Claude reads the whole story*). When Claude is off, one line says so instead of a missing tab.
 - **Sheet:** roll tiles (tap one to roll it), the full character sheet, D&D basics, and copy-to-AI-chat.
 - **📜 Side quest** (Sheet tab, hosted): between game nights each player gets one short solo quest a week for their character: three scenes, a choice after the first two (or type your own), written by Claude to fit the campaign. What they bring back (up to 50 gp and a minor item) goes on the sheet, and the AI DM picks up the lead at the next game.
+- **🌀 Plot twist** (Scene tab): once a session each player can slip the DM one secret twist from their phone. Nobody else sees it; the AI DM works it into the story its own way (with the AI DM off, the host's phone lists the twists).
+- **⏳ Clocks** (journal and TV): up to four countdowns the table watches fill on the TV, danger ("The ritual completes") or progress ("Win the council over"). The AI DM starts and ticks them on its turns and makes a full one happen; the host can add, tick and clear them. Hosted tables need migration 0045.
 - **Combat** (only during a fight): initiative order, whose turn it is, and enemies as Healthy, Bloodied, or Down.
 - **DM** (host only): microphone, manual updates, the encounter tracker, actions for each character, character sheet editor, campaign history, and end table.
 
