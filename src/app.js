@@ -15,7 +15,7 @@ import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -3955,7 +3955,7 @@ async function loadJournal() {
     journal = data === null ? null : cleanJournal(data);
   } catch { /* keep what this phone has */ }
   drawJournal();
-  if (boardMode) drawBoardClocks();
+  if (boardMode) { drawBoardClocks(); drawBoardFactions(); }
 }
 // The TV reads the journal too, for the clocks (every 15 seconds while shown).
 setInterval(() => { if (!document.hidden && state && (boardMode || Date.now() - journalAt >= 30000)) loadJournal(); }, 15000);
@@ -3970,7 +3970,7 @@ async function saveJournal(next) {
   }
 }
 function drawJournal() {
-  const empty = !journal || (!journal.quests.length && !journal.npcs.length && !journal.nemesis && !journal.clocks?.length);
+  const empty = !journal || (!journal.quests.length && !journal.npcs.length && !journal.nemesis && !journal.clocks?.length && !journal.factions?.length);
   $("journal").hidden = !journal || (empty && !isHost) || ended;
   if ($("journal").hidden) return;
   $("journal-quest-form").hidden = !isHost;
@@ -4003,6 +4003,7 @@ function drawJournal() {
   }) : [element("li", "fineprint", "Nobody yet.")]));
   drawNemesis(remove);
   drawClocks();
+  drawFactions();
 }
 // ── Clocks in the journal: everyone sees the pies; the host ticks them by
 // hand, adds one or clears one. The AI DM ticks them on its turns. ──
@@ -4065,6 +4066,122 @@ function drawBoardClocks() {
     return item;
   }));
   boardClocksSeen = now;
+}
+// ── Faction standing in the journal: everyone sees where the party stands
+// with each group and which favors that has unlocked; a player calls one in
+// from here (a story post the AI DM answers, once a session per favor). The
+// host nudges standing by hand, adds a faction or removes one. The AI DM
+// starts factions and moves standing on its turns. ──
+let favorBusy = false;
+const standingMeter = faction => {
+  const meter = element("span", "standing-meter" + (faction.standing < 0 ? " is-down" : faction.standing > 0 ? " is-up" : ""));
+  meter.setAttribute("aria-hidden", "true");
+  for (let at = STANDING_MIN; at <= STANDING_MAX; at++) {
+    const lit = at !== 0 && (faction.standing > 0 ? at > 0 && at <= faction.standing : at < 0 && at >= faction.standing);
+    meter.append(element("i", [at === 0 ? "is-zero" : "", lit ? "is-lit" : ""].filter(Boolean).join(" ")));
+  }
+  return meter;
+};
+function drawFactions() {
+  const factions = cleanFactions(journal?.factions);
+  $("journal-factions-box").hidden = !factions.length && !isHost;
+  $("journal-faction-form").hidden = !isHost || factions.length >= FACTIONS_MAX;
+  if (!factions.length) {
+    $("journal-factions").replaceChildren(element("li", "fineprint", "No factions yet. Deal with a guild, a temple or a gang and they'll remember you."));
+    return;
+  }
+  const index = myIndex();
+  const me = index !== null ? partyName(index) : null;
+  const canCall = Boolean(me) && votePlay() && playsHere() && !ended;
+  const button = (text, label, onclick, kind = "secondary") => {
+    const node = element("button", kind, text);
+    node.type = "button";
+    node.setAttribute("aria-label", label);
+    node.onclick = onclick;
+    return node;
+  };
+  const nudge = (faction, by) => saveJournal({ ...journal, factions: mergeFactions(journal.factions, [{ name: faction.name, shift: by }]).factions });
+  $("journal-factions").replaceChildren(...factions.map(faction => {
+    const item = element("li", "faction");
+    const head = element("div", "faction-head");
+    head.append(element("strong", "", faction.name), standingMeter(faction), element("span", "faction-word", standingWord(faction.standing)));
+    if (isHost) head.append(button("−", "Lower standing with " + faction.name, () => nudge(faction, -1)),
+      button("+", "Raise standing with " + faction.name, () => nudge(faction, 1)),
+      button("✕", "Remove " + faction.name, event => { if (confirmTap(event.currentTarget, "Remove?")) saveJournal({ ...journal, factions: journal.factions.filter(other => other.id !== faction.id) }); }));
+    item.append(head);
+    if (faction.note) item.append(element("p", "fineprint", faction.note));
+    const open = unlockedFavors(faction).map(favor => favor.tier);
+    const favors = FAVOR_TIERS.filter(tier => faction.perks[tier]).map((tier, at) => {
+      const row = element("li", open.includes(tier) ? "is-open" : "is-locked");
+      const used = open.includes(tier) && favorUsed(twistActions(), faction.name, tier, partyNames());
+      row.append(element("span", "", (open.includes(tier) ? "🔓 " : "🔒 ") + tierWord(tier) + ": " + faction.perks[tier] + (used ? " · called in tonight" : "")));
+      if (canCall && open.includes(tier) && !used) row.append(button("🤝 Call in", "Call in " + faction.name + "'s " + tierWord(tier) + " favor", () => callFavor(faction, tier), "secondary favor-call"));
+      return row;
+    });
+    if (favors.length) {
+      const list = element("ul", "faction-favors");
+      list.append(...favors);
+      item.append(list);
+    }
+    return item;
+  }));
+  setText("journal-faction-status", "");
+}
+async function callFavor(faction, tier) {
+  const index = myIndex();
+  if (favorBusy || index === null) return;
+  favorBusy = true;
+  try {
+    await twistLoad();
+    const now = cleanFactions(journal?.factions).find(each => each.id === faction.id);
+    if (!now || !unlockedFavors(now).some(favor => favor.tier === tier)) {
+      setText("journal-faction-status", "That favor isn't open to the party right now.");
+      return;
+    }
+    if (favorUsed(twistActions(), now.name, tier, partyNames())) {
+      setText("journal-faction-status", "The party already called that favor in this session.");
+      return;
+    }
+    await backend.postAction(room, index, favorPost(now, tier));
+    navigator.vibrate?.(25);
+    statusPop("🤝 " + now.name + " will come through: " + now.perks[tier], "gold", true);
+    await sync();
+    await twistLoad();
+  } catch (error) {
+    setText("journal-faction-status", "Couldn't call in the favor: " + error.message);
+  } finally {
+    favorBusy = false;
+    drawJournal();
+  }
+}
+$("journal-faction-form").onsubmit = event => {
+  event.preventDefault();
+  const name = $("journal-faction-name").value.trim();
+  if (!name || !journal) return;
+  const trusted = $("journal-faction-trusted").value.trim();
+  $("journal-faction-name").value = "";
+  $("journal-faction-trusted").value = "";
+  saveJournal({ ...journal, factions: mergeFactions(journal.factions, [{ name, shift: 0, trusted }]).factions });
+};
+// The TV: where the party stands with each faction, under the clocks; a change
+// makes its badge pulse (gold up, red down).
+let boardFactionsSeen = null;
+function drawBoardFactions() {
+  const list = $("board-factions");
+  const factions = ended ? [] : cleanFactions(journal?.factions);
+  list.hidden = !factions.length;
+  const before = boardFactionsSeen ?? new Map();
+  const key = factions.map(faction => faction.id + ":" + faction.standing + faction.name).join("|");
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  list.replaceChildren(...factions.map(faction => {
+    const was = before.get(faction.id);
+    const moved = boardFactionsSeen && was !== undefined && was !== faction.standing ? (faction.standing > was ? "is-raised" : "is-lowered") : "";
+    const item = element("li", moved);
+    item.append(element("span", "", faction.name), standingMeter(faction), element("span", "faction-word", standingWord(faction.standing)));
+    return item;
+  }));
+  boardFactionsSeen = new Map(factions.map(faction => [faction.id, faction.standing]));
 }
 // The nemesis card: who they are, how often they've escaped and what they
 // remember. Players see it once there is one; the host can name one or
@@ -11042,7 +11159,8 @@ async function aiDmTurn(steer = "", why = "") {
     const prevMark = readJson(AI_DM_MARK(), null);
     const tauntReady = nemesisTauntReady(journal, state?.scenes ?? [], state?.combat ?? null);
     const twists = twistLines(state.actions ?? [], state.scenes ?? [], partyNames());
-    const table = [AI_DM_DIFFICULTIES[aiDmDifficulty()], state.combat ? "" : aiDmSpotlight(), dmTableState(), twists, journal ? journalLines(journal, 1200, tauntReady) : ""].filter(Boolean).join("\n");
+    const favors = favorLines(state.actions ?? [], state.scenes ?? [], journal, partyNames());
+    const table = [AI_DM_DIFFICULTIES[aiDmDifficulty()], state.combat ? "" : aiDmSpotlight(), dmTableState(), twists, favors, journal ? journalLines(journal, 1500, tauntReady) : ""].filter(Boolean).join("\n");
     const turn = await backend.dmAsk(room, "run", steer, table.slice(0, 3000), $("ai-dm-notes").value);
     answered = true;
     turn.narration = tidyModelText(turn.narration) || turn.narration;
@@ -11077,7 +11195,7 @@ async function aiDmTurn(steer = "", why = "") {
       ...(turn.hostNote ? [element("blockquote", "", "Only you see this: " + turn.hostNote)] : []));
     $("ai-dm-out").hidden = false;
     if (turn.loot?.length) await aiDmLoot(turn.loot);
-    if (journal && (turn.journal?.quests?.length || turn.journal?.npcs?.length || turn.journal?.nemesis || turn.journal?.clocks?.length)) {
+    if (journal && (turn.journal?.quests?.length || turn.journal?.npcs?.length || turn.journal?.nemesis || turn.journal?.clocks?.length || turn.journal?.factions?.length)) {
       const merged = mergeJournal(journal, turn.journal);
       if (merged.changed) {
         await saveJournal(merged.journal);

@@ -3,7 +3,7 @@
 // the database has it. Pure functions only (no network, no storage), so the
 // app's tests run them and supabase/functions/dnd-advise/autopilot.js is a
 // copy (npm test checks).
-import { twistLines, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
+import { twistLines, favorLines, FAVOR_MARK, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
   mergeJournal, addressScene, tidyModelText, coinAmount, setGold, readInventory, createEnemies, rollInitiative,
   publicEnemies, combatOrder, isSittingOut, parseAttackAsk, attackVerdictText, parseHitReport, hitHandledText,
   applyHp, enemySave, planTurn, isSaveSpell, swingCount, enemyAttackMode, storyConditions, attackOutcome, acRange,
@@ -22,7 +22,9 @@ import { conditions as CONDITIONS } from "./rules.js";
 // twist a player slipped the AI DM ("🌀 Twist: ", read in TABLE STATE).
 export const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 |🌀 Twist: )/u.test(String(action?.text ?? ""));
 // Something a character tried, as opposed to the app's own lines.
-export const declaredPost = action => /^[\p{L}"“'(]/u.test(String(action?.text ?? "")) && !/^is (no longer )?concentrating/i.test(String(action?.text ?? ""));
+// Calling in a faction's favor ("🤝 Calls in a favor from …") is acting too.
+export const declaredPost = action => (/^[\p{L}"“'(]/u.test(String(action?.text ?? "")) || String(action?.text ?? "").startsWith(FAVOR_MARK))
+  && !/^is (no longer )?concentrating/i.test(String(action?.text ?? ""));
 
 // Re-exported for dnd-advise, so it imports one module.
 export { publicEnemies };
@@ -101,7 +103,8 @@ export function tableText({ room, difficulty = "medium", journal = null, enemies
     spotlight = spotlightLine(here.length >= 2 ? here : names, posts);
   }
   const twists = twistLines(room?.actions ?? [], room?.scenes ?? [], party.map(member => member.name));
-  return [AI_DM_DIFFICULTIES[difficulty] ?? AI_DM_DIFFICULTIES.medium, spotlight, state, twists, journal ? journalLines(journal, 1200, nemesisTauntReady(journal, room?.scenes, combat)) : ""]
+  const favors = favorLines(room?.actions ?? [], room?.scenes ?? [], journal, party.map(member => member.name));
+  return [AI_DM_DIFFICULTIES[difficulty] ?? AI_DM_DIFFICULTIES.medium, spotlight, state, twists, favors, journal ? journalLines(journal, 1500, nemesisTauntReady(journal, room?.scenes, combat)) : ""]
     .filter(Boolean).join("\n").slice(0, 3000);
 }
 
@@ -152,7 +155,7 @@ export function lootPlan(party, loot) {
 
 // The journal after a DM turn's changes (null when nothing changed).
 export function journalAfter(journal, changes) {
-  if (!journal || !(changes?.quests?.length || changes?.npcs?.length || changes?.nemesis || changes?.clocks?.length)) return null;
+  if (!journal || !(changes?.quests?.length || changes?.npcs?.length || changes?.nemesis || changes?.clocks?.length || changes?.factions?.length)) return null;
   const merged = mergeJournal(journal, changes);
   return merged.changed ? merged : null;
 }
