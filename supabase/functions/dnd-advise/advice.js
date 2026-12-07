@@ -768,7 +768,40 @@ export function merchantRequest(apiKey, prompt) {
   };
 }
 // Returns { line } (at most 260 characters) or throws AdviceError.
-export async function readMerchant(response, onUsage = () => {}) {
+export const readMerchant = (response, onUsage = () => {}) => readSpokenLine(response, onUsage, 260);
+
+// ── Talk to an NPC: one spoken reply, in character ──
+// Host only and counted with the DM's tools, like the merchant: it sends only
+// what the host's phone gives it (who the NPC is, what the journal says of
+// them, the scene, the last few lines of this talk and what the player just
+// said out loud), never the session, on the cheap model. The reply is posted
+// as an update, so the TV reads it in the NPC's own voice (cast.js).
+export const NPC_MODE = "npc";
+export const NPC_PROMPT_CHARS = 1500;
+export const npcSystem = [
+  "You voice a non-player character at a live Dungeons & Dragons table. A player has just spoken to them out loud, and your words are read aloud on the table's TV in the NPC's own voice.",
+  "Reply in character with one to three short sentences of spoken dialogue, at most 50 words, matching who the NPC is, and stay consistent with the earlier lines of this talk.",
+  "Keep to what the NPC would know. When asked something they wouldn't know, say so in character. Never invent treasure, rewards, secret plot twists or the result of a roll: the DM decides those. Never speak or act for the player characters.",
+  "Only the NPC's words: no quotation marks, no narration, no stage directions, no emoji."
+].join(" ");
+export function npcRequest(apiKey, prompt) {
+  return {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2026-10-21" },
+    body: JSON.stringify({
+      model: RECAP_MODEL,
+      max_tokens: 300,
+      output_config: { effort: "low" },
+      system: npcSystem,
+      messages: [{ role: "user", content: String(prompt ?? "").slice(0, NPC_PROMPT_CHARS) }]
+    })
+  };
+}
+// Returns { line } (at most 320 characters) or throws AdviceError.
+export const readNpc = (response, onUsage = () => {}) => readSpokenLine(response, onUsage, 320);
+
+// One line of an NPC's speech from Claude's answer, cut at a word to `max`.
+async function readSpokenLine(response, onUsage, max) {
   if (!response.ok) {
     console.error("Claude request failed", response.status, (await response.text()).slice(0, 300));
     throw new AdviceError(response.status === 429 ? "Claude is busy. Try again in a moment." : "Claude could not answer. Try again.");
@@ -778,7 +811,7 @@ export async function readMerchant(response, onUsage = () => {}) {
   const text = (message.content ?? []).filter(block => block.type === "text").map(block => block.text).join(" ")
     .replace(/[\n\r]+/g, " ").replace(/["“”]/g, "").replace(/\s+/g, " ").trim();
   if (message.stop_reason === "refusal" || !text) throw new AdviceError("Claude declined this one.");
-  return { line: text.length > 260 ? text.slice(0, 260).replace(/\s+\S*$/, "") + "…" : text };
+  return { line: text.length > max ? text.slice(0, max).replace(/\s+\S*$/, "") + "…" : text };
 }
 
 // ── Side quests between game nights ──
