@@ -63,7 +63,7 @@ async function askClaude(apiKey, code, character, scenes, party, question = "", 
 // never cached, and counted against the same per-table limit.
 async function dmAsk(request, db, room, code, env, body) {
   if (request.headers.get("x-table-host") !== room.host) return json({ error: "Only the DM can ask this." }, 403);
-  const prompt = typeof body.prompt === "string" ? body.prompt.trim().slice(0, 600) : "";
+  const prompt = typeof body.prompt === "string" ? body.prompt.trim().slice(0, body.mode === NPC_MODE ? NPC_PROMPT_CHARS : 600) : "";
   if (!prompt && !["run", "adventure", "chapter"].includes(body.mode)) {
     return json({ error: body.mode === "enemies" ? "Describe the enemies you want." : body.mode === "character" ? "Describe the character you want." : "Ask the assistant something." }, 400);
   }
@@ -92,6 +92,16 @@ async function dmAsk(request, db, room, code, env, body) {
     try {
       const response = await fetch(CLAUDE_URL, { ...merchantRequest(env.ANTHROPIC_API_KEY, prompt), signal: AbortSignal.timeout(30000) });
       return json(await readMerchant(response, logTokens("merchant")));
+    } catch (error) {
+      if (!(error instanceof AdviceError)) console.error(error);
+      return json({ error: error instanceof AdviceError ? error.message : "Claude could not answer. Try again." }, 502);
+    }
+  }
+  // So does an NPC's answer to a player (Talk to an NPC).
+  if (body.mode === NPC_MODE) {
+    try {
+      const response = await fetch(CLAUDE_URL, { ...npcRequest(env.ANTHROPIC_API_KEY, prompt), signal: AbortSignal.timeout(30000) });
+      return json(await readNpc(response, logTokens("npc")));
     } catch (error) {
       if (!(error instanceof AdviceError)) console.error(error);
       return json({ error: error instanceof AdviceError ? error.message : "Claude could not answer. Try again." }, 502);
@@ -215,7 +225,7 @@ const endpoints = {
   async advise(request, db, room, code, env) {
     if (!env.ANTHROPIC_API_KEY) return json({ error: "Claude suggestions are off on this server." }, 404);
     const body = await request.json();
-    if (DM_TOOL_MODES.includes(body.mode) || body.mode === "run" || body.mode === FLOURISH_MODE || body.mode === MERCHANT_MODE) return await dmAsk(request, db, room, code, env, body);
+    if (DM_TOOL_MODES.includes(body.mode) || body.mode === "run" || body.mode === FLOURISH_MODE || body.mode === MERCHANT_MODE || body.mode === NPC_MODE) return await dmAsk(request, db, room, code, env, body);
     const index = Number(body.character);
     const party = importHistory(JSON.parse(room.party));
     const character = party[index];
