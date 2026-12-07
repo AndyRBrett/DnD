@@ -1044,9 +1044,21 @@ export async function refreshRecap(apiKey, scenes, actions, recap = null, party 
 export const aiDmSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["narration", "to", "rolls", "combat", "loot", "milestone", "journal_quests", "journal_npcs", "nemesis", "clocks", "host_note"],
+  required: ["narration", "to", "rolls", "combat", "loot", "milestone", "journal_quests", "journal_npcs", "nemesis", "clocks", "factions", "host_note"],
   properties: {
     narration: { type: "string" },
+    factions: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["name", "note", "shift", "reason", "friendly", "trusted", "allied"],
+        properties: {
+          name: { type: "string" }, note: { type: "string" }, shift: { type: "integer" }, reason: { type: "string" },
+          friendly: { type: "string" }, trusted: { type: "string" }, allied: { type: "string" }
+        }
+      }
+    },
     clocks: {
       type: "array",
       items: {
@@ -1148,6 +1160,7 @@ export const aiDmSystem = [
   "The party's journal is in TABLE STATE (QUESTS OPEN, QUESTS DONE, NPCS MET): keep names, goals and people consistent with it. journal_quests is usually empty: add a quest (a short title, and a one-line note) when the party takes on a real goal, and repeat an open quest's exact title with done true when they complete it. journal_npcs is usually empty: add someone who matters when the party first meets them (name, one line on who they are or what they want, where), or repeat a known name to update what the party now knows or where they are. Never put secrets the party hasn't learned in the journal: the players read it.",
   "nemesis: the campaign's one recurring villain, who escapes, remembers and comes back stronger. Every field is usually empty (strings \"\", booleans false). When TABLE STATE has no NEMESIS line and the party makes a real enemy who matters (a boss or lieutenant who survives, or a villain they cross), name them once in nemesis.name with a one-line note of what the party knows about them. Once a NEMESIS line is there, put their exact name in nemesis.name whenever you fill any other nemesis field. grudge: one short line when the party does something this villain will remember (\"Oslo burned their ledger\"). If the nemesis drops to 0 HP (Down in TABLE STATE) and it isn't the story's finale, they escape instead of dying, but only when the scene as established leaves them a believable way out (an exit, a spell, minions, a vehicle, a trick the story already set up): narrate the getaway and set escaped true. If the party has cut off every way out (doors barred, surrounded, held, the exits sealed), don't invent one: the party captures or ends them, so set beaten true and narrate that instead. Each time they return, build them stronger: about one CR higher per escape, a new trick, and one more legendary action per escape (up to 3), still fair for THE PARTY. beaten is true only when the party ends them for good. taunt_to and taunt: only when the NEMESIS line says Taunt ready, and only now and then, one or two sentences the nemesis whispers to one character (taunt_to, an exact name from THE PARTY) about something on their Remembers list; the app posts it privately to that player, so never repeat it in narration.",
   "clocks: countdowns the whole table watches on the TV. Usually empty. Start one (a short name for what happens when it fills, like \"The ritual completes\" or \"Reinforcements arrive\"; kind danger, or progress for something the party is working toward, like \"Win the council over\"; size 4 for soon, 6 usually, 8 for slow; tick 0, or how much is already done) when a threat or goal is building over several scenes, at most one new clock a turn and only when TABLE STATE's CLOCKS has fewer than four. Repeat a clock's exact name to tick it: tick 1 (or 2 for a big moment) when time passes, the party is noisy, slow or fails (danger), or makes real headway (progress); -1 when the party sets a danger back. When CLOCKS says FULL, make it happen in this narration, then repeat its name with clear true. Never tick a clock just to tick it: tie each tick to something in the story and mention it.",
+  "factions: the groups whose opinion of the party matters (a guild, a temple, a gang, a noble house, the town watch). Usually empty. Start one (every field filled) only when the party deals with a real group that would remember them, at most one new faction a turn and only while TABLE STATE's FACTIONS has fewer than four: name; note, one line on who they are; shift, where they start (0 usually, 1 or -1 if the first meeting went well or badly); and the three favors they grant as standing rises, each one short concrete line the party can call on: friendly, a small help (cheap passage, a rumor, a safe room for the night); trusted, something real that changes what the party can do (smuggling them past the city gate, hiding them from the watch, a forged pass); allied, a big help (a ship and crew, soldiers for one fight, a seat at their table). To move standing, repeat the faction's exact name with shift 1 when the party helps them or keeps a promise to them, -1 when the party crosses, cheats or shames them, 2 or -2 only for something huge, and reason, a short line naming what the party did; mention the change in narration. Leave note and the favors \"\" when you only move standing: a favor already promised never changes. Most turns move no standing. FAVOR CALLED in TABLE STATE means a player called in a favor their standing has unlocked: the faction delivers it in this narration, as promised, with no roll unless something in the story has changed; never call in a favor for the players. A faction at Hostile or worse works against the party now and then. Standing never decides a roll.",
   "PLOT TWISTS in TABLE STATE are secret ideas the players slipped you, one each a session. Work each new twist into the story your own way within the next few turns: bend it to fit what's established, never let it undo something that already happened, and never let it decide an outcome for a character, a roll or a fight. Don't say it came from a player or name who sent it; reveal it as the world's own surprise. Never repeat a twist word for word.",
   "TABLE STATE may begin with a DIFFICULTY line set by the host: follow it for DCs, how big fights are, how cleverly enemies fight, and how costly failure is.",
   "If HOST SAYS appears, follow that direction for this turn.",
@@ -1246,6 +1259,11 @@ export async function readAiDm(response, party = [], onUsage) {
     size: whole(entry?.size, 4, 8, 6), tick: whole(entry?.tick, -2, 3, 0), clear: entry?.clear === true
   })).filter(entry => entry.name);
   if (clocks.length) journal.clocks = clocks;
+  const factions = (Array.isArray(answer.factions) ? answer.factions : []).slice(0, 4).map(entry => ({
+    name: flat(entry?.name, 60), note: flat(entry?.note, 160), shift: whole(entry?.shift, -2, 2, 0), reason: flat(entry?.reason, 120),
+    friendly: flat(entry?.friendly, 100), trusted: flat(entry?.trusted, 100), allied: flat(entry?.allied, 100)
+  })).filter(entry => entry.name);
+  if (factions.length) journal.factions = factions;
   const taunt = named(foe.taunt_to) && flat(foe.taunt, 240) ? { to: named(foe.taunt_to), text: flat(foe.taunt, 240) } : null;
   return { narration, to: to.length < names.length ? to : [], rolls, combat, loot, milestone: flat(answer.milestone, 200), journal, taunt, hostNote: String(answer.host_note ?? "").trim().slice(0, 800) };
 }

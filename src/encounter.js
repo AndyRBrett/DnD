@@ -1424,7 +1424,8 @@ export function cleanJournal(data) {
     .filter(npc => npc.name).slice(-JOURNAL_NPCS);
   const nemesis = cleanNemesis(data?.nemesis);
   const clocks = cleanClocks(data?.clocks);
-  return { quests, npcs, ...(nemesis ? { nemesis } : {}), ...(clocks.length ? { clocks } : {}) };
+  const factions = cleanFactions(data?.factions);
+  return { quests, npcs, ...(nemesis ? { nemesis } : {}), ...(clocks.length ? { clocks } : {}), ...(factions.length ? { factions } : {}) };
 }
 // ── Clocks: countdowns the whole table watches on the TV ("The ritual
 // completes" 3 of 6). A danger clock fills toward something bad happening;
@@ -1493,6 +1494,142 @@ export function clockLines(journal) {
 }
 // A clock as a pie the TV and the journal draw: segments filled of size.
 export const clockLabel = clock => (clock.kind === "progress" ? "✨ " : "⏳ ") + clock.name + " " + clock.filled + "/" + clock.size;
+
+// ── Faction standing: the groups the party deals with (a guild, a temple, a
+// gang, the town watch) remember them. Standing runs from −3 (sworn enemies)
+// to +3 (allied), and each step up unlocks a favor the faction promised when
+// the party met them: Friendly a small help, Trusted something real (the
+// dockworkers smuggle the party past the city gate), Allied a big one. A
+// player calls a favor in from the journal card with a story post
+// ("🤝 Calls in a favor from …"), once a session per favor, and the AI DM
+// makes it happen. The AI DM starts factions and moves standing on its own
+// turns (no extra Claude call); the host can add, nudge and remove them.
+// Kept in the journal: { id, name, note, standing, perks: { friendly,
+// trusted, allied } }, at most FACTIONS_MAX. ──
+export const FACTIONS_MAX = 4;
+export const STANDING_MIN = -3;
+export const STANDING_MAX = 3;
+const STANDING_WORDS = { "-3": "Sworn enemies", "-2": "Hostile", "-1": "Wary", "0": "Neutral", "1": "Friendly", "2": "Trusted", "3": "Allied" };
+export const FAVOR_TIERS = ["friendly", "trusted", "allied"]; // unlocked at standing 1, 2 and 3
+const TIER_WORD = { friendly: "Friendly", trusted: "Trusted", allied: "Allied" };
+const clampStanding = value => Math.max(STANDING_MIN, Math.min(STANDING_MAX, Math.trunc(Number(value) || 0)));
+export const standingWord = standing => STANDING_WORDS[String(clampStanding(standing))];
+export const tierWord = tier => TIER_WORD[tier] ?? "";
+export function cleanFaction(data) {
+  const name = journalText(data?.name, 60);
+  if (!name) return null;
+  const perks = Object.fromEntries(FAVOR_TIERS.map(tier => [tier, journalText(data?.perks?.[tier], 100)]));
+  return { id: journalId(data?.id), name, note: journalText(data?.note, 160), standing: clampStanding(data?.standing), perks };
+}
+export function cleanFactions(list) {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : []).map(cleanFaction).filter(faction => {
+    if (!faction) return false;
+    const key = journalText(faction.name, 200).toLowerCase().replace(/^the\s+/, "");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(-FACTIONS_MAX);
+}
+// The favors a faction grants the party at its standing now: [{ tier, text }].
+export const unlockedFavors = faction => FAVOR_TIERS.map((tier, index) => ({ tier, text: faction?.perks?.[tier] ?? "", at: index + 1 }))
+  .filter(favor => favor.text && clampStanding(faction?.standing) >= favor.at).map(({ tier, text }) => ({ tier, text }));
+// What a DM turn's factions do: [{ name, note, shift, reason, friendly,
+// trusted, allied }]. A new name starts a faction at its shift (only while
+// there's room); a known name moves by shift (−2 to +2 a turn) and gets any
+// favor it had no words for yet (a favor already promised stays as it was).
+// Returns { factions, changes }.
+export function mergeFactions(current, turn = []) {
+  const factions = cleanFactions(current).map(faction => ({ ...faction, perks: { ...faction.perks } }));
+  const changes = [];
+  for (const entry of (Array.isArray(turn) ? turn : []).slice(0, FACTIONS_MAX)) {
+    const name = journalText(entry?.name, 60);
+    if (!name) continue;
+    const shift = Math.max(-2, Math.min(2, Math.trunc(Number(entry?.shift) || 0)));
+    const reason = journalText(entry?.reason, 120);
+    const offered = Object.fromEntries(FAVOR_TIERS.map(tier => [tier, journalText(entry?.[tier] ?? entry?.perks?.[tier], 100)]));
+    let faction = factions.find(each => sameName(each.name, name));
+    if (!faction) {
+      if (factions.length >= FACTIONS_MAX) continue;
+      faction = cleanFaction({ name, note: entry?.note, standing: shift, perks: offered });
+      factions.push(faction);
+      changes.push("New faction: " + faction.name + " (" + standingWord(faction.standing) + ")");
+      continue;
+    }
+    const note = journalText(entry?.note, 160);
+    if (note && note !== faction.note) faction.note = note;
+    for (const tier of FAVOR_TIERS) if (!faction.perks[tier] && offered[tier]) faction.perks[tier] = offered[tier];
+    const before = faction.standing;
+    const after = clampStanding(before + shift);
+    if (after === before) continue;
+    faction.standing = after;
+    const opened = unlockedFavors(faction).filter(favor => !unlockedFavors({ ...faction, standing: before }).some(old => old.tier === favor.tier));
+    changes.push(faction.name + ": " + standingWord(before) + " → " + standingWord(after) + (reason ? " (" + reason + ")" : "")
+      + (opened.length ? ". Unlocked: " + opened.map(favor => favor.text).join("; ") : ""));
+  }
+  return { factions: cleanFactions(factions), changes };
+}
+// The factions as the AI DM reads them in TABLE STATE.
+export function factionLines(journal) {
+  const factions = cleanFactions(journal?.factions);
+  if (!factions.length) return "";
+  return "FACTIONS (standing −3 to +3; the players see this in the journal):\n" + factions.map(faction => {
+    const open = unlockedFavors(faction);
+    const next = FAVOR_TIERS.find((tier, index) => faction.standing < index + 1 && faction.perks[tier]);
+    return "- " + faction.name + ": " + standingWord(faction.standing) + " (" + signed(faction.standing) + ")" + (faction.note ? ", " + faction.note : "")
+      + (open.length ? ". Favors the party can call in: " + open.map(favor => tierWord(favor.tier) + ": " + favor.text).join("; ") : "")
+      + (next ? ". At " + tierWord(next) + ": " + faction.perks[next] : "")
+      + (faction.standing <= -2 ? ". They work against the party." : "");
+  }).join("\n");
+}
+// A faction's standing as the journal and the TV show it.
+export const factionLabel = faction => "🤝 " + faction.name + " · " + standingWord(faction.standing);
+
+// Calling in a favor: a story post under the character who calls it. One call
+// a session for each favor (by faction and tier), whoever makes it.
+export const FAVOR_MARK = "🤝 Calls in a favor from ";
+export const favorPost = (faction, tier) => FAVOR_MARK + journalText(faction?.name, 60) + " (" + tierWord(tier) + "): " + journalText(faction?.perks?.[tier], 100);
+const FAVOR_POST = /^🤝 Calls in a favor from (.{1,60}?) \((Friendly|Trusted|Allied)\): (.{1,100})$/u;
+export function parseFavor(text) {
+  const found = String(text ?? "").match(FAVOR_POST);
+  return found ? { faction: found[1], tier: found[2].toLowerCase(), text: found[3] } : null;
+}
+// The favors called this session, the first call per favor counts, oldest first.
+export function sessionFavors(actions = [], names = []) {
+  const counted = new Map();
+  for (const action of [...(Array.isArray(actions) ? actions : [])].sort((a, b) => Number(a.id) - Number(b.id))) {
+    const favor = parseFavor(action?.text);
+    if (!favor) continue;
+    const who = names.length ? names.find(name => sameName(name, action.name)) : action.name;
+    const key = journalText(favor.faction, 200).toLowerCase().replace(/^the\s+/, "") + "|" + favor.tier;
+    if (!who || counted.has(key)) continue;
+    counted.set(key, { ...favor, id: action.id, name: who, created: Number(action.created) || 0 });
+  }
+  return [...counted.values()];
+}
+export const favorUsed = (actions, faction, tier, names = []) => sessionFavors(actions, names).some(favor => sameName(favor.faction, faction) && favor.tier === tier);
+// TABLE STATE's favor lines: a favor the AI DM hasn't read yet is due now
+// (only if the journal still has it unlocked); ones it already read are spent.
+// "Read" goes by the last DM turn's action boundary (its mark's `after`), so
+// a favor called while a turn was in flight is still due on the next one;
+// with no mark, by the newest DM update's time.
+export function favorLines(actions = [], scenes = [], journal = null, names = [], after = null) {
+  const favors = sessionFavors(actions, names);
+  if (!favors.length) return "";
+  const factions = cleanFactions(journal?.factions);
+  const open = favor => {
+    const faction = factions.find(each => sameName(each.name, favor.faction));
+    return Boolean(faction) && unlockedFavors(faction).some(each => each.tier === favor.tier);
+  };
+  const lastAt = Math.max(0, ...(Array.isArray(scenes) ? scenes : []).map(scene => Number(scene?.created) || 0));
+  const read = Number(after) > 0 ? favor => Number(favor.id) <= Number(after) : favor => favor.created <= lastAt;
+  const fresh = favors.filter(favor => !read(favor) && open(favor));
+  const older = favors.filter(read);
+  return [
+    ...fresh.map(favor => "FAVOR CALLED: " + favor.name + " calls in " + favor.faction + "'s " + tierWord(favor.tier) + " favor (" + favor.text + "). The faction delivers it in this narration."),
+    ...(older.length ? ["FAVORS ALREADY CALLED THIS SESSION: " + older.map(favor => favor.faction + " (" + tierWord(favor.tier) + ")").join("; ")] : [])
+  ].join("\n");
+}
 
 // ── Plot twists: once a session, each player may slip the AI DM one secret
 // twist from their phone ("🌀 Twist: the innkeeper is the cult's spy"). It's
@@ -1601,7 +1738,7 @@ const sameName = (a, b) => journalText(a, 200).toLowerCase().replace(/^the\s+/, 
 // name). Returns { journal, changed, changes: ["New quest: …", "Updated: …"] }:
 // changed is true whenever anything differs (a note or place too); nothing is
 // removed.
-export function mergeJournal(journal, { quests = [], npcs = [], nemesis = null, clocks = [] } = {}) {
+export function mergeJournal(journal, { quests = [], npcs = [], nemesis = null, clocks = [], factions = [] } = {}) {
   const before = JSON.stringify(cleanJournal(journal));
   const next = cleanJournal(journal);
   const changes = [];
@@ -1646,6 +1783,11 @@ export function mergeJournal(journal, { quests = [], npcs = [], nemesis = null, 
     next.clocks = after.clocks;
     changes.push(...after.changes);
   }
+  if (Array.isArray(factions) && factions.length) {
+    const after = mergeFactions(next.factions, factions);
+    next.factions = after.factions;
+    changes.push(...after.changes);
+  }
   const merged = cleanJournal(next);
   return { journal: merged, changed: JSON.stringify(merged) !== before, changes };
 }
@@ -1656,6 +1798,7 @@ export function journalLines(journal, max = 1400, tauntReady = false) {
   const lines = [
     ...(nemesisLines(journal, tauntReady) ? nemesisLines(journal, tauntReady).split("\n") : []),
     ...(clockLines(journal) ? clockLines(journal).split("\n") : []),
+    ...(factionLines(journal) ? factionLines(journal).split("\n") : []),
     ...(open.length ? ["QUESTS OPEN:", ...open.map(quest => "- " + quest.title + (quest.note ? ": " + quest.note : ""))] : []),
     ...(quests.some(quest => quest.done) ? ["QUESTS DONE: " + quests.filter(quest => quest.done).map(quest => quest.title).join("; ")] : []),
     ...(npcs.length ? ["NPCS MET:", ...npcs.map(npc => "- " + npc.name + (npc.note ? ": " + npc.note : "") + (npc.where ? " (" + npc.where + ")" : ""))] : [])

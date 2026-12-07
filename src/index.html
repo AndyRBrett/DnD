@@ -128,6 +128,7 @@
         <div id="board-map" class="battle-map board-map" hidden aria-label="Battle map"></div>
         <ul id="board-effects" class="board-effects" hidden aria-label="Spells and effects running"></ul>
         <ul id="board-clocks" class="board-clocks" hidden aria-label="Clocks"></ul>
+        <ul id="board-factions" class="board-factions" hidden aria-label="Faction standing"></ul>
         <p id="board-previously" class="board-previously" hidden></p>
         <div id="board-recap" class="board-recap" hidden><p class="board-recap-kicker">Previously on</p><p id="board-recap-title" class="board-recap-title"></p></div>
         <img id="board-picture" class="board-picture" alt="" hidden referrerpolicy="no-referrer">
@@ -318,6 +319,17 @@
               <input id="journal-clock-name" maxlength="60" placeholder="New clock, e.g. The ritual completes" autocomplete="off" aria-label="Clock name">
               <select id="journal-clock-size" aria-label="Segments"><option value="4">4</option><option value="6" selected>6</option><option value="8">8</option></select>
               <select id="journal-clock-kind" aria-label="Kind"><option value="danger">⏳ Danger</option><option value="progress">✨ Progress</option></select>
+              <button type="submit" class="secondary">Add</button>
+            </form>
+          </div>
+          <div id="journal-factions-box" hidden>
+            <h3 class="journal-head">🤝 Factions</h3>
+            <p class="fineprint">Where the party stands with each group. Higher standing unlocks favors you can call in, once a session each.</p>
+            <ul id="journal-factions" class="journal-factions"></ul>
+            <p id="journal-faction-status" class="fineprint" aria-live="polite"></p>
+            <form id="journal-faction-form" class="journal-form" hidden>
+              <input id="journal-faction-name" maxlength="60" placeholder="New faction, e.g. The Dockworkers' Guild" autocomplete="off" aria-label="Faction name">
+              <input id="journal-faction-trusted" maxlength="100" placeholder="Favor at Trusted (optional)" autocomplete="off" aria-label="Favor at Trusted">
               <button type="submit" class="secondary">Add</button>
             </form>
           </div>
