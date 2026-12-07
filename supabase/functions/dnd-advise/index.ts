@@ -12,7 +12,7 @@ import { storyReady, newestActionId, tableText, turnPosts, tauntPost, lootPlan, 
   lairDueUsed, legendaryDueUsed, fightLayout } from "./autopilot.js";
 import { enemyTurnCheck, fightTurnNow, freshFight } from "./encounter.js";
 import { RULES } from "./rules-version.js";
-import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish, MERCHANT_MODE, merchantRequest, readMerchant, readRiddle, readBallad } from "./advice.js";
+import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish, MERCHANT_MODE, merchantRequest, readMerchant, readRiddle, readBallad, SIDE_QUEST_MODE, SIDE_QUEST_STEPS, sideQuestWeek, sideQuestNext, sideQuestPrompt, sideQuestRequest, readSideQuest } from "./advice.js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -52,7 +52,7 @@ Deno.serve(async req => {
   // The server's autopilot (migration 0035's cron job), not a player.
   if (req.headers.get("x-dnd-autopilot")) return await autopilotSweep(req, reply);
 
-  let input: { code?: unknown; character?: unknown; question?: unknown; spent?: unknown; table?: unknown; mode?: unknown; prompt?: unknown; notes?: unknown };
+  let input: { code?: unknown; character?: unknown; question?: unknown; spent?: unknown; table?: unknown; mode?: unknown; prompt?: unknown; notes?: unknown; step?: unknown; choice?: unknown; journal?: unknown };
   try {
     input = await req.json();
   } catch {
@@ -72,6 +72,14 @@ Deno.serve(async req => {
     }
     const notes = typeof input.notes === "string" ? input.notes.slice(0, 3000) : "";
     return await answerDm(req, reply, code, input.mode as string, prompt, typeof input.table === "string" ? input.table.slice(0, 3000) : "", notes);
+  }
+  // A side quest between game nights (any player at the table, for a character).
+  if (input.mode === SIDE_QUEST_MODE) {
+    const who = Number(input.character);
+    if (!code || !Number.isInteger(who) || who < 0 || who > 7) return reply({ error: "Invalid request." }, 400);
+    const step = ["get", "start", "choose"].includes(input.step as string) ? input.step as string : "get";
+    const choice = typeof input.choice === "string" ? input.choice.replace(/\s+/g, " ").trim().slice(0, 200) : "";
+    return await answerSideQuest(req, reply, code, who, step, choice, typeof input.journal === "string" ? input.journal.slice(0, 600) : "");
   }
   const character = Number(input.character);
   if (!code || !Number.isInteger(character) || character < 0 || character > 7) return reply({ error: "Invalid request." }, 400);
@@ -243,6 +251,114 @@ async function answerQuestion(req: Request, reply: (body: unknown, status?: numb
     return reply({ ...advice, sceneId: room.scenes?.at(-1)?.id ?? null, ...(question ? { asked: question } : {}) });
   } catch (error) {
     await tokens.flush();
+    if (!(error instanceof AdviceError)) console.error(error);
+    return reply({ error: error instanceof AdviceError ? error.message : "Claude could not answer. Try again." }, 502);
+  }
+}
+
+// ── Side quests between game nights ──
+// Any player at a live table (dnd_room_v2 with their own token), for a
+// character in the party: one quest a week per character (a row per week in
+// dnd_side_quests, migration 0044), three Claude calls a quest, at most
+// SIDE_TABLE_WEEK quests a table a week and SIDE_DAY_LIMIT calls app-wide a
+// day. Kept apart from the Ask Claude and DM counts. Only the player who
+// started a quest can go on with it. Rewards go on the sheet from the
+// player's phone, through the usual 💰 and 🎒 lines.
+const SIDE_TABLE_WEEK = 8;
+const SIDE_DAY_LIMIT = 150;
+type SideStep = { scene: string; choices: string[]; picked?: string };
+type SideRow = { id: number; user_id: string; title: string; steps: SideStep[]; outcome: Record<string, unknown> | null; busy_until: string | null };
+
+async function answerSideQuest(req: Request, reply: (body: unknown, status?: number) => Response, code: string, character: number, step: string, choice: string, journal: string) {
+  const roomResponse = await fetch(SUPABASE_URL + "/rest/v1/rpc/dnd_room_v2", {
+    method: "POST",
+    headers: { apikey: ANON_KEY, Authorization: req.headers.get("Authorization") ?? "", "Content-Type": "application/json" },
+    body: JSON.stringify({ p_code: code })
+  });
+  const room = await roomResponse.json().catch(() => ({}));
+  if (!roomResponse.ok) return reply({ error: room.message ?? "Could not reach the room." }, roomResponse.status);
+  const member = room.party?.[character];
+  const uid = tokenSubject(req);
+  if (!member || !/^[0-9a-f-]{36}$/.test(uid)) return reply({ error: "Pick a character." }, 400);
+
+  const week = sideQuestWeek();
+  const next = sideQuestNext(week);
+  const table = SUPABASE_URL + "/rest/v1/dnd_side_quests";
+  const fields = "select=id,user_id,title,steps,outcome,busy_until";
+  const read = async (): Promise<SideRow | null> => {
+    const response = await fetch(table + "?" + fields + "&code=eq." + code + "&character_index=eq." + character + "&week=eq." + week, { headers: service });
+    const rows = response.ok ? await response.json() : [];
+    return rows[0] ?? null;
+  };
+  const view = (row: SideRow | null) => row ? { title: row.title, steps: row.steps, outcome: row.outcome, mine: row.user_id === uid } : null;
+  let quest = await read();
+  // A quest whose first scene never came back (a call cut off) can be started again.
+  if (step === "get" || (step === "start" && quest?.steps.length) || quest?.outcome) return reply({ quest: view(quest), next });
+  if (!quest) {
+    if (step !== "start") return reply({ error: "Start this week's side quest first." }, 409);
+  } else {
+    if (quest.user_id !== uid) return reply({ error: "Someone else is playing this character's side quest this week." }, 403);
+    if (quest.steps.length >= SIDE_QUEST_STEPS) return reply({ quest: view(quest), next });
+    if (!choice && quest.steps.length) return reply({ error: "Pick what to do." }, 400);
+    if (!quest.steps.length && step !== "start") return reply({ quest: view(quest), next });
+  }
+
+  const since = encodeURIComponent(new Date(Date.now() - 86400000).toISOString());
+  const calls = await fetch(SUPABASE_URL + "/rest/v1/dnd_ai_tokens?select=id&mode=eq." + SIDE_QUEST_MODE + "&created_at=gte." + since, {
+    headers: { ...service, Prefer: "count=exact", Range: "0-0" }
+  });
+  if (Number((calls.headers.get("content-range") ?? "").split("/")[1]) >= SIDE_DAY_LIMIT) return reply({ error: "Side quests are paused for today. Try again tomorrow." }, 429);
+  const busy = new Date(Date.now() + 90000).toISOString();
+  if (!quest) {
+    const started = await fetch(table + "?" + fields + "&code=eq." + code + "&week=eq." + week, { headers: { ...service, Prefer: "count=exact", Range: "0-0" } });
+    if (Number((started.headers.get("content-range") ?? "").split("/")[1]) >= SIDE_TABLE_WEEK) {
+      return reply({ error: "This table has had its side quests for the week. New ones open Monday." }, 429);
+    }
+    const insert = await fetch(table + "?" + fields, {
+      method: "POST",
+      headers: { ...service, "Content-Type": "application/json", Prefer: "return=representation" },
+      body: JSON.stringify({ code, character_index: character, user_id: uid, week, busy_until: busy })
+    });
+    // Two taps at once: the other one started it.
+    if (insert.status === 409) return reply({ quest: view(await read()), next });
+    if (!insert.ok) return reply({ error: "Couldn't start the side quest. Try again." }, 502);
+    quest = (await insert.json())[0] as SideRow;
+  } else {
+    const claim = await fetch(table + "?" + fields + "&id=eq." + quest.id + "&or=(busy_until.is.null,busy_until.lt." + encodeURIComponent(new Date().toISOString()) + ")", {
+      method: "PATCH",
+      headers: { ...service, "Content-Type": "application/json", Prefer: "return=representation" },
+      body: JSON.stringify({ busy_until: busy })
+    });
+    const claimed = claim.ok ? await claim.json() : [];
+    if (!claimed.length) return reply({ error: "One moment — your side quest is still being written." }, 429);
+    quest = claimed[0] as SideRow;
+  }
+
+  const row = quest as SideRow;
+  const recapRows = await fetch(SUPABASE_URL + "/rest/v1/dnd_recaps?select=text&code=eq." + code, { headers: service })
+    .then(response => response.ok ? response.json() : []).catch(() => []);
+  const last = row.steps.length + 1 === SIDE_QUEST_STEPS;
+  const tokens = tokenLog(code, SIDE_QUEST_MODE);
+  try {
+    const prompt = sideQuestPrompt({ name: member.name, role: member.role, recap: recapRows[0]?.text ?? "", journal, title: row.title, steps: row.steps, choice });
+    const scene = await readSideQuest(await fetch(CLAUDE_URL, { ...sideQuestRequest(ANTHROPIC_API_KEY, prompt), signal: AbortSignal.timeout(60000) }), tokens.onUsage, last);
+    await tokens.flush();
+    const steps = row.steps.map((old, at) => at === row.steps.length - 1 ? { ...old, picked: choice } : old);
+    steps.push({ scene: scene.scene, choices: scene.choices });
+    const outcome = last ? { ending: scene.ending, gold: scene.gold, item: scene.item, lead: scene.lead } : null;
+    const saved = await fetch(table + "?" + fields + "&id=eq." + row.id, {
+      method: "PATCH",
+      headers: { ...service, "Content-Type": "application/json", Prefer: "return=representation" },
+      body: JSON.stringify({ title: row.title || scene.title, steps, outcome, busy_until: null, updated_at: new Date().toISOString() })
+    });
+    const after = saved.ok ? (await saved.json())[0] : null;
+    return reply({ quest: view(after ?? { ...row, title: row.title || scene.title, steps, outcome }), next });
+  } catch (error) {
+    await tokens.flush();
+    // A quest that never got its first scene doesn't use up the week.
+    await fetch(table + "?id=eq." + row.id, row.steps.length
+      ? { method: "PATCH", headers: { ...service, "Content-Type": "application/json" }, body: JSON.stringify({ busy_until: null }) }
+      : { method: "DELETE", headers: service }).catch(() => {});
     if (!(error instanceof AdviceError)) console.error(error);
     return reply({ error: error instanceof AdviceError ? error.message : "Claude could not answer. Try again." }, 502);
   }

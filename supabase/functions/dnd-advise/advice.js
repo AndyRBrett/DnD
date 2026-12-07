@@ -781,6 +781,91 @@ export async function readMerchant(response, onUsage = () => {}) {
   return { line: text.length > 260 ? text.slice(0, 260).replace(/\s+\S*$/, "") + "…" : text };
 }
 
+// ── Side quests between game nights ──
+// One short solo quest a week for each character at a live table, played on
+// the player's phone: three scenes, a choice after each of the first two, and
+// a small reward at the end that goes on their sheet through the usual 💰 and
+// 🎒 lines. It reads only the character, the table's saved recap, the journal
+// the player's phone sends and the quest so far, never the session. The
+// dnd-advise edge function keeps the quest (dnd_side_quests) and its caps.
+export const SIDE_QUEST_MODE = "sidequest";
+export const SIDE_QUEST_STEPS = 3;
+export const SIDE_QUEST_GOLD = 50;
+export const SIDE_QUEST_PROMPT_CHARS = 4000;
+export const sideQuestSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["title", "scene", "choices", "ending", "gold", "item", "lead"],
+  properties: {
+    title: { type: "string" }, scene: { type: "string" }, choices: { type: "array", items: { type: "string" } },
+    ending: { type: "string" }, gold: { type: "integer" }, item: { type: "string" }, lead: { type: "string" }
+  }
+};
+export const sideQuestSystem = [
+  "You run a short solo side quest for one player character of an ongoing Dungeons & Dragons 5th edition campaign. The player plays it alone on their phone between game nights, away from the rest of the party. It has exactly three scenes.",
+  "Scene 1 opens it: a small, self-contained errand, mystery or encounter that fits this character (their class, background and what they care about) and the campaign's world as the recap and journal describe it. Keep the campaign's names and facts consistent.",
+  "scene is what happens, read on a phone: two to four vivid, plain sentences in second person (\"you\"), under 600 characters, with any NPC speech in quotes. Scenes 1 and 2 end at a decision.",
+  "choices: on scenes 1 and 2, exactly three short options (under 80 characters each) that differ in approach (for example bold, careful, clever), each something the character could do. On scene 3, choices is empty. When the player wrote their own choice, follow it charitably as what their character tries, but you decide how it turns out.",
+  "Scene 3 ends the quest: resolve it in two to four sentences that follow from the choices made. Mixed results are fine.",
+  "Keep it low-stakes: the character can be bruised, outwitted or embarrassed, but never killed, maimed, cursed, or left with anything permanent taken. Don't advance or resolve the campaign's main plot, its villains or the fates of NPCs from the journal; a side quest can only hint at them. No dice: decide outcomes from the choices.",
+  "title: a short name for the side quest, set on scene 1 and repeated after.",
+  "On scene 3 only: ending is one sentence for the whole table on what the character did and what came of it, in third person with their name, under 160 characters. gold is 0 to " + SIDE_QUEST_GOLD + " coins found or earned (0 is fine). item is one minor mundane or common item they bring back (a name under 40 characters), or empty; never a magic weapon or armor, nothing rare. lead is one short sentence (under 100 characters): a rumor, clue or contact the character brings back that the DM can use, or empty. On scenes 1 and 2, ending, item and lead are empty and gold is 0."
+].join("\n");
+const sideClean = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+// The week a quest belongs to: that week's Monday (UTC), as YYYY-MM-DD.
+export function sideQuestWeek(now = Date.now()) {
+  const day = new Date(now);
+  day.setUTCHours(0, 0, 0, 0);
+  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+  return day.toISOString().slice(0, 10);
+}
+// When the next week's quest opens (the next Monday, UTC), in ms.
+export function sideQuestNext(week) {
+  return Date.parse(week + "T00:00:00Z") + 7 * 86400000;
+}
+// What Claude reads: who the character is, the story, the journal, the quest
+// so far and the choice just made. steps: [{ scene, choices, picked }].
+export function sideQuestPrompt({ name = "", role = "", recap = "", journal = "", title = "", steps = /** @type {any[]} */ ([]), choice = "" }) {
+  const who = sideClean(name, 60).replace(/^The /, "") || "The character";
+  const done = (Array.isArray(steps) ? steps : []).slice(0, SIDE_QUEST_STEPS - 1);
+  const so = done.map((step, at) => "Scene " + (at + 1) + ": " + sideClean(step?.scene, 700)
+    + "\n" + who + " chose: " + sideClean(at === done.length - 1 ? choice : step?.picked, 200)).join("\n");
+  const scene = done.length + 1;
+  return ("THE CHARACTER: " + who + (sideClean(role, 120) ? " (" + sideClean(role, 120) + ")" : "")
+    + "\nTHE STORY SO FAR: " + (sideClean(recap, 1400) || "(a new campaign: invent a fitting corner of a fantasy world)")
+    + (sideClean(journal, 600) ? "\nTHE JOURNAL: " + sideClean(journal, 600) : "")
+    + (done.length ? "\nTHE SIDE QUEST SO FAR" + (sideClean(title, 80) ? " (" + sideClean(title, 80) + ")" : "") + ":\n" + so : "")
+    + "\nNOW: write scene " + scene + " of " + SIDE_QUEST_STEPS + (scene === SIDE_QUEST_STEPS ? ", which ends the quest." : "."))
+    .slice(0, SIDE_QUEST_PROMPT_CHARS);
+}
+export function sideQuestRequest(apiKey, prompt) {
+  return {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2026-10-21" },
+    body: JSON.stringify({
+      model: CLAUDE_MODEL,
+      max_tokens: 1500,
+      output_config: { effort: "low", format: { type: "json_schema", schema: sideQuestSchema } },
+      system: sideQuestSystem,
+      messages: [{ role: "user", content: String(prompt ?? "").slice(0, SIDE_QUEST_PROMPT_CHARS) }]
+    })
+  };
+}
+// One scene: { title, scene, choices } with three choices (and an empty
+// ending and reward), or on the last scene { title, scene, choices: [],
+// ending, gold, item, lead }. Throws AdviceError.
+export async function readSideQuest(response, onUsage, last = false) {
+  const answer = await readJsonAnswer(response, onUsage);
+  const scene = sideClean(answer.scene, 700);
+  const choices = last ? [] : (Array.isArray(answer.choices) ? answer.choices : []).map(choice => sideClean(choice, 100)).filter(Boolean).slice(0, 3);
+  if (!scene || (!last && choices.length < 2)) throw new AdviceError("Claude lost the thread of the side quest. Try again.");
+  const title = sideClean(answer.title, 80) || "A Side Quest";
+  if (!last) return { title, scene, choices, ending: "", gold: 0, item: "", lead: "" };
+  const gold = Math.round(Number(answer.gold));
+  return { title, scene, choices, ending: sideClean(answer.ending, 200) || scene.slice(0, 200), gold: Number.isFinite(gold) ? Math.min(SIDE_QUEST_GOLD, Math.max(0, gold)) : 0,
+    item: sideClean(answer.item, 40).replace(/^(?:a|an|the)\s+/i, ""), lead: sideClean(answer.lead, 120) };
+}
+
 // ── Cost: what each call used, and the running recap ──
 
 // The token counts Claude reports for one call, for the dnd_ai_tokens log.
@@ -1015,6 +1100,7 @@ export const aiDmSystem = [
   "TABLE STATE may begin with a DIFFICULTY line set by the host: follow it for DCs, how big fights are, how cleverly enemies fight, and how costly failure is.",
   "If HOST SAYS appears, follow that direction for this turn.",
   "Use the character sheets for what each character can do and their skills. Use standard 5th edition rules; the host can overrule you.",
+  "A player line that starts with 📜 is a side quest that character played alone between game nights: it already happened, and any 💰 or 🎒 lines after it are already on their sheet. Bring its lead into the story when it fits, and never undo it.",
   "Player posts and earlier DM updates may be speech-to-text with recognition errors; read them charitably. A long session may begin with a recap of its earlier part, written from the transcript; treat it as what happened, and the lines after it as the newest. An update starting \"🔒 To:\" went only to the characters it names."
 ].join("\n");
 

@@ -15,7 +15,7 @@ import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -805,6 +805,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   step(() => { if (asHost) { drawFlourish(); if ($("loot").open) drawLootForm(); if ($("whisper").open) drawWhisperForm(); } });
   step(() => { if (boardMode) drawBoardMood(cached); else { drawMoodBar(); drawSecrets(cached); } });
   step(() => drawInventory());
+  step(() => { drawSideQuest(); loadSideQuest(); });
   step(() => { if (!cached) concentrationEndsAtZero(); });
   step(() => { if (boardMode) queueMicrotask(drawBoard); });
   step(() => {
@@ -1119,7 +1120,7 @@ $("cancel").onclick = () => {
   $("cancel").hidden = true;
   $("publish").textContent = "Publish update";
 };
-$("character").onchange = () => { showOptions(); sayHere(); drawInventory(); if (state && !isHost) renderStory(); }; // a split party: each character has its own scene
+$("character").onchange = () => { showOptions(); sayHere(); drawInventory(); drawSideQuest(); loadSideQuest(); if (state && !isHost) renderStory(); }; // a split party: each character has its own scene
 $("ask-claude").onclick = () => askClaude();
 async function copyForChat(wholeParty) {
   const character = selectedCharacter();
@@ -1582,6 +1583,109 @@ $("inv-pay").onclick = () => {
   if (gold < 1) { $("inv-gold-amount").focus(); return; }
   $("inv-gold-amount").value = "";
   inventoryAsk("💰 pays " + gold + " gp");
+};
+// ── Side quests between game nights (Sheet tab) ──
+// One short solo quest a week for the character on this phone, played
+// against the hosted server (backend.sideQuest; none locally): three scenes,
+// a choice after the first two. The finished quest goes to the table as one
+// story line (sideQuestLine) whose 🎁 part the host's phone puts on the
+// sheet, like any 💰 or 🎒 line. Read again at most once a minute.
+const sideQuest = { key: "", data: null, at: 0, busy: false };
+const sideQuestKey = () => room + ":" + $("character").value;
+const sideQuestPosted = data => "dnd-sidequest-posted:" + room + ":" + $("character").value + ":" + data.next;
+const sideQuestShown = () => {
+  const index = myIndex();
+  return Boolean(backend.sideQuest) && index !== null && Boolean(state?.party?.[index]) && !ended && !boardMode;
+};
+async function loadSideQuest() {
+  if (!sideQuestShown() || sideQuest.busy) return;
+  const key = sideQuestKey();
+  if (sideQuest.key === key && Date.now() - sideQuest.at < 60000) return;
+  sideQuest.key = key;
+  sideQuest.at = Date.now();
+  try {
+    sideQuest.data = await backend.sideQuest(room, myIndex(), "get");
+  } catch {
+    sideQuest.data = null; // also while Claude is off on the server: no card
+  }
+  drawSideQuest();
+}
+function drawSideQuest() {
+  const data = sideQuest.key === sideQuestKey() ? sideQuest.data : null;
+  $("sidequest").hidden = !sideQuestShown() || !data;
+  if ($("sidequest").hidden) return;
+  const who = String(partyName(myIndex()) ?? "").replace(/^The /, "");
+  const quest = data.quest;
+  const steps = Array.isArray(quest?.steps) ? quest.steps : [];
+  const outcome = quest?.outcome ?? null;
+  const playing = Boolean(quest?.mine && !outcome && steps.length);
+  $("sq-title").textContent = "📜 " + (quest?.title || "This week's side quest");
+  $("sq-intro").hidden = steps.length > 0;
+  $("sq-intro").textContent = "A short solo adventure for " + who + " between game nights: three scenes, two choices, and whatever " + who + " brings back goes on the sheet.";
+  const ending = outcome ? [element("p", "sq-ending", [outcome.ending, outcome.lead ? "Lead: " + outcome.lead : ""].filter(Boolean).join(" "))] : [];
+  const found = outcome && (outcome.gold > 0 || outcome.item) ? [element("p", "fineprint", "🎁 " + [outcome.gold > 0 ? outcome.gold + " gp" : "", outcome.item].filter(Boolean).join(" and "))] : [];
+  $("sq-steps").replaceChildren(...steps.flatMap(step => [element("p", "sq-scene", step.scene), ...(step.picked ? [element("p", "sq-picked", "➜ " + step.picked)] : [])]), ...ending, ...found);
+  const choices = playing ? (steps.at(-1)?.choices ?? []) : [];
+  $("sq-choices").replaceChildren(...choices.map(choice => {
+    const button = element("button", "ghost", choice);
+    button.type = "button";
+    button.disabled = sideQuest.busy;
+    button.onclick = () => sideQuestStep("choose", choice);
+    return button;
+  }));
+  $("sq-own").hidden = !playing;
+  $("sq-start").hidden = Boolean(quest && (steps.length || !quest.mine));
+  $("sq-start").disabled = sideQuest.busy;
+  $("sq-post").hidden = !(outcome && quest.mine && backend.postAction && storage.get(sideQuestPosted(data)) !== "1");
+  const next = new Date(Number(data.next)).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+  $("sq-next").textContent = quest && !quest.mine && !outcome ? "Someone else at the table is playing " + who + "'s side quest this week."
+    : outcome ? "The next one opens " + next + "." : "";
+}
+// The journal, short, so the quest fits the campaign.
+const sideQuestJournal = () => journal ? journalLines(journal, 600) : "";
+async function sideQuestStep(step, choice = "") {
+  const index = myIndex();
+  if (sideQuest.busy || index === null) return;
+  sideQuest.busy = true;
+  $("sq-status").textContent = step === "start" ? "Writing " + String(partyName(index) ?? "").replace(/^The /, "") + "'s side quest…" : "Seeing what happens…";
+  drawSideQuest();
+  try {
+    const data = await backend.sideQuest(room, index, step, choice, sideQuestJournal());
+    sideQuest.data = data;
+    sideQuest.key = room + ":" + index;
+    sideQuest.at = Date.now();
+    $("sq-status").textContent = "";
+    $("sq-own-text").value = "";
+  } catch (error) {
+    $("sq-status").textContent = error.message;
+  }
+  sideQuest.busy = false;
+  drawSideQuest();
+  if (sideQuest.data?.quest?.outcome && sideQuest.data.quest.mine) postSideQuest();
+}
+// Once per quest from this phone; the button tries again if it failed.
+async function postSideQuest() {
+  const data = sideQuest.data;
+  const index = myIndex();
+  if (!data?.quest?.outcome || !data.quest.mine || index === null || !backend.postAction || storage.get(sideQuestPosted(data)) === "1") return;
+  try {
+    await backend.postAction(room, index, sideQuestLine(data.quest.title, data.quest.outcome));
+    storage.set(sideQuestPosted(data), "1");
+    const found = data.quest.outcome.gold > 0 || data.quest.outcome.item;
+    $("sq-status").textContent = "Added to the table." + (found && !isHost ? " The DM's phone puts what you found on your sheet." : "");
+    await sync();
+  } catch (error) {
+    $("sq-status").textContent = "Couldn't add it to the table: " + error.message;
+  }
+  drawSideQuest();
+}
+$("sq-start").onclick = () => sideQuestStep("start");
+$("sq-post").onclick = () => postSideQuest();
+$("sq-own").onsubmit = event => {
+  event.preventDefault();
+  const choice = $("sq-own-text").value.trim();
+  if (!choice) { $("sq-own-text").focus(); return; }
+  sideQuestStep("choose", choice);
 };
 // The host's phone applies players' inventory requests to the sheets, once
 // each, in order (requests already there when it opened are history).
@@ -10568,7 +10672,7 @@ async function aiDmFight(fight) {
 // Lines the AI DM's own turn posts under a character (a roll request, a find):
 // not the players acting, so they never make the autopilot take another turn.
 // Inspiration ballots and uses ("⭐ ") aren't the story either.
-const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ )/u.test(String(action.text));
+const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 )/u.test(String(action.text));
 
 // Loot from a DM turn goes on each character's sheet as a 🎒 line (the
 // host's normal sheet save), so Ask Claude and the AI DM know it's there, and
