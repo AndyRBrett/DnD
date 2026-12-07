@@ -3,7 +3,7 @@
 // the database has it. Pure functions only (no network, no storage), so the
 // app's tests run them and supabase/functions/dnd-advise/autopilot.js is a
 // copy (npm test checks).
-import { parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
+import { twistLines, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
   mergeJournal, addressScene, tidyModelText, coinAmount, setGold, readInventory, createEnemies, rollInitiative,
   publicEnemies, combatOrder, isSittingOut, parseAttackAsk, attackVerdictText, parseHitReport, hitHandledText,
   applyHp, enemySave, planTurn, isSaveSpell, swingCount, enemyAttackMode, storyConditions, attackOutcome, acRange,
@@ -18,8 +18,9 @@ import { conditions as CONDITIONS } from "./rules.js";
 // Lines the AI DM's own turn posts under a character (a roll request, a find):
 // not the players acting (the same test as the app's dmMadePost). Inspiration
 // ballots and uses ("⭐ ") aren't the story either, and neither is a side
-// quest a player finished between game nights ("📜 ").
-export const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 )/u.test(String(action?.text ?? ""));
+// quest a player finished between game nights ("📜 "), nor a secret plot
+// twist a player slipped the AI DM ("🌀 Twist: ", read in TABLE STATE).
+export const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 |🌀 Twist: )/u.test(String(action?.text ?? ""));
 // Something a character tried, as opposed to the app's own lines.
 export const declaredPost = action => /^[\p{L}"“'(]/u.test(String(action?.text ?? "")) && !/^is (no longer )?concentrating/i.test(String(action?.text ?? ""));
 
@@ -99,7 +100,8 @@ export function tableText({ room, difficulty = "medium", journal = null, enemies
     const posts = (room?.actions ?? []).filter(action => names.includes(action.name)).map(action => ({ name: action.name, declared: declaredPost(action) }));
     spotlight = spotlightLine(here.length >= 2 ? here : names, posts);
   }
-  return [AI_DM_DIFFICULTIES[difficulty] ?? AI_DM_DIFFICULTIES.medium, spotlight, state, journal ? journalLines(journal, 1200, nemesisTauntReady(journal, room?.scenes, combat)) : ""]
+  const twists = twistLines(room?.actions ?? [], room?.scenes ?? [], party.map(member => member.name));
+  return [AI_DM_DIFFICULTIES[difficulty] ?? AI_DM_DIFFICULTIES.medium, spotlight, state, twists, journal ? journalLines(journal, 1200, nemesisTauntReady(journal, room?.scenes, combat)) : ""]
     .filter(Boolean).join("\n").slice(0, 3000);
 }
 
@@ -150,7 +152,7 @@ export function lootPlan(party, loot) {
 
 // The journal after a DM turn's changes (null when nothing changed).
 export function journalAfter(journal, changes) {
-  if (!journal || !(changes?.quests?.length || changes?.npcs?.length || changes?.nemesis)) return null;
+  if (!journal || !(changes?.quests?.length || changes?.npcs?.length || changes?.nemesis || changes?.clocks?.length)) return null;
   const merged = mergeJournal(journal, changes);
   return merged.changed ? merged : null;
 }

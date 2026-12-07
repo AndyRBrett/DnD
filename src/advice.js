@@ -129,7 +129,7 @@ export function claudeRequest(apiKey, character, scenes, history = "", actions =
     ...after.actions.filter(action => action.created < latestAt && action.created >= firstAt)
       .map(action => ({ at: action.created, line: action.name + " (player): " + action.text }))
   ].sort((a, b) => a.at - b.at);
-  const newest = actions.filter(action => action.created >= latestAt);
+  const newest = toldActions(actions).filter(action => action.created >= latestAt);
   const content = [];
   if (history.trim()) {
     content.push({
@@ -936,7 +936,7 @@ const entryLine = entry => entry.kind === "scene" ? "DM: " + entry.text : entry.
 function storyEntries(scenes, actions) {
   return [
     ...scenes.map(scene => ({ kind: "scene", at: Number(scene.created ?? 0), text: String(scene.text ?? "") })),
-    ...actions.map(action => ({ kind: "action", at: Number(action.created ?? 0), name: action.name, text: String(action.text ?? "") }))
+    ...toldActions(actions).map(action => ({ kind: "action", at: Number(action.created ?? 0), name: action.name, text: String(action.text ?? "") }))
   ].sort((a, b) => a.at - b.at || (a.kind === "scene" ? -1 : 1));
 }
 
@@ -956,7 +956,12 @@ export const recapValid = (scenes, actions, recap) => Boolean(recap?.text) && Nu
 
 // What happened after the recap: scenes and actions newer than its cutoff.
 // A recap that no longer matches the story (an edit or deletion) is ignored.
-export function sinceRecap(scenes, actions, recap) {
+// A player's secret plot twist ("🌀 Twist: …", src/encounter.js twistPost) is
+// left out of every story Claude reads: only the AI DM gets it, in TABLE STATE.
+const TWIST = "🌀 Twist: ";
+const toldActions = actions => (actions ?? []).filter(action => !String(action?.text ?? "").startsWith(TWIST));
+export function sinceRecap(scenes, everything, recap) {
+  const actions = toldActions(everything);
   if (!recapValid(scenes, actions, recap)) return { scenes, actions, recap: null };
   const cut = Number(recap.uptoAt);
   return {
@@ -1039,9 +1044,21 @@ export async function refreshRecap(apiKey, scenes, actions, recap = null, party 
 export const aiDmSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["narration", "to", "rolls", "combat", "loot", "milestone", "journal_quests", "journal_npcs", "nemesis", "host_note"],
+  required: ["narration", "to", "rolls", "combat", "loot", "milestone", "journal_quests", "journal_npcs", "nemesis", "clocks", "host_note"],
   properties: {
     narration: { type: "string" },
+    clocks: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["name", "kind", "size", "tick", "clear"],
+        properties: {
+          name: { type: "string" }, kind: { type: "string", enum: ["danger", "progress"] },
+          size: { type: "integer" }, tick: { type: "integer" }, clear: { type: "boolean" }
+        }
+      }
+    },
     nemesis: {
       type: "object",
       additionalProperties: false,
@@ -1129,7 +1146,9 @@ export const aiDmSystem = [
   "loot is usually empty. When the party wins a fight, searches somewhere worth searching, or is rewarded, give what they find: things that fit the story and the enemies, sized for the party's level (mostly coins, gems and consumables such as potions or scrolls; now and then a minor magic item; rarely more). Each item goes to one character by exact name from THE PARTY (spread them around); item is its short name (\"Potion of Healing\", \"38 gold pieces\"); detail is one plain sentence on what it does in play (\"Action: drink to regain 2d4+2 HP\"), or what it is worth. Mention the find in narration. Never take anything away.",
   "milestone is usually an empty string. When the party completes something that matters to the story (a quest done, a villain beaten, a secret uncovered), it is one short sentence naming it, so the host can decide on a level-up.",
   "The party's journal is in TABLE STATE (QUESTS OPEN, QUESTS DONE, NPCS MET): keep names, goals and people consistent with it. journal_quests is usually empty: add a quest (a short title, and a one-line note) when the party takes on a real goal, and repeat an open quest's exact title with done true when they complete it. journal_npcs is usually empty: add someone who matters when the party first meets them (name, one line on who they are or what they want, where), or repeat a known name to update what the party now knows or where they are. Never put secrets the party hasn't learned in the journal: the players read it.",
-  "nemesis: the campaign's one recurring villain, who escapes, remembers and comes back stronger. Every field is usually empty (strings \"\", booleans false). When TABLE STATE has no NEMESIS line and the party makes a real enemy who matters (a boss or lieutenant who survives, or a villain they cross), name them once in nemesis.name with a one-line note of what the party knows about them. Once a NEMESIS line is there, put their exact name in nemesis.name whenever you fill any other nemesis field. grudge: one short line when the party does something this villain will remember (\"Oslo burned their ledger\"). If the nemesis drops to 0 HP (Down in TABLE STATE) and it isn't the story's finale, they escape instead of dying: narrate the getaway and set escaped true. Each time they return, build them stronger: about one CR higher per escape, a new trick, and one more legendary action per escape (up to 3), still fair for THE PARTY. beaten is true only when the party ends them for good. taunt_to and taunt: only when the NEMESIS line says Taunt ready, and only now and then, one or two sentences the nemesis whispers to one character (taunt_to, an exact name from THE PARTY) about something on their Remembers list; the app posts it privately to that player, so never repeat it in narration.",
+  "nemesis: the campaign's one recurring villain, who escapes, remembers and comes back stronger. Every field is usually empty (strings \"\", booleans false). When TABLE STATE has no NEMESIS line and the party makes a real enemy who matters (a boss or lieutenant who survives, or a villain they cross), name them once in nemesis.name with a one-line note of what the party knows about them. Once a NEMESIS line is there, put their exact name in nemesis.name whenever you fill any other nemesis field. grudge: one short line when the party does something this villain will remember (\"Oslo burned their ledger\"). If the nemesis drops to 0 HP (Down in TABLE STATE) and it isn't the story's finale, they escape instead of dying, but only when the scene as established leaves them a believable way out (an exit, a spell, minions, a vehicle, a trick the story already set up): narrate the getaway and set escaped true. If the party has cut off every way out (doors barred, surrounded, held, the exits sealed), don't invent one: the party captures or ends them, so set beaten true and narrate that instead. Each time they return, build them stronger: about one CR higher per escape, a new trick, and one more legendary action per escape (up to 3), still fair for THE PARTY. beaten is true only when the party ends them for good. taunt_to and taunt: only when the NEMESIS line says Taunt ready, and only now and then, one or two sentences the nemesis whispers to one character (taunt_to, an exact name from THE PARTY) about something on their Remembers list; the app posts it privately to that player, so never repeat it in narration.",
+  "clocks: countdowns the whole table watches on the TV. Usually empty. Start one (a short name for what happens when it fills, like \"The ritual completes\" or \"Reinforcements arrive\"; kind danger, or progress for something the party is working toward, like \"Win the council over\"; size 4 for soon, 6 usually, 8 for slow; tick 0, or how much is already done) when a threat or goal is building over several scenes, at most one new clock a turn and only when TABLE STATE's CLOCKS has fewer than four. Repeat a clock's exact name to tick it: tick 1 (or 2 for a big moment) when time passes, the party is noisy, slow or fails (danger), or makes real headway (progress); -1 when the party sets a danger back. When CLOCKS says FULL, make it happen in this narration, then repeat its name with clear true. Never tick a clock just to tick it: tie each tick to something in the story and mention it.",
+  "PLOT TWISTS in TABLE STATE are secret ideas the players slipped you, one each a session. Work each new twist into the story your own way within the next few turns: bend it to fit what's established, never let it undo something that already happened, and never let it decide an outcome for a character, a roll or a fight. Don't say it came from a player or name who sent it; reveal it as the world's own surprise. Never repeat a twist word for word.",
   "TABLE STATE may begin with a DIFFICULTY line set by the host: follow it for DCs, how big fights are, how cleverly enemies fight, and how costly failure is.",
   "If HOST SAYS appears, follow that direction for this turn.",
   "Use the character sheets for what each character can do and their skills. Use standard 5th edition rules; the host can overrule you.",
@@ -1222,6 +1241,11 @@ export async function readAiDm(response, party = [], onUsage) {
   const foe = answer.nemesis ?? {};
   const nemesis = { name: flat(foe.name, 60), note: flat(foe.note, 200), grudge: flat(foe.grudge, 120), escaped: foe.escaped === true, beaten: foe.beaten === true };
   if (nemesis.name || nemesis.grudge || nemesis.escaped || nemesis.beaten) journal.nemesis = nemesis;
+  const clocks = (Array.isArray(answer.clocks) ? answer.clocks : []).slice(0, 4).map(entry => ({
+    name: flat(entry?.name, 60), kind: entry?.kind === "progress" ? "progress" : "danger",
+    size: whole(entry?.size, 4, 8, 6), tick: whole(entry?.tick, -2, 3, 0), clear: entry?.clear === true
+  })).filter(entry => entry.name);
+  if (clocks.length) journal.clocks = clocks;
   const taunt = named(foe.taunt_to) && flat(foe.taunt, 240) ? { to: named(foe.taunt_to), text: flat(foe.taunt, 240) } : null;
   return { narration, to: to.length < names.length ? to : [], rolls, combat, loot, milestone: flat(answer.milestone, 200), journal, taunt, hostNote: String(answer.host_note ?? "").trim().slice(0, 800) };
 }

@@ -1423,7 +1423,113 @@ export function cleanJournal(data) {
     .map(npc => ({ id: journalId(npc?.id), name: journalText(npc?.name, 60), note: journalText(npc?.note, 200), where: journalText(npc?.where, 80) }))
     .filter(npc => npc.name).slice(-JOURNAL_NPCS);
   const nemesis = cleanNemesis(data?.nemesis);
-  return nemesis ? { quests, npcs, nemesis } : { quests, npcs };
+  const clocks = cleanClocks(data?.clocks);
+  return { quests, npcs, ...(nemesis ? { nemesis } : {}), ...(clocks.length ? { clocks } : {}) };
+}
+// ── Clocks: countdowns the whole table watches on the TV ("The ritual
+// completes" 3 of 6). A danger clock fills toward something bad happening;
+// a progress clock fills toward something the party wants. The AI DM starts
+// them and ticks them on its own turns (no extra Claude call); the host can
+// add, tick and clear them. Kept in the journal: { id, name, size (4, 6 or
+// 8), filled, kind ("danger" | "progress") }, at most CLOCKS_MAX. ──
+export const CLOCKS_MAX = 4;
+export const CLOCK_SIZES = [4, 6, 8];
+export function cleanClock(data) {
+  const name = journalText(data?.name, 60);
+  if (!name) return null;
+  const asked = Math.trunc(Number(data?.size) || 6);
+  const size = CLOCK_SIZES.includes(asked) ? asked : CLOCK_SIZES.reduce((best, each) => Math.abs(each - asked) < Math.abs(best - asked) ? each : best, 6);
+  const filled = Math.max(0, Math.min(size, Math.trunc(Number(data?.filled) || 0)));
+  return { id: journalId(data?.id), name, size, filled, kind: data?.kind === "progress" ? "progress" : "danger" };
+}
+export function cleanClocks(list) {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : []).map(cleanClock).filter(clock => {
+    if (!clock) return false;
+    const key = journalText(clock.name, 200).toLowerCase().replace(/^the\s+/, "");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(-CLOCKS_MAX);
+}
+export const clockFull = clock => Boolean(clock) && clock.filled >= clock.size;
+// What a DM turn's clocks do: [{ name, size, kind, tick, clear }]. A new name
+// starts a clock (only while there's room); a known name ticks by tick (−2 to
+// +3 a turn) or, with clear, comes off. Returns { clocks, changes }.
+export function mergeClocks(current, turn = []) {
+  let clocks = cleanClocks(current).map(clock => ({ ...clock }));
+  const changes = [];
+  for (const entry of (Array.isArray(turn) ? turn : []).slice(0, CLOCKS_MAX)) {
+    const name = journalText(entry?.name, 60);
+    if (!name) continue;
+    const tick = Math.max(-2, Math.min(3, Math.trunc(Number(entry?.tick) || 0)));
+    const at = clocks.findIndex(clock => sameName(clock.name, name));
+    if (at < 0) {
+      if (entry?.clear === true || clocks.length >= CLOCKS_MAX) continue;
+      const clock = cleanClock({ name, size: entry?.size, kind: entry?.kind, filled: Math.max(0, tick) });
+      clocks.push(clock);
+      changes.push("New clock: " + clock.name + " (" + clock.filled + "/" + clock.size + ")");
+      continue;
+    }
+    const clock = clocks[at];
+    if (entry?.clear === true) {
+      clocks = clocks.filter((_, index) => index !== at);
+      changes.push("Clock cleared: " + clock.name);
+      continue;
+    }
+    const filled = Math.max(0, Math.min(clock.size, clock.filled + tick));
+    if (filled === clock.filled) continue;
+    clock.filled = filled;
+    changes.push(clock.name + ": " + filled + "/" + clock.size + (clockFull(clock) ? (clock.kind === "progress" ? " (done!)" : " (it happens!)") : ""));
+  }
+  return { clocks: cleanClocks(clocks), changes };
+}
+// The clocks as the AI DM reads them in TABLE STATE.
+export function clockLines(journal) {
+  const clocks = cleanClocks(journal?.clocks);
+  if (!clocks.length) return "";
+  return "CLOCKS (the table sees these on the TV):\n" + clocks.map(clock => "- " + clock.name + " [" + clock.kind + "]: " + clock.filled + "/" + clock.size
+    + (clockFull(clock) ? (clock.kind === "progress" ? " FULL: the party gets it now; narrate it, then clear it" : " FULL: it happens now; narrate it, then clear it") : "")).join("\n");
+}
+// A clock as a pie the TV and the journal draw: segments filled of size.
+export const clockLabel = clock => (clock.kind === "progress" ? "✨ " : "⏳ ") + clock.name + " " + clock.filled + "/" + clock.size;
+
+// ── Plot twists: once a session, each player may slip the AI DM one secret
+// twist from their phone ("🌀 Twist: the innkeeper is the cult's spy"). It's
+// a story post the app hides from the story, the TV and every other prompt;
+// only the AI DM reads it, in TABLE STATE, and works it into the story its
+// own way. The first twist per character per session counts. No Claude call
+// of its own and no database change. ──
+export const TWIST_MARK = "🌀 Twist: ";
+export const TWIST_CHARS = 160;
+export const isTwistPost = text => String(text ?? "").startsWith(TWIST_MARK);
+export const twistPost = text => TWIST_MARK + journalText(text, TWIST_CHARS);
+// The twists that count this session: the first per character, oldest first.
+// actions: the session's posts ({ id, name, text, created }).
+export function sessionTwists(actions = [], names = []) {
+  const counted = new Map();
+  for (const action of [...(Array.isArray(actions) ? actions : [])].sort((a, b) => Number(a.id) - Number(b.id))) {
+    if (!isTwistPost(action?.text)) continue;
+    const who = names.length ? names.find(name => sameName(name, action.name)) : action.name;
+    if (!who || counted.has(who)) continue;
+    const text = journalText(String(action.text).slice(TWIST_MARK.length), TWIST_CHARS);
+    if (text) counted.set(who, { id: action.id, name: who, text, created: Number(action.created) || 0 });
+  }
+  return [...counted.values()];
+}
+export const twistUsed = (actions, name, names = []) => sessionTwists(actions, names).some(twist => sameName(twist.name, name));
+// TABLE STATE's twist lines: twists posted since the last DM update are new
+// (work them in now or soon); older ones were already given.
+export function twistLines(actions = [], scenes = [], names = []) {
+  const twists = sessionTwists(actions, names);
+  if (!twists.length) return "";
+  const lastAt = Math.max(0, ...(Array.isArray(scenes) ? scenes : []).map(scene => Number(scene?.created) || 0));
+  const fresh = twists.filter(twist => twist.created > lastAt);
+  const older = twists.filter(twist => twist.created <= lastAt);
+  return [
+    ...(fresh.length ? ["PLOT TWISTS (secret, new; only you see these):", ...fresh.map(twist => "- from " + twist.name + "'s player: " + twist.text)] : []),
+    ...(older.length ? ["PLOT TWISTS ALREADY GIVEN (keep them true once used): " + older.map(twist => twist.text).join("; ")] : [])
+  ].join("\n");
 }
 // ── The nemesis: one recurring villain who escapes, remembers what the party
 // did to them, whispers taunts and comes back stronger. Kept in the journal
@@ -1495,7 +1601,7 @@ const sameName = (a, b) => journalText(a, 200).toLowerCase().replace(/^the\s+/, 
 // name). Returns { journal, changed, changes: ["New quest: …", "Updated: …"] }:
 // changed is true whenever anything differs (a note or place too); nothing is
 // removed.
-export function mergeJournal(journal, { quests = [], npcs = [], nemesis = null } = {}) {
+export function mergeJournal(journal, { quests = [], npcs = [], nemesis = null, clocks = [] } = {}) {
   const before = JSON.stringify(cleanJournal(journal));
   const next = cleanJournal(journal);
   const changes = [];
@@ -1535,6 +1641,11 @@ export function mergeJournal(journal, { quests = [], npcs = [], nemesis = null }
     if (after.nemesis) next.nemesis = after.nemesis;
     changes.push(...after.changes);
   }
+  if (Array.isArray(clocks) && clocks.length) {
+    const after = mergeClocks(next.clocks, clocks);
+    next.clocks = after.clocks;
+    changes.push(...after.changes);
+  }
   const merged = cleanJournal(next);
   return { journal: merged, changed: JSON.stringify(merged) !== before, changes };
 }
@@ -1544,6 +1655,7 @@ export function journalLines(journal, max = 1400, tauntReady = false) {
   const open = quests.filter(quest => !quest.done);
   const lines = [
     ...(nemesisLines(journal, tauntReady) ? nemesisLines(journal, tauntReady).split("\n") : []),
+    ...(clockLines(journal) ? clockLines(journal).split("\n") : []),
     ...(open.length ? ["QUESTS OPEN:", ...open.map(quest => "- " + quest.title + (quest.note ? ": " + quest.note : ""))] : []),
     ...(quests.some(quest => quest.done) ? ["QUESTS DONE: " + quests.filter(quest => quest.done).map(quest => quest.title).join("; ")] : []),
     ...(npcs.length ? ["NPCS MET:", ...npcs.map(npc => "- " + npc.name + (npc.note ? ": " + npc.note : "") + (npc.where ? " (" + npc.where + ")" : ""))] : [])
