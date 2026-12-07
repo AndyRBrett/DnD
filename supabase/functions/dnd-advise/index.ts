@@ -593,7 +593,7 @@ async function serverTurn(code: string, uid: string, room: Record<string, any>, 
     asHost(code, "encounter_get").catch(() => null) as Promise<{ enemies?: any[] } | null>
   ]);
   const enemies = Array.isArray(encounter?.enemies) ? encounter!.enemies : [];
-  const table = tableText({ room, difficulty: String(settings.difficulty ?? "medium"), journal, enemies });
+  const table = tableText({ room, difficulty: String(settings.difficulty ?? "medium"), journal, enemies, mark: prevMark as { after?: number } | null });
   const tokens = tokenLog(code, "run");
   let turn;
   try {

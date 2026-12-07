@@ -11159,7 +11159,7 @@ async function aiDmTurn(steer = "", why = "") {
     const prevMark = readJson(AI_DM_MARK(), null);
     const tauntReady = nemesisTauntReady(journal, state?.scenes ?? [], state?.combat ?? null);
     const twists = twistLines(state.actions ?? [], state.scenes ?? [], partyNames());
-    const favors = favorLines(state.actions ?? [], state.scenes ?? [], journal, partyNames());
+    const favors = favorLines(state.actions ?? [], state.scenes ?? [], journal, partyNames(), prevMark?.after);
     const table = [AI_DM_DIFFICULTIES[aiDmDifficulty()], state.combat ? "" : aiDmSpotlight(), dmTableState(), twists, favors, journal ? journalLines(journal, 1500, tauntReady) : ""].filter(Boolean).join("\n");
     const turn = await backend.dmAsk(room, "run", steer, table.slice(0, 3000), $("ai-dm-notes").value);
     answered = true;

@@ -77,7 +77,7 @@ export function downNow(room, enemies = []) {
 
 // TABLE STATE for a DM turn, as the host's screen builds it: the difficulty,
 // who has been quiet (out of a fight), the fight, everyone's HP, the journal.
-export function tableText({ room, difficulty = "medium", journal = null, enemies = [] }) {
+export function tableText({ room, difficulty = "medium", journal = null, enemies = [], mark = null }) {
   const combat = room?.combat ?? null;
   const party = room?.party ?? [];
   const lines = [];
@@ -103,7 +103,7 @@ export function tableText({ room, difficulty = "medium", journal = null, enemies
     spotlight = spotlightLine(here.length >= 2 ? here : names, posts);
   }
   const twists = twistLines(room?.actions ?? [], room?.scenes ?? [], party.map(member => member.name));
-  const favors = favorLines(room?.actions ?? [], room?.scenes ?? [], journal, party.map(member => member.name));
+  const favors = favorLines(room?.actions ?? [], room?.scenes ?? [], journal, party.map(member => member.name), mark?.after);
   return [AI_DM_DIFFICULTIES[difficulty] ?? AI_DM_DIFFICULTIES.medium, spotlight, state, twists, favors, journal ? journalLines(journal, 1500, nemesisTauntReady(journal, room?.scenes, combat)) : ""]
     .filter(Boolean).join("\n").slice(0, 3000);
 }

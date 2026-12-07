@@ -81,6 +81,11 @@ test("favors: TABLE STATE has the faction deliver a fresh one, only while it's u
     /FAVOR CALLED: Mira calls in The Dockworkers' Guild's Trusted favor \(Smuggle the party past the gate\)\. The faction delivers it in this narration\./);
   assert.equal(favorLines(actions, [{ id: 1, created: 40 }], { factions: [{ ...guild, standing: 1 }] }, party), "", "standing fell: no longer delivered");
   assert.match(favorLines(actions, [{ id: 1, created: 60 }], journal, party), /FAVORS ALREADY CALLED THIS SESSION: The Dockworkers' Guild \(Trusted\)/);
+  // Called while a DM turn was in flight: that turn read actions up to id 4, so
+  // its later scene doesn't spend the favor; the next turn still delivers it.
+  assert.match(favorLines(actions, [{ id: 1, created: 60 }], journal, party, 4), /FAVOR CALLED: Mira/);
+  assert.match(favorLines(actions, [{ id: 1, created: 60 }], journal, party, 5), /FAVORS ALREADY CALLED THIS SESSION/);
+  assert.match(tableText({ room: { party: party.map(name => ({ name })), actions, scenes: [{ id: 1, created: 60 }] }, journal, mark: { after: 4 } }), /FAVOR CALLED: Mira/);
   const room = { party: party.map(name => ({ name })), actions, scenes: [{ id: 1, text: "The gate looms.", created: 40 }], here: [{ character: 0 }] };
   assert.match(tableText({ room, journal }), /FAVOR CALLED: Mira/);
   assert.match(aiDmSystem, /FAVOR CALLED/);
@@ -120,6 +125,8 @@ test("factions: the local journal keeps them, migration 0046 keeps them hosted, 
   assert.match(app, /function drawFactions\(\)/);
   assert.match(app, /function drawBoardFactions\(\)/);
   assert.match(app, /favorUsed\(twistActions\(\)/, "the phone checks the session's calls before posting one");
+  assert.match(app, /favorLines\(.*prevMark\?\.after\)/, "the host's screen goes by what the last DM turn read");
+  assert.match(await read("supabase/functions/dnd-advise/index.ts"), /tableText\(\{[^}]*mark: prevMark/, "so does the server's");
   for (const name of ["advice.js", "autopilot.js", "encounter.js", "rules-version.js"]) {
     assert.equal(await read("supabase/functions/dnd-advise/" + name), await read("src/" + name));
   }

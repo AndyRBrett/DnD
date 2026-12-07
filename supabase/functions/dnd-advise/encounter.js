@@ -1608,9 +1608,12 @@ export function sessionFavors(actions = [], names = []) {
   return [...counted.values()];
 }
 export const favorUsed = (actions, faction, tier, names = []) => sessionFavors(actions, names).some(favor => sameName(favor.faction, faction) && favor.tier === tier);
-// TABLE STATE's favor lines: a favor called since the last DM update is due
-// now (only if the journal still has it unlocked); older ones are spent.
-export function favorLines(actions = [], scenes = [], journal = null, names = []) {
+// TABLE STATE's favor lines: a favor the AI DM hasn't read yet is due now
+// (only if the journal still has it unlocked); ones it already read are spent.
+// "Read" goes by the last DM turn's action boundary (its mark's `after`), so
+// a favor called while a turn was in flight is still due on the next one;
+// with no mark, by the newest DM update's time.
+export function favorLines(actions = [], scenes = [], journal = null, names = [], after = null) {
   const favors = sessionFavors(actions, names);
   if (!favors.length) return "";
   const factions = cleanFactions(journal?.factions);
@@ -1619,8 +1622,9 @@ export function favorLines(actions = [], scenes = [], journal = null, names = []
     return Boolean(faction) && unlockedFavors(faction).some(each => each.tier === favor.tier);
   };
   const lastAt = Math.max(0, ...(Array.isArray(scenes) ? scenes : []).map(scene => Number(scene?.created) || 0));
-  const fresh = favors.filter(favor => favor.created > lastAt && open(favor));
-  const older = favors.filter(favor => favor.created <= lastAt);
+  const read = Number(after) > 0 ? favor => Number(favor.id) <= Number(after) : favor => favor.created <= lastAt;
+  const fresh = favors.filter(favor => !read(favor) && open(favor));
+  const older = favors.filter(read);
   return [
     ...fresh.map(favor => "FAVOR CALLED: " + favor.name + " calls in " + favor.faction + "'s " + tierWord(favor.tier) + " favor (" + favor.text + "). The faction delivers it in this narration."),
     ...(older.length ? ["FAVORS ALREADY CALLED THIS SESSION: " + older.map(favor => favor.faction + " (" + tierWord(favor.tier) + ")").join("; ")] : [])
