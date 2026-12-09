@@ -184,6 +184,13 @@
         <p id="board-vote-count" class="vote-count"></p>
         <p class="vote-hint">Vote on your phone. Secret ballot.</p>
       </div>
+      <div id="board-tavern" class="board-tavern" hidden aria-live="polite">
+        <p class="tavern-kicker">🍺 Tavern game</p>
+        <p id="board-tavern-game" class="tavern-game"></p>
+        <p id="board-tavern-pot" class="tavern-pot"></p>
+        <ol id="board-tavern-scores" class="tavern-scores"></ol>
+        <p id="board-tavern-hint" class="vote-hint">Play on your phone.</p>
+      </div>
       <div id="board-door" class="board-door" hidden aria-live="assertive">
         <div class="door-leaf is-left" aria-hidden="true"></div><div class="door-leaf is-right" aria-hidden="true"></div>
         <p id="board-door-word" class="door-word"></p>
@@ -250,6 +257,7 @@
         </section>
         <section id="mood-bar" class="mood-bar" hidden aria-label="React out loud: it shows on the TV"></section>
         <section id="ballot" class="card stack ballot" hidden aria-label="Inspiration vote"></section>
+        <section id="tavern-play" class="card stack ballot tavern-play" hidden aria-label="Tavern game"></section>
         <p id="inspire-held" class="callout inspire-held" hidden>⭐ You have Inspiration. Use it in the dice tray for advantage on one roll.</p>
         <section id="secrets" class="card secrets" hidden aria-labelledby="secrets-title">
           <p class="eyebrow red">🤫 ONLY YOU CAN SEE THESE</p>
@@ -705,6 +713,25 @@
               <div class="controls"><button id="vote-close" type="button" class="cta">⭐ Close the vote and award it</button></div>
             </div>
             <p id="vote-status" class="fineprint" role="status"></p>
+          </details>
+          <details id="tavern" class="fold">
+            <summary>🍺 Tavern games</summary>
+            <p class="fineprint">A quick game between scenes, played on everyone's phone: arm wrestling (Athletics), a drinking contest (Constitution save) or liar's dice (five dice only you see, and a bluff sold with Deception). The TV shows the pot and every score. At last call the winner takes the pot and the gold goes on the sheets.</p>
+            <form id="tavern-form" class="handout-form">
+              <select id="tavern-game" aria-label="Which game">
+                <option value="arm">💪 Arm wrestling</option>
+                <option value="drink">🍻 Drinking contest</option>
+                <option value="liar">🎲 Liar's dice</option>
+              </select>
+              <label class="fineprint" for="tavern-stake">Gold a head (0 to 50, 0 for bragging rights)</label>
+              <input id="tavern-stake" type="number" min="0" max="50" step="1" value="10" inputmode="numeric">
+              <div class="controls"><button type="submit" class="cta">🍺 Start the game</button></div>
+            </form>
+            <div id="tavern-live" class="handout-form" hidden>
+              <p id="tavern-now" class="shop-deal"></p>
+              <div class="controls"><button id="tavern-close" type="button" class="cta">🍺 Last call: pay the winner</button></div>
+            </div>
+            <p id="tavern-status" class="fineprint" role="status"></p>
           </details>
           <details id="riddle" class="fold">
             <summary>🚪 Riddle door</summary>

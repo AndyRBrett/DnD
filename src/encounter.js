@@ -1972,6 +1972,7 @@ export function actionPop(name, text) {
   if ((match = raw.match(/^🎒 gives (.+?) to (.+)$/u))) return { text: "🤝 " + who + " gives " + match[1] + " to " + match[2], tone: "item" };
   if ((match = raw.match(/^🎒 found (.+?)(?::.*)?$/u))) return { text: "🎁 " + who + " found " + match[1], tone: "gold" };
   if ((match = raw.match(/^💰 buys (.+)$/u))) return { text: "💰 " + who + " buys " + match[1], tone: "gold" };
+  if ((match = raw.match(/^🍺 wins (\d+) gp at (.+)$/u))) return { text: "🍺 " + who + " wins " + match[1] + " gp at " + match[2] + "!", tone: "gold" };
   if (/^😤 starts raging/u.test(raw)) return { text: "😤 " + who + " flies into a rage!", tone: "power" };
   if (/^😤 ends the rage/u.test(raw)) return { text: "😮‍💨 " + who + "'s rage ends", tone: "status" };
   if (/^⚡ uses Action Surge/u.test(raw)) return { text: "⚡ " + who + " surges: one more action!", tone: "power" };
@@ -2240,6 +2241,8 @@ export function inventoryRequest(text) {
   if ((match = raw.match(/^💰 sells (.+) for (\d+) gp$/u))) return { kind: "sell", item: match[1].trim(), gold: Number(match[2]) };
   if ((match = raw.match(/^💰 (pays|gets) (\d+) gp$/u))) return { kind: match[1] === "pays" ? "pay" : "get", gold: Number(match[2]) };
   if ((match = raw.match(/^📜 .* 🎁 (.+)$/u))) return { kind: "sidequest", ...sideQuestReward(match[1]) };
+  // A tavern game's last call (gamenight.js tavernSettle).
+  if ((match = raw.match(/^🍺 (wins|loses) (\d+) gp at (.+)$/u))) return { kind: "wager", gold: (match[1] === "wins" ? 1 : -1) * Number(match[2]), game: match[3].trim() };
   return null;
 }
 // Applies one request from `who` (a party member's name) to the party's
@@ -2282,6 +2285,12 @@ function changeInventory(party, who, request) {
     me.moves = taken.moves;
     to.moves = addItem(to.moves, request.item, taken.detail);
     return { party: next, note: short(who) + " gave " + request.item + " to " + short(to.name) + "." };
+  }
+  if (request.kind === "wager") {
+    // A lost bet takes what's left when the stake was spent since.
+    const change = request.gold >= 0 ? request.gold : -Math.min(gold, -request.gold);
+    me.moves = setGold(me.moves, gold + change);
+    return { party: next, note: short(who) + (change >= 0 ? " won " + change : " lost " + -change) + " gp at " + request.game + "." };
   }
   if (request.kind === "sidequest") {
     me.moves = setGold(me.moves, gold + request.gold);

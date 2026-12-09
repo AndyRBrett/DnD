@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -802,7 +802,8 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   step(() => { if (asHost && $("npc").open) drawNpc(); });
   step(() => { if (asHost && $("riddle").open) drawRiddle(); });
   step(() => { if (asHost && $("vote").open) drawVoteHost(); });
-  step(() => { if (!boardMode) { drawBallot(); drawInspiration(); drawTwist(); } });
+  step(() => { if (asHost && $("tavern").open) drawTavernHost(); });
+  step(() => { if (!boardMode) { drawBallot(); drawTavern(); drawInspiration(); drawTwist(); } });
   step(() => { if (asHost) { drawFlourish(); if ($("loot").open) drawLootForm(); if ($("whisper").open) drawWhisperForm(); } });
   step(() => { if (boardMode) drawBoardMood(cached); else { drawMoodBar(); drawSecrets(cached); } });
   step(() => drawInventory());
@@ -2083,7 +2084,7 @@ function drawStory() {
   const latest = myScene();
   // Inspiration ballots are secret: the TV shows how many are in, not who.
   // Plot twists are secret too: only the AI DM (or a human DM's phone) reads them.
-  const actions = (state.actions ?? []).filter(action => !parseBallot(action.text) && !isTwistPost(action.text)).map(action => ({ ...action, text: inspireShown(action.text), kind: "action" }));
+  const actions = (state.actions ?? []).filter(action => !parseBallot(action.text) && !isTwistPost(action.text)).map(action => ({ ...action, text: inspireShown(tavernShown(action.text)), kind: "action" }));
   // DM only: posts that came in while the latest update was being written.
   const over = isHost ? readJson(writtenOverKey(), null) : null;
   const previous = state.scenes[state.scenes.indexOf(latest) - 1];
@@ -4967,6 +4968,170 @@ function drawVoteBoard() {
   setText("board-vote-question", now.question.charAt(0).toUpperCase() + now.question.slice(1));
   const names = partyNames();
   setText("board-vote-count", now.votes.size + " of " + names.length + " vote" + (names.length === 1 ? "" : "s") + " in");
+}
+
+// ── Tavern games: the DM opens a game on the TV, each phone plays once
+// (arm wrestling, a drinking contest or liar's dice), the TV shows the pot and
+// every score, and last call pays the winner. Entries and winnings are story
+// posts ("🍺 …") the AI DM doesn't answer; the host's phone puts the gold on
+// the sheets. No Claude call and no database change. ──
+const tavernState = () => votePlay() ? tavernNow(state.scenes ?? [], state.actions, partyNames()) : null;
+const TAVERN_CUP = round => "dnd-tavern-cup:" + room + ":" + round;
+const DIE_FACES = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+const signedBonus = value => (value >= 0 ? "+" : "−") + Math.abs(value);
+let tavernBusy = false;
+function drawTavernHost() {
+  const now = tavernState();
+  const open = Boolean(now?.open);
+  $("tavern-form").hidden = open || !votePlay();
+  $("tavern-live").hidden = !open;
+  if (!votePlay()) setText("tavern-status", "Tavern games need story posts at this table.");
+  if (!open) return;
+  const names = partyNames();
+  setText("tavern-now", now.game.icon + " On the TV: " + now.game.name + ", " + now.entries.length + " of " + names.length + " played."
+    + (now.leaders.length ? " Leading: " + now.leaders.map(name => name.replace(/^The /, "")).join(" and ") + " (" + now.top + ")." : "")
+    + (now.stake ? " Pot: " + now.pot + " gp." : ""));
+  $("tavern-close").disabled = tavernBusy;
+}
+$("tavern").ontoggle = () => { if ($("tavern").open) drawTavernHost(); };
+$("tavern-form").onsubmit = async event => {
+  event.preventDefault();
+  if (tavernBusy || !votePlay()) return;
+  tavernBusy = true;
+  try {
+    const stake = tavernStake($("tavern-stake").value);
+    await backend.postScene(room, tavernScene($("tavern-game").value, stake));
+    $("tavern-status").textContent = "🍺 The game is on the TV. Every phone at the table can play once" + (stake ? ", " + stake + " gp a head." : ".");
+    await sync();
+  } catch (error) {
+    $("tavern-status").textContent = error.message;
+  } finally {
+    tavernBusy = false;
+    drawTavernHost();
+  }
+};
+$("tavern-close").onclick = async () => {
+  const now = tavernState();
+  const settle = now?.open ? tavernSettle(now) : null;
+  if (!settle || tavernBusy) return;
+  tavernBusy = true;
+  $("tavern-close").disabled = true;
+  const missed = [];
+  try {
+    // Last call first, so a second press can't pay twice.
+    await backend.postScene(room, settle.scene);
+    for (const post of settle.posts) {
+      const index = (state.party ?? []).findIndex(member => member.name === post.name);
+      if (index < 0) { missed.push(post.name); continue; }
+      try { await backend.postAction(room, index, post.text); } catch { missed.push(post.name); }
+    }
+    $("tavern-status").textContent = missed.length
+      ? "Last call is on the TV, but the gold for " + missed.map(name => name.replace(/^The /, "")).join(" and ") + " didn't go in. Change their gold on the sheet."
+      : settle.posts.length ? "🍺 Last call is on the TV, and the gold goes on the sheets." : "🍺 Last call is on the TV.";
+    await sync();
+  } catch (error) {
+    $("tavern-status").textContent = error.message;
+  } finally {
+    tavernBusy = false;
+    drawTavernHost();
+  }
+};
+async function tavernPlay(index, text, pop) {
+  tavernBusy = true;
+  drawTavern();
+  try {
+    await backend.postAction(room, index, text);
+    navigator.vibrate?.(25);
+    statusPop(pop, "gold", true);
+    await sync();
+  } catch (error) {
+    statusPop("Your turn didn't go in: " + error.message, "down", true);
+  } finally {
+    tavernBusy = false;
+    drawTavern();
+  }
+}
+// The game on each phone: one roll (or, for liar's dice, a cup and a claim).
+function drawTavern() {
+  const box = $("tavern-play");
+  const now = tavernState();
+  const index = myIndex();
+  const me = index !== null ? partyName(index) : null;
+  const show = Boolean(now?.open && me && playsHere());
+  box.hidden = !show;
+  if (!show) { box.dataset.key = ""; return; }
+  const mine = now.entries.find(entry => entry.name === me) ?? null;
+  const gold = readInventory(state.party[index]?.moves).gold;
+  const cup = now.game.key === "liar" ? readJson(TAVERN_CUP(now.round), null) : null;
+  const key = [now.round, me, mine?.id ?? "", gold, Array.isArray(cup) ? cup.join("") : "", tavernBusy, now.entries.length].join(":");
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  const head = [element("p", "eyebrow gold", "🍺 TAVERN GAME · " + now.game.name.toUpperCase()), element("p", "", now.game.how),
+    element("p", "fineprint", now.stake ? now.stake + " gp a head. Pot so far: " + now.pot + " gp." : "For bragging rights: no gold on the line.")];
+  if (mine) { box.replaceChildren(...head, element("p", "tavern-mine", "You're in: " + mine.text.replace(/^🍺 [^:]+: /u, "") + ". Wait for last call.")); return; }
+  if (gold < now.stake) { box.replaceChildren(...head, element("p", "tavern-mine", "You need " + now.stake + " gp to play (you have " + gold + ").")); return; }
+  const bonus = rollAskBonus(now.game.ask, sheets[me]) ?? 0;
+  const expression = "d20" + (bonus >= 0 ? "+" : "-") + Math.abs(bonus);
+  const row = element("div", "chip-row", "");
+  const button = (label, onclick, className = "cta") => {
+    const item = element("button", className, label);
+    item.type = "button";
+    item.disabled = tavernBusy;
+    item.onclick = onclick;
+    return item;
+  };
+  if (now.game.key !== "liar") {
+    row.append(button(now.game.icon + " " + now.game.verb + " (" + now.game.ask.roll + " " + signedBonus(bonus) + ")", () => {
+      const result = roll(expression);
+      tavernPlay(index, tavernEntry(now.game.key, now.round, result), now.game.icon + " You rolled " + result.total + (result.natural === 20 ? ". Natural 20!" : result.natural === 1 ? ". Natural 1…" : "."));
+    }));
+    box.replaceChildren(...head, row);
+    return;
+  }
+  if (!Array.isArray(cup) || cup.length !== 5) {
+    row.append(button("🎲 " + now.game.verb, () => {
+      // Kept on this phone for this game, so a reload can't shake again.
+      storage.set(TAVERN_CUP(now.round), JSON.stringify(roll("5d6").groups[0].results));
+      drawTavern();
+    }));
+    box.replaceChildren(...head, row, element("p", "fineprint", "Only you see your dice."));
+    return;
+  }
+  const hand = cupHand(cup);
+  for (let claim = 1; claim <= 5; claim++) {
+    const over = Math.max(0, claim - hand.count);
+    row.append(button("Claim " + NUMBER_WORDS[claim] + (over ? " (bluff, DC " + bluffDc(over) + ")" : ""), () => {
+      const result = roll(expression);
+      const judged = judgeClaim(claim, hand.count, result.total, result.natural);
+      tavernPlay(index, tavernEntry("liar", now.round, { total: result.total, natural: result.natural, claim, face: hand.face, caught: judged.caught }),
+        judged.caught ? "🙈 Caught bluffing! (Deception " + result.total + ")" : over ? "😏 They bought it! (Deception " + result.total + ")" : "🎲 An honest claim: " + claim + ".");
+    }, over ? "ghost" : "chip"));
+  }
+  box.replaceChildren(...head, element("p", "tavern-cup", cup.map(face => DIE_FACES[face] ?? "").join(" ")),
+    element("p", "fineprint", "Your best: " + NUMBER_WORDS[hand.count] + " " + hand.face + (hand.count === 1 ? "" : "s") + ". Claim more and your Deception (" + signedBonus(bonus) + ") has to sell it; caught means 0."), row);
+}
+// The TV: the game, the pot and every score, while it's open.
+function drawTavernBoard() {
+  const now = tavernState();
+  const open = Boolean(now?.open);
+  $("board-tavern").hidden = !open;
+  if (!open) return;
+  setText("board-tavern-game", now.game.icon + " " + now.game.name);
+  setText("board-tavern-pot", now.stake ? now.pot + " gp on the line (" + now.stake + " a head)" : "For bragging rights");
+  const list = $("board-tavern-scores");
+  const key = now.entries.map(entry => entry.id + ":" + entry.score).join(",") + "|" + now.top;
+  if (list.dataset.key !== key) {
+    list.dataset.key = key;
+    list.replaceChildren(...now.entries.map(entry => {
+      const lead = now.entries.length > 1 && entry.score === now.top;
+      const item = element("li", lead ? "is-lead" : "", "");
+      const shown = now.game.key === "liar" ? entry.text.replace(/^🍺 [^:]+: /u, "").replace(/: \d+ \(Deception.*$/u, "") : "";
+      item.append(element("span", "tavern-name", (lead ? "👑 " : "") + entry.name.replace(/^The /, "")),
+        element("span", "tavern-detail", shown), element("b", "tavern-score", String(entry.score)));
+      return item;
+    }));
+  }
+  setText("board-tavern-hint", now.entries.length ? now.entries.length + " in. Play on your phone." : "Play on your phone.");
 }
 
 // ── The DM's line for a natural 20 or 1 (host's phone): Claude writes one
@@ -10201,6 +10366,7 @@ function drawBoard() {
   }
   drawRiddleBoard(latest);
   drawVoteBoard();
+  drawTavernBoard();
   const before = state.scenes.at(-2);
   $("board-previously").hidden = !before;
   const beforeText = before ? sceneText(before) : "";
@@ -11236,7 +11402,7 @@ async function aiDmFight(fight) {
 // Lines the AI DM's own turn posts under a character (a roll request, a find):
 // not the players acting, so they never make the autopilot take another turn.
 // Inspiration ballots and uses ("⭐ ") aren't the story either.
-const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 |🌀 Twist: )/u.test(String(action.text));
+const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 |🌀 Twist: |🍺 )/u.test(String(action.text));
 
 // Loot from a DM turn goes on each character's sheet as a 🎒 line (the
 // host's normal sheet save), so Ask Claude and the AI DM know it's there, and
