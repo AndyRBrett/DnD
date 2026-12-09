@@ -130,6 +130,7 @@
         <ul id="board-clocks" class="board-clocks" hidden aria-label="Clocks"></ul>
         <ul id="board-factions" class="board-factions" hidden aria-label="Faction standing"></ul>
         <div id="board-world" class="board-world" hidden></div>
+        <p id="board-stronghold" class="board-stronghold" hidden></p>
         <p id="board-previously" class="board-previously" hidden></p>
         <div id="board-recap" class="board-recap" hidden><p class="board-recap-kicker">Previously on</p><p id="board-recap-title" class="board-recap-title"></p></div>
         <img id="board-picture" class="board-picture" alt="" hidden referrerpolicy="no-referrer">
@@ -345,6 +346,21 @@
               <select id="journal-place-kind" aria-label="Kind of place"><option value="">Kind…</option><option value="town">🏘️ Town</option><option value="castle">🏰 Keep</option><option value="dungeon">🕳️ Dungeon</option><option value="ruin">🏚️ Ruin</option><option value="wild">🌲 Wilds</option><option value="water">⚓ Waters</option></select>
               <input id="journal-place-line" maxlength="140" placeholder="What happened there (optional)" autocomplete="off" aria-label="What happened there">
               <button type="submit" class="secondary">Add</button>
+            </form>
+          </div>
+          <div id="journal-stronghold-box" hidden>
+            <h3 class="journal-head">🏰 Stronghold</h3>
+            <p class="fineprint">The party's own keep or tavern. Pool gold in the chest to claim it and build rooms; each room unlocks a perk.</p>
+            <div id="journal-stronghold"></div>
+            <form id="journal-stronghold-give" class="journal-form" hidden>
+              <input id="journal-stronghold-gold" type="number" min="1" inputmode="numeric" placeholder="gp" aria-label="Gold to put in the chest">
+              <button type="submit" class="secondary">💰 Put in the chest</button>
+            </form>
+            <p id="journal-stronghold-status" class="fineprint" aria-live="polite"></p>
+            <form id="journal-stronghold-form" class="journal-form" hidden>
+              <input id="journal-stronghold-name" maxlength="40" placeholder="Name it, e.g. Ravenhold" autocomplete="off" aria-label="Stronghold name">
+              <select id="journal-stronghold-kind" aria-label="Keep or tavern"><option value="keep">🏰 Keep</option><option value="tavern">🍺 Tavern</option></select>
+              <button type="submit" class="secondary">Found it</button>
             </form>
           </div>
           <p id="journal-status" class="fineprint" aria-live="polite"></p>

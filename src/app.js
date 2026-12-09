@@ -15,7 +15,7 @@ import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -1725,18 +1725,36 @@ async function applyInventoryRequests(fresh) {
   }
   const pending = actions.filter(action => Number(action.id) > inventorySeen && inventoryRequest(action.text)).sort((a, b) => Number(a.id) - Number(b.id));
   if (!pending.length) { inventorySeen = Math.max(inventorySeen, newest); storage.set(key, String(inventorySeen)); inventoryBusy = false; return; }
+  // Gold for the stronghold goes into the saved chest: wait until this phone
+  // has read the journal.
+  if (!journalLoaded && pending.some(action => inventoryRequest(action.text)?.kind === "stronghold")) { inventoryBusy = false; loadJournal(); return; }
   let party = fresh.party.map(({ name, role, moves }) => ({ name, role, moves }));
   const notes = [];
+  const gifts = [];
   let changed = false;
   for (const action of pending) {
     // Each request's id goes on the requester's sheet with the change, so
     // another of the host's devices (or this one after a reload) skips it.
-    const result = applyInventory(party, action.name, inventoryRequest(action.text), Number(action.id));
+    let request = inventoryRequest(action.text);
+    if (request.kind === "stronghold" && !cleanStronghold(journal?.stronghold)) {
+      notes.push("⚠️ " + String(action.name).replace(/^The /, "") + ": there's no stronghold to give gold to.");
+      request = { kind: "stronghold", gold: 0 };
+    }
+    const result = applyInventory(party, action.name, request, Number(action.id));
     if (result.skipped) continue;
     if (result.party) { party = result.party; changed = true; }
+    if (result.party && request.kind === "stronghold") gifts.push({ id: Number(action.id), gold: request.gold });
     if (result.note) notes.push((result.refused ? "⚠️ " : "") + result.note);
   }
   try {
+    // The chest first: it records each gift's id, so if the sheets then fail
+    // to save, the retry takes the gold off the sheet without counting it twice.
+    if (gifts.length) {
+      const next = cleanJournal({ ...journal, stronghold: addToChest(journal.stronghold, gifts) });
+      await backend.saveJournal(room, next);
+      journal = next;
+      drawJournal();
+    }
     if (changed) await backend.saveParty(room, party);
     inventorySeen = Math.max(inventorySeen, ...pending.map(action => Number(action.id)));
     storage.set(key, String(inventorySeen));
@@ -3947,15 +3965,19 @@ $("map-clear").onclick = async () => {
 // HP. null until loaded, or when the store isn't there (migration 0025).
 let journal = null;
 let journalAt = 0;
+// True once this phone has read the journal (gifts to the stronghold wait
+// for it, so the chest they go into is the saved one).
+let journalLoaded = false;
 async function loadJournal() {
   if (!backend.journal || Date.now() - journalAt < 3000) return;
   journalAt = Date.now();
   try {
     const data = await backend.journal(room);
     journal = data === null ? null : cleanJournal(data);
+    journalLoaded = true;
   } catch { /* keep what this phone has */ }
   drawJournal();
-  if (boardMode) { drawBoardClocks(); drawBoardFactions(); drawBoardWorld(); }
+  if (boardMode) { drawBoardClocks(); drawBoardFactions(); drawBoardWorld(); drawBoardStronghold(); }
 }
 // The TV reads the journal too, for the clocks (every 15 seconds while shown).
 setInterval(() => { if (!document.hidden && state && (boardMode || Date.now() - journalAt >= 30000)) loadJournal(); }, 15000);
@@ -3970,7 +3992,7 @@ async function saveJournal(next) {
   }
 }
 function drawJournal() {
-  const empty = !journal || (!journal.quests.length && !journal.npcs.length && !journal.nemesis && !journal.clocks?.length && !journal.factions?.length && !journal.places?.length);
+  const empty = !journal || (!journal.quests.length && !journal.npcs.length && !journal.nemesis && !journal.clocks?.length && !journal.factions?.length && !journal.places?.length && !journal.stronghold);
   $("journal").hidden = !journal || (empty && !isHost) || ended;
   if ($("journal").hidden) return;
   $("journal-quest-form").hidden = !isHost;
@@ -4005,6 +4027,7 @@ function drawJournal() {
   drawClocks();
   drawFactions();
   drawPlaces();
+  drawStronghold();
 }
 // ── Clocks in the journal: everyone sees the pies; the host ticks them by
 // hand, adds one or clears one. The AI DM ticks them on its turns. ──
@@ -4312,6 +4335,115 @@ function drawBoardWorld() {
   box.replaceChildren(...(places.length ? [worldMapSvg(laid, { newest: fresh.at(-1) ?? "", label: "World map: " + places.map(place => place.name).join(", ") })] : []));
   if (places.length) box.append(element("p", "board-world-last", placeIcon(places.at(-1).kind) + " " + places.at(-1).name + (places.at(-1).line ? ": " + places.at(-1).line : "")));
   boardWorldSeen = shownIds;
+}
+// ── The party's stronghold in the journal: everyone sees its rooms and the
+// chest; a player puts gold in (a story line the host's phone applies) and
+// calls on a built room's perk once a session; the host founds it (keep or
+// tavern), builds the rooms the chest can pay for, or removes it. ──
+let strongholdBusy = false;
+function drawStronghold() {
+  const hold = cleanStronghold(journal?.stronghold);
+  $("journal-stronghold-box").hidden = !hold && !isHost;
+  $("journal-stronghold-form").hidden = !isHost || Boolean(hold);
+  const index = myIndex();
+  const me = index !== null ? partyName(index) : null;
+  $("journal-stronghold-give").hidden = !hold || !me || ended;
+  if (!hold) {
+    $("journal-stronghold").replaceChildren(element("p", "fineprint", "No stronghold yet. Found a keep or a tavern, and the party builds it up with gold."));
+    return;
+  }
+  const canCall = Boolean(me) && votePlay() && playsHere() && !ended;
+  const head = element("div", "stronghold-head");
+  head.append(element("strong", "", strongholdIcon(hold.kind) + " " + hold.name), element("span", "stronghold-chest", "💰 " + hold.chest + " gp in the chest"));
+  if (isHost) {
+    const remove = element("button", "secondary", "✕");
+    remove.type = "button";
+    remove.setAttribute("aria-label", "Remove " + hold.name + " and its chest");
+    remove.onclick = event => { if (confirmTap(event.currentTarget, "Remove it and the chest?")) { const { stronghold, ...rest } = journal; saveJournal(rest); } };
+    head.append(remove);
+  }
+  const list = element("ul", "stronghold-rooms");
+  list.append(...strongholdRooms(hold).map(room => {
+    const used = room.built && room.use && strongholdUsed(twistActions(), room.name, partyNames());
+    const item = element("li", room.built ? "is-built" : room.allowed ? "is-open" : "is-locked");
+    const text = element("span", "", (room.built ? "✅ " : room.allowed ? "🔨 " : "🔒 ") + room.name + (room.built ? "" : " · " + room.cost + " gp"));
+    text.append(element("small", "", room.perk + (room.use ? " Once a session." : "") + (used ? " Called on tonight." : "")));
+    item.append(text);
+    if (isHost && room.allowed) {
+      const build = element("button", room.affordable ? "" : "secondary", room.id === "claim" ? "Claim" : "Build");
+      build.type = "button";
+      build.disabled = !room.affordable;
+      build.setAttribute("aria-label", (room.id === "claim" ? "" : "Build ") + room.name + " for " + room.cost + " gp");
+      build.onclick = () => {
+        const done = buildRoom(journal.stronghold, room.id);
+        if (done.error) { setText("journal-stronghold-status", done.error); return; }
+        saveJournal({ ...journal, stronghold: done.stronghold });
+        setText("journal-stronghold-status", room.id === "claim" ? hold.name + " is the party's now." : room.name + " is built.");
+      };
+      item.append(build);
+    }
+    if (canCall && room.built && room.use && !used) {
+      const call = element("button", "secondary", "🏰 Call on");
+      call.type = "button";
+      call.setAttribute("aria-label", "Call on the " + room.name);
+      call.onclick = () => callStronghold(room);
+      item.append(call);
+    }
+    return item;
+  }));
+  $("journal-stronghold").replaceChildren(head, list);
+}
+async function callStronghold(pick) {
+  const index = myIndex();
+  if (strongholdBusy || index === null) return;
+  strongholdBusy = true;
+  try {
+    await twistLoad();
+    const now = strongholdRooms(journal?.stronghold).find(each => each.id === pick.id);
+    if (!now?.built) { setText("journal-stronghold-status", "That room isn't built."); return; }
+    if (strongholdUsed(twistActions(), now.name, partyNames())) { setText("journal-stronghold-status", "The party already called on the " + now.name + " this session."); return; }
+    await backend.postAction(room, index, strongholdPost(now));
+    navigator.vibrate?.(25);
+    statusPop("🏰 The " + now.name + ": " + now.perk, "gold", true);
+    await sync();
+    await twistLoad();
+  } catch (error) {
+    setText("journal-stronghold-status", "Couldn't call on it: " + error.message);
+  } finally {
+    strongholdBusy = false;
+    drawJournal();
+  }
+}
+$("journal-stronghold-form").onsubmit = event => {
+  event.preventDefault();
+  if (!journal || !isHost) return;
+  const kind = STRONGHOLD_KINDS.includes($("journal-stronghold-kind").value) ? $("journal-stronghold-kind").value : "keep";
+  const name = $("journal-stronghold-name").value.trim();
+  $("journal-stronghold-name").value = "";
+  saveJournal({ ...journal, stronghold: cleanStronghold({ name, kind, chest: 0, built: [] }) });
+};
+$("journal-stronghold-give").onsubmit = async event => {
+  event.preventDefault();
+  const gold = Math.round(Number($("journal-stronghold-gold").value) || 0);
+  if (gold < 1 || !cleanStronghold(journal?.stronghold)) return;
+  $("journal-stronghold-gold").value = "";
+  await inventoryAsk(strongholdGift(gold));
+  setText("journal-stronghold-status", $("inv-status").textContent);
+};
+// The TV: one line for the stronghold, under the factions; it glows when a
+// room is built or gold goes in.
+let boardStrongholdSeen = "";
+function drawBoardStronghold() {
+  const line = $("board-stronghold");
+  const hold = ended ? null : cleanStronghold(journal?.stronghold);
+  line.hidden = !hold;
+  if (!hold) return;
+  const text = strongholdLabel(hold);
+  if (line.textContent === text) return;
+  line.textContent = text;
+  line.classList.remove("is-changed");
+  if (boardStrongholdSeen) { void line.offsetWidth; line.classList.add("is-changed"); }
+  boardStrongholdSeen = text;
 }
 // The nemesis card: who they are, how often they've escaped and what they
 // remember. Players see it once there is one; the host can name one or
@@ -11291,7 +11423,8 @@ async function aiDmTurn(steer = "", why = "") {
     const tauntReady = nemesisTauntReady(journal, state?.scenes ?? [], state?.combat ?? null);
     const twists = twistLines(state.actions ?? [], state.scenes ?? [], partyNames());
     const favors = favorLines(state.actions ?? [], state.scenes ?? [], journal, partyNames(), prevMark?.after);
-    const table = [AI_DM_DIFFICULTIES[aiDmDifficulty()], state.combat ? "" : aiDmSpotlight(), dmTableState(), twists, favors, journal ? journalLines(journal, 1500, tauntReady) : ""].filter(Boolean).join("\n");
+    const holds = strongholdUseLines(state.actions ?? [], state.scenes ?? [], journal, partyNames(), prevMark?.after);
+    const table = [AI_DM_DIFFICULTIES[aiDmDifficulty()], state.combat ? "" : aiDmSpotlight(), dmTableState(), twists, favors, holds, journal ? journalLines(journal, 1500, tauntReady) : ""].filter(Boolean).join("\n");
     const turn = await backend.dmAsk(room, "run", steer, table.slice(0, 3000), $("ai-dm-notes").value);
     answered = true;
     turn.narration = tidyModelText(turn.narration) || turn.narration;
