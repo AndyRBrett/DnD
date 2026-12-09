@@ -105,6 +105,7 @@ test("places: the local journal keeps them, migration 0047 keeps them hosted, th
   assert.match(app, /function drawPlaces\(\)/);
   assert.match(app, /function drawBoardWorld\(\)/);
   assert.match(app, /filter\(place => place\.shown\)/, "the TV shows only the pins the host revealed");
+  assert.match(app, /JSON\.stringify\(places\.map\(place => \[place\.id, place\.name, place\.kind, place\.line\]\)\)/, "a new line for a shown place redraws the TV");
   assert.match(app, /turn\.journal\?\.places\?\.length/, "the host's AI DM turn saves new places");
   for (const name of ["advice.js", "autopilot.js", "encounter.js", "rules-version.js"]) {
     assert.equal(await read("supabase/functions/dnd-advise/" + name), await read("src/" + name));
