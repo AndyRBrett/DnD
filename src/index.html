@@ -129,6 +129,7 @@
         <ul id="board-effects" class="board-effects" hidden aria-label="Spells and effects running"></ul>
         <ul id="board-clocks" class="board-clocks" hidden aria-label="Clocks"></ul>
         <ul id="board-factions" class="board-factions" hidden aria-label="Faction standing"></ul>
+        <div id="board-world" class="board-world" hidden></div>
         <p id="board-previously" class="board-previously" hidden></p>
         <div id="board-recap" class="board-recap" hidden><p class="board-recap-kicker">Previously on</p><p id="board-recap-title" class="board-recap-title"></p></div>
         <img id="board-picture" class="board-picture" alt="" hidden referrerpolicy="no-referrer">
@@ -330,6 +331,19 @@
             <form id="journal-faction-form" class="journal-form" hidden>
               <input id="journal-faction-name" maxlength="60" placeholder="New faction, e.g. The Dockworkers' Guild" autocomplete="off" aria-label="Faction name">
               <input id="journal-faction-trusted" maxlength="100" placeholder="Favor at Trusted (optional)" autocomplete="off" aria-label="Favor at Trusted">
+              <button type="submit" class="secondary">Add</button>
+            </form>
+          </div>
+          <div id="journal-places-box" hidden>
+            <h3 class="journal-head">🗺️ World map</h3>
+            <p class="fineprint">Where the party has been. It fills in on the TV as you travel.</p>
+            <div id="journal-world" class="journal-world" hidden></div>
+            <ul id="journal-places" class="journal-places"></ul>
+            <button id="journal-place-suggest" class="secondary" type="button" hidden>📍 Pin places from people you met</button>
+            <form id="journal-place-form" class="journal-form" hidden>
+              <input id="journal-place-name" maxlength="60" placeholder="New place, e.g. Saltmarsh Harbor" autocomplete="off" aria-label="Place name">
+              <select id="journal-place-kind" aria-label="Kind of place"><option value="">Kind…</option><option value="town">🏘️ Town</option><option value="castle">🏰 Keep</option><option value="dungeon">🕳️ Dungeon</option><option value="ruin">🏚️ Ruin</option><option value="wild">🌲 Wilds</option><option value="water">⚓ Waters</option></select>
+              <input id="journal-place-line" maxlength="140" placeholder="What happened there (optional)" autocomplete="off" aria-label="What happened there">
               <button type="submit" class="secondary">Add</button>
             </form>
           </div>

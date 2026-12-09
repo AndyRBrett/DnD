@@ -155,7 +155,7 @@ export function lootPlan(party, loot) {
 
 // The journal after a DM turn's changes (null when nothing changed).
 export function journalAfter(journal, changes) {
-  if (!journal || !(changes?.quests?.length || changes?.npcs?.length || changes?.nemesis || changes?.clocks?.length || changes?.factions?.length)) return null;
+  if (!journal || !(changes?.quests?.length || changes?.npcs?.length || changes?.nemesis || changes?.clocks?.length || changes?.factions?.length || changes?.places?.length)) return null;
   const merged = mergeJournal(journal, changes);
   return merged.changed ? merged : null;
 }

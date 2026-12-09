@@ -966,7 +966,29 @@ body.in-combat .card-link{display:block}
 .board-factions li.is-lowered{animation:faction-down 1.2s ease-out 2}
 @keyframes faction-up{40%{box-shadow:0 0 22px rgba(255,200,80,.75);transform:scale(1.06)}}
 @keyframes faction-down{40%{box-shadow:0 0 22px rgba(229,57,53,.75);transform:scale(1.06)}}
-@media (prefers-reduced-motion: reduce){.board-clocks li.is-ticked{animation:none}.clock-pie{transition:none}.board-factions li{animation:none}}
+.world-map{display:block;width:100%;height:auto}
+.world-map .wm-paper{fill:#e8d5a3;stroke:#7a5a2b;stroke-width:1.2}
+.world-map .wm-doodle path{fill:none;stroke:#8a6b3a;stroke-width:.6;opacity:.55;stroke-linecap:round;stroke-linejoin:round}
+.world-map .wm-compass{font:600 3.4px Georgia,serif;fill:#6b4f24;text-anchor:middle}
+.world-map .wm-trail{fill:none;stroke:#7a3b1d;stroke-width:.9;stroke-dasharray:2 2.2;stroke-linecap:round;opacity:.8}
+.world-map .wm-dot{fill:#f6ead0;stroke:#5c3d17;stroke-width:.7}
+.world-map .wm-icon{font-size:4.6px;text-anchor:middle}
+.world-map .wm-name{font:600 3.6px Georgia,"Times New Roman",serif;fill:#3b2610;text-anchor:middle;paint-order:stroke;stroke:#e8d5a3;stroke-width:1.2px}
+.world-map .wm-pin.is-hidden{opacity:.38}
+.world-map .wm-pin.is-new .wm-dot{animation:wm-pin 1.4s ease-out 3;transform-box:fill-box;transform-origin:center}
+@keyframes wm-pin{40%{transform:scale(1.5);fill:#ffd36b}}
+.journal-world{margin:8px 0;border-radius:10px;overflow:hidden;max-width:520px}
+.journal-places{list-style:none;margin:6px 0 8px;padding:0;display:grid;gap:10px}
+.place-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.place-head strong{flex:1 1 auto}
+.place-head button{min-height:0;padding:4px 10px;font-size:.85rem}
+.place-word{font-size:.85rem;opacity:.85}
+.journal-places li.is-hidden{opacity:.75}
+#journal-place-suggest{margin:0 0 8px}
+.board-world{display:flex;flex-direction:column;align-items:center;margin:0 auto 12px}
+.board-world .world-map{width:min(60vw,54vh);border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.45)}
+.board-world-last{margin:6px 0 0;text-align:center;font-size:clamp(.85rem,1.3vw,1.15rem);opacity:.9}
+@media (prefers-reduced-motion: reduce){.board-clocks li.is-ticked{animation:none}.clock-pie{transition:none}.board-factions li{animation:none}.world-map .wm-pin.is-new .wm-dot{animation:none}}
 .twist summary{cursor:pointer;font-weight:600}
 .twist textarea{width:100%}
 .board-zones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px auto 4px;max-width:900px;width:100%}

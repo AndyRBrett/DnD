@@ -410,7 +410,7 @@ test("an AI DM turn carries the sheets and secret notes (cached), the newest rol
   const blocks = body.messages[0].content;
   assert.equal(body.system, aiDmSystem);
   assert.equal(body.output_config.effort, "low"); // a DM turn has to come back fast
-  assert.equal(body.output_config.format.schema.required.join(), "narration,to,rolls,combat,loot,milestone,journal_quests,journal_npcs,nemesis,clocks,factions,host_note");
+  assert.equal(body.output_config.format.schema.required.join(), "narration,to,rolls,combat,loot,milestone,journal_quests,journal_npcs,nemesis,clocks,factions,places,host_note");
   assert.deepEqual(body.output_config.format.schema.properties.combat.required, ["start", "end", "enemies", "map"]);
   assert.match(blocks[0].text, /^CAMPAIGN HISTORY/);
   assert.match(blocks[1].text, /^ADVENTURE NOTES \(secret; from the host\):\nThe mage is behind the mirror\./);

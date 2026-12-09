@@ -15,7 +15,7 @@ import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -3955,7 +3955,7 @@ async function loadJournal() {
     journal = data === null ? null : cleanJournal(data);
   } catch { /* keep what this phone has */ }
   drawJournal();
-  if (boardMode) { drawBoardClocks(); drawBoardFactions(); }
+  if (boardMode) { drawBoardClocks(); drawBoardFactions(); drawBoardWorld(); }
 }
 // The TV reads the journal too, for the clocks (every 15 seconds while shown).
 setInterval(() => { if (!document.hidden && state && (boardMode || Date.now() - journalAt >= 30000)) loadJournal(); }, 15000);
@@ -3970,7 +3970,7 @@ async function saveJournal(next) {
   }
 }
 function drawJournal() {
-  const empty = !journal || (!journal.quests.length && !journal.npcs.length && !journal.nemesis && !journal.clocks?.length && !journal.factions?.length);
+  const empty = !journal || (!journal.quests.length && !journal.npcs.length && !journal.nemesis && !journal.clocks?.length && !journal.factions?.length && !journal.places?.length);
   $("journal").hidden = !journal || (empty && !isHost) || ended;
   if ($("journal").hidden) return;
   $("journal-quest-form").hidden = !isHost;
@@ -4004,6 +4004,7 @@ function drawJournal() {
   drawNemesis(remove);
   drawClocks();
   drawFactions();
+  drawPlaces();
 }
 // ── Clocks in the journal: everyone sees the pies; the host ticks them by
 // hand, adds one or clears one. The AI DM ticks them on its turns. ──
@@ -4182,6 +4183,135 @@ function drawBoardFactions() {
     return item;
   }));
   boardFactionsSeen = new Map(factions.map(faction => [faction.id, faction.standing]));
+}
+// ── World map: a hand-drawn map of the places the party has been. The journal
+// card lists every pin; players see the ones on the TV, the host sees them
+// all and decides when each one shows (a new pin from the AI DM waits hidden).
+// The host adds pins by hand or from where the journal's NPCs were met, hides
+// and removes them. The TV draws the shown pins on parchment, joined in visit
+// order by a dotted trail, and the newest one pulses. ──
+const SVG = "http://www.w3.org/2000/svg";
+const svgNode = (tag, attrs = {}, text) => {
+  const node = document.createElementNS(SVG, tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+// The map itself: { places (laid out), newest (id to pulse), faded (ids drawn
+// faint: hidden pins on the host's own copy) }. 160 × 100 units.
+function worldMapSvg(places, { newest = "", faded = new Set(), label = "World map" } = {}) {
+  const at = place => ({ x: place.x * 1.6, y: place.y });
+  const map = svgNode("svg", { viewBox: "0 0 160 100", class: "world-map", role: "img", "aria-label": label });
+  const rough = "wm-rough-" + Math.random().toString(36).slice(2, 8);
+  const defs = svgNode("defs");
+  const filter = svgNode("filter", { id: rough });
+  filter.append(svgNode("feTurbulence", { type: "fractalNoise", baseFrequency: "0.04", numOctaves: 2, seed: 7 }),
+    svgNode("feDisplacementMap", { in: "SourceGraphic", scale: 2.2 }));
+  defs.append(filter);
+  map.append(defs);
+  map.append(svgNode("rect", { x: 3, y: 3, width: 154, height: 94, rx: 3, class: "wm-paper", filter: `url(#${rough})` }));
+  // Doodles: a few hills, waves and a compass, the same on every map.
+  const doodles = svgNode("g", { class: "wm-doodle", filter: `url(#${rough})` });
+  for (const [x, y] of [[22, 30], [118, 22], [134, 70], [52, 82]]) doodles.append(svgNode("path", { d: `M${x} ${y} l4 -5 l4 5 m-3 0 l3 -3.5 l3 3.5` }));
+  for (const [x, y] of [[96, 88], [14, 60]]) doodles.append(svgNode("path", { d: `M${x} ${y} q2 -2 4 0 t4 0 t4 0` }));
+  doodles.append(svgNode("path", { d: "M146 12 l0 10 M141 17 l10 0 M146 12 l-1.5 3 l3 0 z" }), svgNode("text", { x: 146, y: 10.5, class: "wm-compass" }, "N"));
+  map.append(doodles);
+  if (places.length > 1) {
+    const points = places.map(at);
+    let d = `M${points[0].x} ${points[0].y}`;
+    for (let index = 1; index < points.length; index++) {
+      const from = points[index - 1], to = points[index];
+      const bend = (index % 2 ? 1 : -1) * 6;
+      d += ` Q${(from.x + to.x) / 2 + bend} ${(from.y + to.y) / 2 - bend} ${to.x} ${to.y}`;
+    }
+    map.append(svgNode("path", { d, class: "wm-trail" }));
+  }
+  for (const place of places) {
+    const { x, y } = at(place);
+    const pin = svgNode("g", { class: "wm-pin" + (place.id === newest ? " is-new" : "") + (faded.has(place.id) ? " is-hidden" : "") });
+    pin.append(svgNode("title", {}, place.name + (place.line ? ": " + place.line : "")),
+      svgNode("circle", { cx: x, cy: y, r: 4.6, class: "wm-dot" }),
+      svgNode("text", { x, y: y + 1.7, class: "wm-icon" }, placeIcon(place.kind)),
+      svgNode("text", { x, y: y + 9.5, class: "wm-name" }, place.name.length > 24 ? place.name.slice(0, 23) + "…" : place.name));
+    map.append(pin);
+  }
+  return map;
+}
+let placesBusy = false;
+function drawPlaces() {
+  const places = cleanPlaces(journal?.places);
+  const visible = isHost ? places : places.filter(place => place.shown);
+  $("journal-places-box").hidden = !visible.length && !isHost;
+  $("journal-place-form").hidden = !isHost || places.length >= PLACES_MAX;
+  $("journal-place-suggest").hidden = !isHost || !suggestPlaces(journal).length;
+  const preview = $("journal-world");
+  preview.hidden = !visible.length;
+  const visibleIds = new Set(visible.map(place => place.id));
+  preview.replaceChildren(...(visible.length ? [worldMapSvg(placeLayout(places).filter(place => visibleIds.has(place.id)),
+    { faded: new Set(places.filter(place => !place.shown).map(place => place.id)) })] : []));
+  if (!visible.length) {
+    $("journal-places").replaceChildren(element("li", "fineprint", isHost ? "No places yet. The AI DM pins a place when the party gets somewhere that matters, and you choose when it shows on the TV." : "No places on the map yet."));
+    return;
+  }
+  const save = next => saveJournal({ ...journal, places: next });
+  $("journal-places").replaceChildren(...visible.map(place => {
+    const item = element("li", "place" + (place.shown ? "" : " is-hidden"));
+    const head = element("div", "place-head");
+    head.append(element("strong", "", placeIcon(place.kind) + " " + place.name), element("span", "place-word", placeWord(place.kind) + (isHost && !place.shown ? " · not on the TV yet" : "")));
+    if (isHost) {
+      const toggle = element("button", place.shown ? "secondary" : "", place.shown ? "Hide" : "📺 Show on TV");
+      toggle.type = "button";
+      toggle.setAttribute("aria-label", (place.shown ? "Hide " : "Show ") + place.name + (place.shown ? " from the TV" : " on the TV"));
+      toggle.onclick = () => save(cleanPlaces(journal.places).map(each => each.id === place.id ? { ...each, shown: !each.shown } : each));
+      const remove = element("button", "secondary", "✕");
+      remove.type = "button";
+      remove.setAttribute("aria-label", "Remove " + place.name);
+      remove.onclick = event => { if (confirmTap(event.currentTarget, "Remove?")) save(cleanPlaces(journal.places).filter(each => each.id !== place.id)); };
+      head.append(toggle, remove);
+    }
+    item.append(head);
+    if (place.line) item.append(element("p", "fineprint", place.line));
+    return item;
+  }));
+}
+$("journal-place-form").onsubmit = event => {
+  event.preventDefault();
+  const name = $("journal-place-name").value.trim();
+  if (!name || !journal) return;
+  const line = $("journal-place-line").value.trim();
+  const kind = $("journal-place-kind").value;
+  $("journal-place-name").value = "";
+  $("journal-place-line").value = "";
+  // A pin the host adds by hand shows on the TV straight away.
+  saveJournal({ ...journal, places: mergePlaces(journal.places, [{ name, kind: PLACE_KINDS.includes(kind) ? kind : "", line, shown: true }]).places });
+};
+$("journal-place-suggest").onclick = async () => {
+  if (placesBusy || !journal) return;
+  const found = suggestPlaces(journal);
+  if (!found.length) return;
+  placesBusy = true;
+  try {
+    await saveJournal({ ...journal, places: mergePlaces(journal.places, found).places });
+    setText("journal-status", "Pinned " + found.length + (found.length === 1 ? " place" : " places") + " from where you met people. Show each one on the TV when it fits.");
+  } finally { placesBusy = false; }
+};
+// The TV: the map of shown pins, out of a fight; a pin that just appeared pulses.
+let boardWorldSeen = null;
+function drawBoardWorld() {
+  const box = $("board-world");
+  // A fight hides the map and leaves it as it was, so nothing pulses after.
+  if (ended || state?.combat) { box.hidden = true; return; }
+  const places = cleanPlaces(journal?.places).filter(place => place.shown);
+  box.hidden = !places.length;
+  const key = places.map(place => place.id + ":" + place.name + ":" + place.kind).join("|");
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  const fresh = boardWorldSeen ? places.filter(place => !boardWorldSeen.has(place.id)).map(place => place.id) : [];
+  const shownIds = new Set(places.map(place => place.id));
+  const laid = placeLayout(cleanPlaces(journal?.places)).filter(place => shownIds.has(place.id));
+  box.replaceChildren(...(places.length ? [worldMapSvg(laid, { newest: fresh.at(-1) ?? "", label: "World map: " + places.map(place => place.name).join(", ") })] : []));
+  if (places.length) box.append(element("p", "board-world-last", placeIcon(places.at(-1).kind) + " " + places.at(-1).name + (places.at(-1).line ? ": " + places.at(-1).line : "")));
+  boardWorldSeen = shownIds;
 }
 // The nemesis card: who they are, how often they've escaped and what they
 // remember. Players see it once there is one; the host can name one or
@@ -10144,6 +10274,7 @@ function drawBoard() {
     renderInto($("board-effects"), effects.map(effect => element("li", effect.left === 1 ? "is-ending" : "", "⏳ " + effectText(effect))));
   } else { $("board-effects").hidden = true; $("board-map").hidden = true; }
   drawBoardClocks();
+  drawBoardWorld();
   if (combat && !board.combat && !first) boardFlash("ROLL INITIATIVE", "red");
   if (!combat && board.combat && [...board.enemies.values()].length && [...board.enemies.values()].every(status => status === "down")) boardFlash("VICTORY", "gold");
   board.combat = Boolean(combat);
@@ -11195,7 +11326,7 @@ async function aiDmTurn(steer = "", why = "") {
       ...(turn.hostNote ? [element("blockquote", "", "Only you see this: " + turn.hostNote)] : []));
     $("ai-dm-out").hidden = false;
     if (turn.loot?.length) await aiDmLoot(turn.loot);
-    if (journal && (turn.journal?.quests?.length || turn.journal?.npcs?.length || turn.journal?.nemesis || turn.journal?.clocks?.length || turn.journal?.factions?.length)) {
+    if (journal && (turn.journal?.quests?.length || turn.journal?.npcs?.length || turn.journal?.nemesis || turn.journal?.clocks?.length || turn.journal?.factions?.length || turn.journal?.places?.length)) {
       const merged = mergeJournal(journal, turn.journal);
       if (merged.changed) {
         await saveJournal(merged.journal);
