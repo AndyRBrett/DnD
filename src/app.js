@@ -4303,7 +4303,8 @@ function drawBoardWorld() {
   if (ended || state?.combat) { box.hidden = true; return; }
   const places = cleanPlaces(journal?.places).filter(place => place.shown);
   box.hidden = !places.length;
-  const key = places.map(place => place.id + ":" + place.name + ":" + place.kind).join("|");
+  // Every drawn field is in the key, so a new line for a known place redraws.
+  const key = JSON.stringify(places.map(place => [place.id, place.name, place.kind, place.line]));
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   const fresh = boardWorldSeen ? places.filter(place => !boardWorldSeen.has(place.id)).map(place => place.id) : [];
