@@ -1425,7 +1425,8 @@ export function cleanJournal(data) {
   const nemesis = cleanNemesis(data?.nemesis);
   const clocks = cleanClocks(data?.clocks);
   const factions = cleanFactions(data?.factions);
-  return { quests, npcs, ...(nemesis ? { nemesis } : {}), ...(clocks.length ? { clocks } : {}), ...(factions.length ? { factions } : {}) };
+  const places = cleanPlaces(data?.places);
+  return { quests, npcs, ...(nemesis ? { nemesis } : {}), ...(clocks.length ? { clocks } : {}), ...(factions.length ? { factions } : {}), ...(places.length ? { places } : {}) };
 }
 // ── Clocks: countdowns the whole table watches on the TV ("The ritual
 // completes" 3 of 6). A danger clock fills toward something bad happening;
@@ -1631,6 +1632,112 @@ export function favorLines(actions = [], scenes = [], journal = null, names = []
   ].join("\n");
 }
 
+// ── World map: the places the party has been, as pins on a hand-drawn map
+// the TV fills in as the story goes. A pin is { id, name, kind, line, shown }:
+// kind picks its icon, line is one sentence on what happened there, and shown
+// says whether the TV shows it yet. The AI DM adds a place when the party
+// arrives somewhere that matters, as a hidden pin; the host reveals each one
+// on the TV when it fits (no spoilers for a place the party only heard of).
+// The host can also add pins, take suggestions from where the journal's NPCs
+// were met, hide and remove them. At most PLACES_MAX, in the order the party
+// first went there, so every pin keeps its spot as the map fills in. ──
+export const PLACES_MAX = 12;
+export const PLACE_KINDS = ["town", "castle", "dungeon", "ruin", "wild", "water"];
+const PLACE_ICONS = { town: "🏘️", castle: "🏰", dungeon: "🕳️", ruin: "🏚️", wild: "🌲", water: "⚓" };
+const PLACE_WORDS = { town: "Town", castle: "Keep", dungeon: "Dungeon", ruin: "Ruin", wild: "Wilds", water: "Waters" };
+export const placeIcon = kind => PLACE_ICONS[kind] ?? PLACE_ICONS.wild;
+export const placeWord = kind => PLACE_WORDS[kind] ?? PLACE_WORDS.wild;
+const placeKind = value => PLACE_KINDS.includes(String(value ?? "").toLowerCase()) ? String(value).toLowerCase() : "";
+// A best guess at a place's kind from its name, for suggestions and pins
+// added without one.
+export function guessPlaceKind(name) {
+  const text = String(name ?? "").toLowerCase();
+  if (/\b(castle|keep|fort|fortress|citadel|tower|palace|manor|hall|stronghold)\b/.test(text)) return "castle";
+  if (/\b(dungeon|crypt|cave|caves|cavern|mine|mines|tomb|lair|catacombs?|sewers?|vault|pit|underdark|barrow)\b/.test(text)) return "dungeon";
+  if (/\b(ruins?|ruined|abandoned|fallen)\b/.test(text)) return "ruin";
+  if (/\b(harbor|harbour|port|docks?|lake|sea|river|bay|coast|ship|isle|island|shore|wharf)\b/.test(text)) return "water";
+  if (/\b(town|village|city|inn|tavern|market|hamlet|street|square|temple|shop|guild|crossing|gate)\b/.test(text)) return "town";
+  return "wild";
+}
+export function cleanPlace(data) {
+  const name = journalText(data?.name, 60);
+  if (!name) return null;
+  return { id: journalId(data?.id), name, kind: placeKind(data?.kind) || guessPlaceKind(name), line: journalText(data?.line, 140), shown: data?.shown === true };
+}
+export function cleanPlaces(list) {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : []).map(cleanPlace).filter(place => {
+    if (!place) return false;
+    const key = journalText(place.name, 200).toLowerCase().replace(/^the\s+/, "");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, PLACES_MAX);
+}
+// What a DM turn's places do: [{ name, kind, line }]. A new name becomes a
+// hidden pin (only while there's room); a known name gets the turn's line,
+// the newest thing that happened there. A pin the host revealed or hid stays
+// that way. Returns { places, changes }.
+export function mergePlaces(current, turn = []) {
+  const places = cleanPlaces(current).map(place => ({ ...place }));
+  const changes = [];
+  for (const entry of (Array.isArray(turn) ? turn : []).slice(0, 3)) {
+    const name = journalText(entry?.name, 60);
+    if (!name) continue;
+    const line = journalText(entry?.line, 140);
+    const found = places.find(place => sameName(place.name, name));
+    if (!found) {
+      if (places.length >= PLACES_MAX) continue;
+      places.push(cleanPlace({ name, kind: entry?.kind, line, shown: entry?.shown === true }));
+      changes.push("New place for the map: " + name + (entry?.shown === true ? "" : " (show it on the TV from the journal)"));
+      continue;
+    }
+    if (line && line !== found.line) {
+      found.line = line;
+      changes.push("On the map: " + found.name + ", " + line);
+    }
+  }
+  return { places: cleanPlaces(places), changes };
+}
+// Pins the host might add: where the journal's NPCs were met, when no pin has
+// that name yet. [{ name, kind, line }], only as many as there's room for.
+export function suggestPlaces(journal) {
+  const places = cleanPlaces(journal?.places);
+  const out = [];
+  for (const npc of Array.isArray(journal?.npcs) ? journal.npcs : []) {
+    const where = journalText(npc?.where, 60);
+    if (!where || places.some(place => sameName(place.name, where)) || out.some(place => sameName(place.name, where))) continue;
+    out.push({ name: where, kind: guessPlaceKind(where), line: "Where you met " + journalText(npc?.name, 60) });
+  }
+  return out.slice(0, Math.max(0, PLACES_MAX - places.length));
+}
+// Where each pin sits on the map, in percent (x 8–92 across, y 12–84 down).
+// A pin's spot comes from its name, nudged clear of the pins before it, so
+// adding a place never moves the ones already drawn.
+export function placeLayout(places) {
+  const hash = text => { let value = 2166136261; for (const char of String(text)) value = Math.imul(value ^ char.codePointAt(0), 16777619) >>> 0; return value; };
+  const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+  const out = [];
+  for (const place of cleanPlaces(places)) {
+    const seed = hash(journalText(place.name, 200).toLowerCase());
+    let x = 10 + seed % 81;
+    let y = 14 + (seed >>> 8) % 69;
+    for (let tries = 0; tries < 40 && out.some(other => Math.hypot(other.x - x, (other.y - y) * 0.6) < 13); tries++) {
+      const angle = tries * 2.4;
+      x = clamp(x + Math.cos(angle) * (6 + tries), 8, 92);
+      y = clamp(y + Math.sin(angle) * (6 + tries), 12, 84);
+    }
+    out.push({ ...place, x: Math.round(x), y: Math.round(y) });
+  }
+  return out;
+}
+// The map as the AI DM reads it in TABLE STATE (one short block).
+export function placeLines(journal) {
+  const places = cleanPlaces(journal?.places);
+  if (!places.length) return "";
+  return ("MAP (places the party has been, first visit first):\n" + places.map(place => "- " + place.name + " (" + place.kind + ")" + (place.line ? ": " + place.line : "")).join("\n")).slice(0, 600);
+}
+
 // ── Plot twists: once a session, each player may slip the AI DM one secret
 // twist from their phone ("🌀 Twist: the innkeeper is the cult's spy"). It's
 // a story post the app hides from the story, the TV and every other prompt;
@@ -1738,7 +1845,7 @@ const sameName = (a, b) => journalText(a, 200).toLowerCase().replace(/^the\s+/, 
 // name). Returns { journal, changed, changes: ["New quest: …", "Updated: …"] }:
 // changed is true whenever anything differs (a note or place too); nothing is
 // removed.
-export function mergeJournal(journal, { quests = [], npcs = [], nemesis = null, clocks = [], factions = [] } = {}) {
+export function mergeJournal(journal, { quests = [], npcs = [], nemesis = null, clocks = [], factions = [], places = [] } = {}) {
   const before = JSON.stringify(cleanJournal(journal));
   const next = cleanJournal(journal);
   const changes = [];
@@ -1788,6 +1895,11 @@ export function mergeJournal(journal, { quests = [], npcs = [], nemesis = null, 
     next.factions = after.factions;
     changes.push(...after.changes);
   }
+  if (Array.isArray(places) && places.length) {
+    const after = mergePlaces(next.places, places);
+    next.places = after.places;
+    changes.push(...after.changes);
+  }
   const merged = cleanJournal(next);
   return { journal: merged, changed: JSON.stringify(merged) !== before, changes };
 }
@@ -1801,7 +1913,8 @@ export function journalLines(journal, max = 1400, tauntReady = false) {
     ...(factionLines(journal) ? factionLines(journal).split("\n") : []),
     ...(open.length ? ["QUESTS OPEN:", ...open.map(quest => "- " + quest.title + (quest.note ? ": " + quest.note : ""))] : []),
     ...(quests.some(quest => quest.done) ? ["QUESTS DONE: " + quests.filter(quest => quest.done).map(quest => quest.title).join("; ")] : []),
-    ...(npcs.length ? ["NPCS MET:", ...npcs.map(npc => "- " + npc.name + (npc.note ? ": " + npc.note : "") + (npc.where ? " (" + npc.where + ")" : ""))] : [])
+    ...(npcs.length ? ["NPCS MET:", ...npcs.map(npc => "- " + npc.name + (npc.note ? ": " + npc.note : "") + (npc.where ? " (" + npc.where + ")" : ""))] : []),
+    ...(placeLines(journal) ? placeLines(journal).split("\n") : [])
   ];
   let text = "";
   for (const line of lines) {
