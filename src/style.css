@@ -1174,6 +1174,20 @@ body.in-combat .card-link{display:block}
 .journal-hall-row{display:grid;gap:4px;padding:6px 0}
 .journal-hall-badges{display:flex;flex-wrap:wrap;gap:6px}
 .hall-badge{padding:3px 10px;border-radius:999px;border:1px solid var(--gold-border);background:var(--gold-dim);font-size:.8rem}
+.board-stands{position:absolute;left:clamp(16px,3vw,48px);top:clamp(70px,12vh,130px);z-index:5;display:grid;gap:8px;max-width:clamp(240px,30vw,460px);pointer-events:none}
+.board-stands-count{margin:0;justify-self:start;padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.55);border:1px solid var(--gold-border);color:var(--gold);font:700 clamp(.9rem,1.3vw,1.3rem)/1.2 var(--font-display);letter-spacing:.04em}
+.board-stands-chants{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.board-chant{padding:8px 14px;border-radius:14px;background:rgba(0,0,0,.6);border:1px solid var(--border);font-size:clamp(1rem,1.6vw,1.6rem);animation:pop-in .3s ease-out}
+.stands-bar{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;gap:8px;padding:12px 14px calc(12px + env(safe-area-inset-bottom));background:rgba(10,8,6,.92);border-top:1px solid var(--gold-border)}
+.stands-title{margin:0;font-size:.9rem}
+.stands-change{border:0;background:none;color:var(--gold);text-decoration:underline;font:inherit;padding:0}
+.stands-heroes{display:flex;flex-wrap:wrap;gap:6px}
+.stands-heroes .chip.is-on{border-color:var(--gold);background:var(--gold-dim)}
+.stands-chants{margin:0}
+.stands-name{min-height:44px;padding:8px 12px;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--text);font:inherit}
+.stands-note{margin:0;font-size:.82rem;color:var(--muted,#bbb)}
+.stands-link{display:inline-block;margin:6px 0 0;font-size:.85rem;color:var(--gold)}
+.stands-link[hidden],.board-stands-count[hidden]{display:none}
 .board-mood-counts{margin:10px 0 0;font-size:clamp(1rem,1.5vw,1.5rem);letter-spacing:.08em}
 .board-mood-float{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:6}
 .board-mood-float span{position:absolute;bottom:-60px;font-size:clamp(2.4rem,5vw,4.5rem);animation:mood-rise 3.2s ease-out forwards}
