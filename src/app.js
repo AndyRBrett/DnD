@@ -1892,7 +1892,7 @@ async function addToHall(stats) {
   journalAt = 0;
   await loadJournal();
   if (!journalLoaded || journal === null) return;
-  const { hall, earned } = inductHall(journal.hall, stats.rows, stats.awards, hallNight());
+  const { hall, earned } = inductHall(journal.hall, stats.rows, stats.awards, hallNight(), room);
   if (!hall) return;
   await saveJournal({ ...journal, hall });
   if (earned.length) $("stats-status").textContent += " New in the Hall of Heroes: " + earned.map(({ name, badge }) => name.replace(/^The /, "") + " (" + badge.icon + " " + badge.name + ")").join(", ") + ".";

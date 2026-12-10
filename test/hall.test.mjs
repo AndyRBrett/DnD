@@ -36,6 +36,24 @@ test("hall: posting the awards again the same night swaps that night's numbers i
   assert.equal(Object.keys(next.heroes).length, 1);
 });
 
+test("hall: a table reused on another night adds only what's new in its log", () => {
+  const night1 = inductHall(null, [row("Mira", { dealt: 40, nat20: 1 })], [], "ABCD:2026-12-10", "ABCD").hall;
+  const night2 = inductHall(night1, [row("Mira", { dealt: 50, nat20: 1 })], [], "ABCD:2026-12-11", "ABCD").hall;
+  assert.equal(night2.heroes.Mira.dealt, 50, "40 then 10 more is 50, not 90");
+  assert.equal(night2.heroes.Mira.nat20, 1);
+  assert.equal(night2.heroes.Mira.nights, 2);
+  const again = inductHall(night2, [row("Mira", { dealt: 70, nat20: 2 })], [], "ABCD:2026-12-11", "ABCD").hall;
+  assert.equal(again.heroes.Mira.dealt, 70, "posting again the same night swaps that night's share");
+  assert.equal(again.heroes.Mira.nights, 2);
+  const idle = inductHall(again, [row("Mira", { dealt: 70, nat20: 2 })], [], "ABCD:2026-12-12", "ABCD").hall;
+  assert.equal(idle.heroes.Mira.nights, 2, "a night with nothing new in the log isn't a night played");
+  const fresh = inductHall(again, [row("Mira", { dealt: 5 })], [], "WXYZ:2026-12-12", "WXYZ").hall;
+  assert.equal(fresh.heroes.Mira.dealt, 75, "a new table's log counts from zero");
+  const shorter = inductHall(again, [row("Mira", { dealt: 6 })], [], "ABCD:2026-12-13", "ABCD").hall;
+  assert.equal(shorter.heroes.Mira.dealt, 76, "a log shorter than last time counts from zero");
+  assert.equal(cleanHall(again).seen.Mira.dealt, 70, "the log's totals are kept with the hall");
+});
+
 test("hall: a hero who did nothing tonight isn't added, and the hall is capped and cleaned", () => {
   assert.equal(inductHall(null, [row("Mira", { rolls: 0 })], [], "x").hall, null);
   const many = inductHall(null, Array.from({ length: HALL_MAX + 4 }, (_, i) => row("Hero " + i, { dealt: 1 })), [], "x").hall;
