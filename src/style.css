@@ -906,6 +906,7 @@ body.in-combat .card-link{display:block}
 
 /* While you were away: missed DM updates, oldest first. */
 .catch-up{border-color:var(--gold-border)}
+.catch-up-now{margin:8px 0 0;padding:8px 12px;border-radius:10px;background:var(--gold-dim);color:var(--text);font-weight:600;line-height:1.4}
 .catch-up-list{margin:8px 0 0;padding-left:1.2em;display:grid;gap:8px}
 .catch-up-list li{line-height:1.45}
 
