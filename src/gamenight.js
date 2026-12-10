@@ -38,6 +38,31 @@ export function naturalRoll(name, text) {
   // The DM's call on a check or save, when the roll had a DC: "success", "fail" or null.
   return { face: moment.natural, who: short(name), label, kind, verdict: moment.verdict ?? null };
 }
+// ── The dice tray ───────────────────────────────────────────────────────
+// Every other roll from the app's dice tumbles on the TV: the first die's
+// face (the breakdown names the rest), the total and the DM's call. A natural 20
+// or 1 is left to its cinematic, a death save to its cliffhanger. Returns
+// { sides, value, who, label, total, verdict } or null.
+export const TRAY_SIDES = [4, 6, 8, 10, 12, 20];
+export const TRAY_QUEUE = 2;
+export function trayRoll(name, text) {
+  const raw = String(text ?? "");
+  if (/^💀 /u.test(raw) || naturalRoll(name, raw)) return null;
+  const moment = boardMoment(name, raw);
+  if (moment?.kind !== "roll") return null;
+  // The breakdown right after the total: "(d20: 12 + 5)", "(d8: 3 + 6 + 2)".
+  const found = raw.match(/: \d+ \(((?:− )?d(\d+): [^)]*)\)/u);
+  if (!found) return null;
+  const sides = Number(found[2]);
+  if (!TRAY_SIDES.includes(sides)) return null;
+  const value = Number(found[1].match(/d\d+: (\d+)/u)[1]);
+  if (!(value >= 1 && value <= sides)) return null;
+  return { sides, value, who: short(name), label: String(moment.text ?? "").trim() || "Roll",
+    total: moment.total, verdict: moment.verdict ?? null };
+}
+// What the tray reads when the die lands: "17 ✓" for a made DC.
+export const trayTotal = roll => String(roll.total) + (roll.verdict === "success" ? " ✓" : roll.verdict === "fail" ? " ✗" : "");
+
 // A natural 20 that still missed its DC, a natural 1 that still made it, or a
 // check or save nobody has ruled on yet gets a line that doesn't call it.
 const settled = roll => roll.face === 20 ? roll.verdict === "success" : roll.verdict === "fail";
