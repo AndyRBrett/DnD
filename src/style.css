@@ -1366,3 +1366,21 @@ body.board-dying-on .board-stage,body.board-dying-on .board-moments{filter:satur
 .ballad-lines p.is-now{opacity:1;color:#fff}
 .ballad-lines p.is-off{display:none}
 @media (prefers-reduced-motion:reduce){.board-shop,.shop-prices b,.shop-sold,.board-riddle,.board-vote,.board-tavern,.riddle-hints li,.board-door,.door-word,.door-answer,.board-ballad{animation:none!important}.door-leaf{display:none}}
+/* The dice tray: every roll that isn't a natural 20 or 1 tumbles on the TV. */
+.board-tray{position:absolute;left:50%;bottom:7vh;z-index:11;display:flex;align-items:center;gap:3vw;width:min(86vw,980px);padding:2.4vh 3vw;border-radius:28px;background:linear-gradient(160deg,color-mix(in srgb,var(--bg) 70%,#0d3b2a),color-mix(in srgb,var(--bg) 88%,#000));border:2px solid color-mix(in srgb,var(--gold) 45%,transparent);box-shadow:0 30px 80px rgba(0,0,0,.6),inset 0 0 60px rgba(0,0,0,.45);transform:translateX(-50%);animation:tray-in 3.6s ease forwards}
+.board-tray p{margin:0}
+.tray-felt{position:relative;flex:none;display:grid;place-items:center;padding:4px 18px 10px;border-radius:22px;background:radial-gradient(circle at 50% 40%,#1f6b4b,#0b2c1f 75%);box-shadow:inset 0 0 30px rgba(0,0,0,.6)}
+.tray-die canvas{display:block;animation:tray-tumble .9s cubic-bezier(.2,.8,.3,1) both}
+.tray-kind{position:absolute;bottom:6px;right:10px;font-size:clamp(12px,1.6vh,18px);font-weight:800;letter-spacing:.08em;color:color-mix(in srgb,#fff 70%,transparent)}
+.tray-read{display:grid;gap:.6vh;min-width:0}
+.tray-who{font-size:clamp(18px,3vh,34px);font-weight:800;color:var(--gold)}
+.tray-label{font-size:clamp(16px,2.4vh,28px);opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tray-total{font-size:clamp(44px,9vh,110px);font-weight:900;line-height:1;opacity:0;transform:scale(1.8);transition:opacity .25s ease,transform .35s cubic-bezier(.2,1.6,.4,1)}
+.tray-total.is-landed{opacity:1;transform:none}
+.board-tray.is-success .tray-total{color:#5fe39a;text-shadow:0 0 40px rgba(95,227,154,.55)}
+.board-tray.is-fail .tray-total{color:var(--red);text-shadow:0 0 40px var(--red-glow)}
+.board-tray.is-success{border-color:rgba(95,227,154,.55)}
+.board-tray.is-fail{border-color:color-mix(in srgb,var(--red) 60%,transparent)}
+@keyframes tray-in{0%{opacity:0;transform:translate(-50%,40px)}10%{opacity:1;transform:translate(-50%,0)}88%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,20px)}}
+@keyframes tray-tumble{0%{transform:translate(-120%,-30%) rotate(-140deg) scale(.7)}60%{transform:translate(8%,4%) rotate(12deg)}100%{transform:none}}
+@media (prefers-reduced-motion:reduce){.board-tray,.tray-die canvas{animation:none!important}.tray-total{transition:none;transform:none}}

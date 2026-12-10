@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -10165,15 +10165,16 @@ function boardShow(item) {
 function nextShow() {
   const item = board.shows.shift();
   board.show = item ?? null;
-  $("board-cine").hidden = $("board-loot").hidden = $("board-boss").hidden = $("board-death").hidden = $("board-door").hidden = $("board-ballad").hidden = true;
+  $("board-cine").hidden = $("board-loot").hidden = $("board-boss").hidden = $("board-death").hidden = $("board-door").hidden = $("board-ballad").hidden = $("board-tray").hidden = true;
   clearTimeout(board.balladTimer);
   if (!item) return;
-  const box = $({ cine: "board-cine", loot: "board-loot", boss: "board-boss", death: "board-death", door: "board-door", ballad: "board-ballad" }[item.type]);
+  const box = $({ cine: "board-cine", loot: "board-loot", boss: "board-boss", death: "board-death", door: "board-door", ballad: "board-ballad", tray: "board-tray" }[item.type]);
   void box.offsetWidth; // replay the animation
   if (item.type === "boss") showBoss(item);
   else if (item.type === "death") showDeath(item);
   else if (item.type === "door") showDoor(item);
   else if (item.type === "ballad") showBallad(item);
+  else if (item.type === "tray") showTray(item);
   else if (item.type === "cine") {
     box.className = "board-cine" + (item.roll.face === 1 ? " is-fumble" : "");
     $("board-cine-title").textContent = cinematicTitle(item.roll);
@@ -10197,7 +10198,23 @@ function nextShow() {
   box.hidden = false;
   setTimeout(() => { if (board.show === item) nextShow(); }, item.ms ?? SHOW_MS[item.type] ?? 8000);
 }
-const SHOW_MS = { cine: 7500, loot: 8500, boss: 9000, death: 7500, door: 7000 };
+const SHOW_MS = { cine: 7500, loot: 8500, boss: 9000, death: 7500, door: 7000, tray: 3600 };
+// The dice tray: a 3D die tumbles across the felt and lands on its face, then
+// the total (and the DM's call) stamps beside it.
+function showTray(item) {
+  const { roll } = item;
+  $("board-tray").className = "board-tray" + (roll.verdict ? " is-" + roll.verdict : "");
+  $("board-tray-who").textContent = roll.who;
+  $("board-tray-label").textContent = roll.label;
+  $("board-tray-total").className = "tray-total";
+  $("board-tray-total").textContent = trayTotal(roll);
+  $("board-tray-kind").textContent = "d" + roll.sides;
+  const die = createDie(roll.sides, 170);
+  $("board-tray-die").replaceChildren(die.canvas);
+  if (boardSoundOn()) SOUNDS.dice();
+  const landed = () => { if (board.show === item) $("board-tray-total").className = "tray-total is-landed"; };
+  die.roll(String(roll.value), { color: "red", reduced: reduceMotion() }).then(landed, landed);
+}
 // A riddle solved (or given up): the door swings open on the answer.
 function showDoor(item) {
   $("board-door").className = "board-door" + (item.solved ? "" : " is-revealed");
@@ -10808,7 +10825,11 @@ function drawBoard() {
         boardShow({ type: "death", who: shortName(entry.name), name: entry.name, save, before, line: natural ? cinematicLine(natural, entry.id) : "" });
         continue;
       }
-      if (moment.kind === "roll" && boardSoundOn() && !natural) SOUNDS.dice();
+      // Any other roll tumbles in the dice tray (a couple waiting at most, so
+      // a busy fight never backs up the cinematics); the tray plays the rattle.
+      const tray = natural || loot ? null : trayRoll(entry.name, entry.raw);
+      if (tray && board.shows.filter(show => show.type === "tray").length < TRAY_QUEUE) boardShow({ type: "tray", roll: tray });
+      else if (moment.kind === "roll" && boardSoundOn() && !natural) SOUNDS.dice();
       if (natural) boardShow({ type: "cine", roll: natural, line: cinematicLine(natural, entry.id) });
       else if (loot) boardShow({ type: "loot", who: shortName(entry.name), ...loot, rarity: lootRarity(loot.item, loot.detail) });
       else if (isFlourish(entry.raw)) boardFlourish(entry.name, flourishText(entry.raw));
