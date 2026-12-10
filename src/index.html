@@ -117,6 +117,7 @@
     <!-- TV board (?room=…&board=1): read-only, big text, for a screen the whole table can see -->
     <section id="board" class="board" hidden>
       <div class="board-atmos" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="board-sky" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <header class="board-top">
         <p id="board-title" class="board-title">THE ONYX JEWEL</p>
         <div id="board-track" class="board-track" hidden aria-label="Turn order"></div>
@@ -131,6 +132,7 @@
         <ul id="board-factions" class="board-factions" hidden aria-label="Faction standing"></ul>
         <div id="board-world" class="board-world" hidden></div>
         <p id="board-stronghold" class="board-stronghold" hidden></p>
+        <p id="board-sky" class="board-sky-label" hidden></p>
         <p id="board-previously" class="board-previously" hidden></p>
         <div id="board-recap" class="board-recap" hidden><p class="board-recap-kicker">Previously on</p><p id="board-recap-title" class="board-recap-title"></p></div>
         <img id="board-picture" class="board-picture" alt="" hidden referrerpolicy="no-referrer">
@@ -358,6 +360,11 @@
               <input id="journal-place-line" maxlength="140" placeholder="What happened there (optional)" autocomplete="off" aria-label="What happened there">
               <button type="submit" class="secondary">Add</button>
             </form>
+          </div>
+          <div id="journal-sky-box" hidden>
+            <h3 class="journal-head">🌤️ Sky over the table</h3>
+            <p id="journal-sky-label" class="fineprint"></p>
+            <div id="journal-sky-pick" class="sky-pick" hidden></div>
           </div>
           <div id="journal-stronghold-box" hidden>
             <h3 class="journal-head">🏰 Stronghold</h3>

@@ -1188,6 +1188,47 @@ body.in-combat .card-link{display:block}
 .stands-note{margin:0;font-size:.82rem;color:var(--muted,#bbb)}
 .stands-link{display:inline-block;margin:6px 0 0;font-size:.85rem;color:var(--gold)}
 .stands-link[hidden],.board-stands-count[hidden]{display:none}
+/* Sky over the table: a tint for the hour and the weather drifting over the
+   board, from body[data-sky-time] and body[data-sky-weather]. */
+.board-sky{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.board-sky::before,.board-sky::after{content:"";position:absolute;inset:0;opacity:0;transition:opacity 2s ease,background 2s ease}
+.board-sky i{position:absolute;display:none}
+body[data-sky-time="dawn"] .board-sky::before{opacity:1;background:linear-gradient(180deg,rgba(255,150,120,.16),transparent 55%)}
+body[data-sky-time="day"] .board-sky::before{opacity:1;background:radial-gradient(ellipse 90% 60% at 50% 0%,rgba(255,240,200,.12),transparent 70%)}
+body[data-sky-time="dusk"] .board-sky::before{opacity:1;background:linear-gradient(180deg,rgba(255,110,60,.18),rgba(120,60,160,.12) 50%,transparent 80%)}
+body[data-sky-time="night"] .board-sky::before{opacity:1;background:linear-gradient(180deg,rgba(10,20,70,.45),rgba(5,10,40,.3))}
+body[data-sky-weather="rain"] .board-sky i,body[data-sky-weather="storm"] .board-sky i{display:block;top:-12vh!important;width:2px;height:10vh;background:linear-gradient(180deg,transparent,rgba(170,195,255,.5));animation:sky-fall .9s linear infinite}
+body[data-sky-weather="storm"] .board-sky i{animation-duration:.6s;transform:rotate(12deg)}
+body[data-sky-weather="storm"] .board-sky::after{background:#fff;animation:sky-lightning 9s linear infinite}
+body[data-sky-weather="snow"] .board-sky i{display:block;top:-4vh!important;width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.75);filter:blur(1px);animation:sky-snow 11s linear infinite}
+body[data-sky-weather="fog"] .board-sky i:nth-child(-n+5){display:block;left:-40%!important;width:70vw;height:30vh;border-radius:50%;background:rgba(200,205,215,.12);filter:blur(40px);animation:sky-fog 40s linear infinite}
+body[data-sky-weather="wind"] .board-sky i{display:block;left:-20%!important;width:16vw;height:2px;background:linear-gradient(90deg,transparent,rgba(230,230,240,.35),transparent);animation:sky-wind 2.4s linear infinite}
+.board-sky i:nth-child(1){left:1.3%;top:58.6%;animation-delay:-0.91s!important}
+.board-sky i:nth-child(2){left:6.5%;top:32.9%;animation-delay:-3.22s!important}
+.board-sky i:nth-child(3){left:12.6%;top:3.4%;animation-delay:-3.04s!important}
+.board-sky i:nth-child(4){left:20.3%;top:8.2%;animation-delay:-0.42s!important}
+.board-sky i:nth-child(5){left:26.5%;top:11.1%;animation-delay:-4.96s!important}
+.board-sky i:nth-child(6){left:31.9%;top:85.3%;animation-delay:-3.76s!important}
+.board-sky i:nth-child(7){left:39.5%;top:87.9%;animation-delay:-2.38s!important}
+.board-sky i:nth-child(8){left:43.6%;top:26.1%;animation-delay:-5.15s!important}
+.board-sky i:nth-child(9){left:50.2%;top:27.8%;animation-delay:-0.71s!important}
+.board-sky i:nth-child(10){left:59.1%;top:52.3%;animation-delay:-1.08s!important}
+.board-sky i:nth-child(11){left:64.6%;top:49.3%;animation-delay:-2.23s!important}
+.board-sky i:nth-child(12){left:68.5%;top:18.5%;animation-delay:-0.36s!important}
+.board-sky i:nth-child(13){left:77.1%;top:28.3%;animation-delay:-2.57s!important}
+.board-sky i:nth-child(14){left:82.9%;top:27.0%;animation-delay:-2.72s!important}
+.board-sky i:nth-child(15){left:90.0%;top:22.0%;animation-delay:-4.19s!important}
+.board-sky i:nth-child(16){left:95.3%;top:78.8%;animation-delay:-3.15s!important}
+@keyframes sky-fall{to{transform:translateY(125vh)}}
+@keyframes sky-snow{0%{transform:translate(0,0)}50%{transform:translate(3vw,55vh)}100%{transform:translate(-2vw,112vh)}}
+@keyframes sky-fog{to{transform:translateX(180vw)}}
+@keyframes sky-wind{to{transform:translateX(140vw)}}
+@keyframes sky-lightning{0%,93%,100%{opacity:0}94%{opacity:.35}95%{opacity:0}96.5%{opacity:.22}97.5%{opacity:0}}
+.board-sky-label{margin:0 auto 10px;padding:6px 16px;border-radius:999px;background:rgba(0,0,0,.45);border:1px solid var(--border2);font-size:clamp(.85rem,1.3vw,1.15rem);width:max-content;max-width:90%}
+.sky-pick{display:grid;gap:8px;margin-top:6px}
+.sky-row{display:flex;flex-wrap:wrap;gap:6px}
+.sky-row .chip.is-on{border-color:var(--gold);background:var(--gold-dim)}
+@media (prefers-reduced-motion:reduce){.board-sky i{animation:none!important;display:none!important}.board-sky::after{animation:none}}
 .board-mood-counts{margin:10px 0 0;font-size:clamp(1rem,1.5vw,1.5rem);letter-spacing:.08em}
 .board-mood-float{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:6}
 .board-mood-float span{position:absolute;bottom:-60px;font-size:clamp(2.4rem,5vw,4.5rem);animation:mood-rise 3.2s ease-out forwards}
