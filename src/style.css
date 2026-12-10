@@ -17,7 +17,7 @@
   --green:#3fbf7f;--green-dim:rgba(63,191,127,.12);
   --font-body:Barlow,system-ui,-apple-system,"Segoe UI",sans-serif;
   --font-display:"Barlow Condensed","Avenir Next Condensed","Arial Narrow",Barlow,sans-serif;
-  --inset:#0f1114;--placeholder:#6c727d;--on-accent:#fff;
+  --inset:#0f1114;--placeholder:#858b95;--on-accent:#fff;
   --radius:18px;--tabbar-h:60px;
   color-scheme:dark
 }
@@ -25,11 +25,11 @@
    --red is each theme's accent and --gold its highlight. */
 :root[data-theme="parchment"]{
   --bg:#efe6d2;--card:#fbf6ea;--card2:#f3ead6;--border:#e2d5b8;--border2:#cdbb94;
-  --text:#2b2116;--muted:#76675a;--muted2:#4f4334;
+  --text:#2b2116;--muted:#746558;--muted2:#4f4334;
   --red:#a8322d;--red-dim:rgba(168,50,45,.10);--red-border:rgba(168,50,45,.38);--red-glow:rgba(168,50,45,.28);
-  --gold:#8a6a1f;--gold-dim:rgba(138,106,31,.13);--gold-border:rgba(138,106,31,.4);
-  --green:#2f7d4f;--green-dim:rgba(47,125,79,.13);
-  --inset:#fffdf6;--placeholder:#a39373;--on-accent:#fff;
+  --gold:#80621d;--gold-dim:rgba(138,106,31,.13);--gold-border:rgba(138,106,31,.4);
+  --green:#2c7449;--green-dim:rgba(47,125,79,.13);
+  --inset:#fffdf6;--placeholder:#73664b;--on-accent:#fff;
   color-scheme:light
 }
 :root[data-theme="arcane"]{
@@ -38,7 +38,7 @@
   --red:#8b5cf6;--red-dim:rgba(139,92,246,.16);--red-border:rgba(139,92,246,.45);--red-glow:rgba(139,92,246,.45);
   --gold:#f0c060;--gold-dim:rgba(240,192,96,.13);--gold-border:rgba(240,192,96,.35);
   --green:#4ade80;--green-dim:rgba(74,222,128,.12);
-  --inset:#090b17;--placeholder:#6b70a0;--on-accent:#fff;
+  --inset:#090b17;--placeholder:#8488b0;--on-accent:#fff;
   color-scheme:dark
 }
 :root[data-theme="wildwood"]{
@@ -47,7 +47,7 @@
   --red:#e0862f;--red-dim:rgba(224,134,47,.14);--red-border:rgba(224,134,47,.42);--red-glow:rgba(224,134,47,.4);
   --gold:#d8c06a;--gold-dim:rgba(216,192,106,.13);--gold-border:rgba(216,192,106,.35);
   --green:#6fcf7c;--green-dim:rgba(111,207,124,.12);
-  --inset:#0a110d;--placeholder:#6f8574;--on-accent:#1a1006;
+  --inset:#0a110d;--placeholder:#7e9382;--on-accent:#1a1006;
   color-scheme:dark
 }
 *{box-sizing:border-box}
