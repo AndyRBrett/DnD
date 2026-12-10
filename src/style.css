@@ -1171,6 +1171,9 @@ body.in-combat .card-link{display:block}
 .board-mood-word{margin:0 0 10px;font:700 clamp(1rem,1.6vw,1.6rem)/1.1 var(--font-display);letter-spacing:.04em;color:var(--gold)}
 .board-mood-meter{position:relative;height:14px;border-radius:7px;background:linear-gradient(90deg,#5b6cff,#8a8a8a 50%,#ffb02e)}
 .board-mood-meter i{position:absolute;top:-6px;left:50%;width:6px;height:26px;margin-left:-3px;border-radius:3px;background:#fff;box-shadow:0 0 10px #fff;transition:left .6s cubic-bezier(.3,1.4,.6,1)}
+.journal-hall-row{display:grid;gap:4px;padding:6px 0}
+.journal-hall-badges{display:flex;flex-wrap:wrap;gap:6px}
+.hall-badge{padding:3px 10px;border-radius:999px;border:1px solid var(--gold-border);background:var(--gold-dim);font-size:.8rem}
 .board-stands{position:absolute;left:clamp(16px,3vw,48px);top:clamp(70px,12vh,130px);z-index:5;display:grid;gap:8px;max-width:clamp(240px,30vw,460px);pointer-events:none}
 .board-stands-count{margin:0;justify-self:start;padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.55);border:1px solid var(--gold-border);color:var(--gold);font:700 clamp(.9rem,1.3vw,1.3rem)/1.2 var(--font-display);letter-spacing:.04em}
 .board-stands-chants{list-style:none;margin:0;padding:0;display:grid;gap:6px}

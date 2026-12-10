@@ -382,7 +382,8 @@ const endpoints = {
     if (data.factions != null && !Array.isArray(data.factions)) return json({ error: "Invalid journal." }, 400);
     if (data.places != null && !Array.isArray(data.places)) return json({ error: "Invalid journal." }, 400);
     if (data.stronghold != null && (typeof data.stronghold !== "object" || Array.isArray(data.stronghold))) return json({ error: "Invalid journal." }, 400);
-    const text = JSON.stringify({ quests: data.quests ?? [], npcs: data.npcs ?? [], ...(data.nemesis ? { nemesis: data.nemesis } : {}), ...(data.clocks?.length ? { clocks: data.clocks } : {}), ...(data.factions?.length ? { factions: data.factions } : {}), ...(data.places?.length ? { places: data.places } : {}), ...(data.stronghold ? { stronghold: data.stronghold } : {}) });
+    if (data.hall != null && (typeof data.hall !== "object" || Array.isArray(data.hall))) return json({ error: "Invalid journal." }, 400);
+    const text = JSON.stringify({ quests: data.quests ?? [], npcs: data.npcs ?? [], ...(data.nemesis ? { nemesis: data.nemesis } : {}), ...(data.clocks?.length ? { clocks: data.clocks } : {}), ...(data.factions?.length ? { factions: data.factions } : {}), ...(data.places?.length ? { places: data.places } : {}), ...(data.stronghold ? { stronghold: data.stronghold } : {}), ...(data.hall ? { hall: data.hall } : {}) });
     if (text.length > 20000) return json({ error: "The journal is full: remove some quests or NPCs." }, 400);
     await db.prepare("INSERT OR REPLACE INTO journal (scope, data) VALUES (?, ?)").bind(journalScope(room), text).run();
     return json({ ok: true });
