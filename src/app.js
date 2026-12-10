@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, chapterPlace, latestChapter } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -2013,6 +2013,9 @@ function renderStory(force = false) {
   if (picture) $("scene").textContent = "🖼️ " + (picture.caption || "A handout from the DM");
   const chapterNow = parseChapter(myScene()?.text);
   if (chapterNow) $("scene").textContent = "🎬 " + chapterNow.title + (chapterNow.line ? "\n" + chapterNow.line : "");
+  const placeNow = chapterNow ? chapterPlace(chapterNow, cleanPlaces(journal?.places)) : null;
+  $("scene-place").hidden = !placeNow;
+  $("scene-place").textContent = placeNow ? placeReminder(placeNow) : "";
   $("scene-picture").hidden = !picture;
   if (picture && $("scene-picture").src !== picture.url) { $("scene-picture").src = picture.url; $("scene-picture").alt = picture.caption || "Handout"; }
   $("edit").hidden = !isHost || ended || !state.scenes.length;
@@ -2036,9 +2039,14 @@ function storyItem(entry) {
   const chapter = entry.kind === "scene" ? parseChapter(entry.text) : null;
   if (chapter) {
     item.className = "story-chapter";
+    item.dataset.chapter = JSON.stringify({ title: chapter.title, line: chapter.line });
     const mark = element("p", "story-chapter-title", "🎬 " + chapter.title);
     item.append(mark);
     if (chapter.line) item.append(element("p", "story-chapter-line", chapter.line));
+    const place = chapterPlace(chapter, cleanPlaces(journal?.places));
+    const where = element("p", "story-chapter-place", place ? placeReminder(place) : "");
+    where.hidden = !place;
+    item.append(where);
     if (canEditStory(entry)) {
       const button = element("button", "edit-btn", "✎");
       button.type = "button";
@@ -4065,6 +4073,7 @@ async function saveJournal(next) {
   }
 }
 function drawJournal() {
+  drawChapterPlaces();
   const empty = !journal || (!journal.quests.length && !journal.npcs.length && !journal.nemesis && !journal.clocks?.length && !journal.factions?.length && !journal.places?.length && !journal.stronghold && !journal.hall && !journal.sky);
   $("journal").hidden = !journal || (empty && !isHost) || ended;
   if ($("journal").hidden) return;
@@ -4342,7 +4351,7 @@ const svgNode = (tag, attrs = {}, text) => {
 };
 // The map itself: { places (laid out), newest (id to pulse), faded (ids drawn
 // faint: hidden pins on the host's own copy) }. 160 × 100 units.
-function worldMapSvg(places, { newest = "", faded = new Set(), label = "World map" } = {}) {
+function worldMapSvg(places, { newest = "", faded = new Set(), label = "World map", here = "" } = {}) {
   const at = place => ({ x: place.x * 1.6, y: place.y });
   const map = svgNode("svg", { viewBox: "0 0 160 100", class: "world-map", role: "img", "aria-label": label });
   const rough = "wm-rough-" + Math.random().toString(36).slice(2, 8);
@@ -4371,8 +4380,9 @@ function worldMapSvg(places, { newest = "", faded = new Set(), label = "World ma
   }
   for (const place of places) {
     const { x, y } = at(place);
-    const pin = svgNode("g", { class: "wm-pin" + (place.id === newest ? " is-new" : "") + (faded.has(place.id) ? " is-hidden" : "") });
-    pin.append(svgNode("title", {}, place.name + (place.line ? ": " + place.line : "")),
+    const pin = svgNode("g", { class: "wm-pin" + (place.id === newest ? " is-new" : "") + (faded.has(place.id) ? " is-hidden" : "") + (place.id === here ? " is-here" : "") });
+    if (place.id === here) pin.append(svgNode("circle", { cx: x, cy: y, r: 7.5, class: "wm-here" }));
+    pin.append(svgNode("title", {}, (place.id === here ? "You are here: " : "") + place.name + (place.line ? ": " + place.line : "")),
       svgNode("circle", { cx: x, cy: y, r: 4.6, class: "wm-dot" }),
       svgNode("text", { x, y: y + 1.7, class: "wm-icon" }, placeIcon(place.kind)),
       svgNode("text", { x, y: y + 9.5, class: "wm-name" }, place.name.length > 24 ? place.name.slice(0, 23) + "…" : place.name));
@@ -4438,6 +4448,27 @@ $("journal-place-suggest").onclick = async () => {
     setText("journal-status", "Pinned " + found.length + (found.length === 1 ? " place" : " places") + " from where you met people. Show each one on the TV when it fits.");
   } finally { placesBusy = false; }
 };
+// Chapters set at a place: the pin the TV already shows whose name is in the
+// chapter's title or line (chapterPlace). The newest chapter's place is where
+// the table is now. The pin's own journal line is the reminder; no Claude call.
+const placeReminder = place => "📍 " + placeIcon(place.kind) + " " + place.name + (place.line ? ": " + place.line : "");
+const chapterHere = () => chapterPlace(latestChapter(state?.scenes), cleanPlaces(journal?.places));
+// The story's chapter dividers (drawn before the journal may have loaded)
+// fill in their place line once it has.
+function drawChapterPlaces() {
+  const places = cleanPlaces(journal?.places);
+  for (const item of document.querySelectorAll(".story-chapter[data-chapter]")) {
+    const place = chapterPlace(JSON.parse(item.dataset.chapter), places);
+    const line = item.querySelector(".story-chapter-place");
+    if (!line) continue;
+    line.hidden = !place;
+    line.textContent = place ? placeReminder(place) : "";
+  }
+  const now = state ? parseChapter(myScene()?.text) : null;
+  const place = now ? chapterPlace(now, places) : null;
+  $("scene-place").hidden = !place || boardMode;
+  $("scene-place").textContent = place ? placeReminder(place) : "";
+}
 // The TV: the map of shown pins, out of a fight; a pin that just appeared pulses.
 let boardWorldSeen = null;
 function drawBoardWorld() {
@@ -4446,15 +4477,19 @@ function drawBoardWorld() {
   if (ended || state?.combat) { box.hidden = true; return; }
   const places = cleanPlaces(journal?.places).filter(place => place.shown);
   box.hidden = !places.length;
+  // The chapter the table is in, when it's set at a pin on the map: that pin
+  // is ringed ("you are here") and its line is the one under the map.
+  const here = chapterHere();
   // Every drawn field is in the key, so a new line for a known place redraws.
-  const key = JSON.stringify(places.map(place => [place.id, place.name, place.kind, place.line]));
+  const key = JSON.stringify([here?.id ?? "", ...places.map(place => [place.id, place.name, place.kind, place.line])]);
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   const fresh = boardWorldSeen ? places.filter(place => !boardWorldSeen.has(place.id)).map(place => place.id) : [];
   const shownIds = new Set(places.map(place => place.id));
   const laid = placeLayout(cleanPlaces(journal?.places)).filter(place => shownIds.has(place.id));
-  box.replaceChildren(...(places.length ? [worldMapSvg(laid, { newest: fresh.at(-1) ?? "", label: "World map: " + places.map(place => place.name).join(", ") })] : []));
-  if (places.length) box.append(element("p", "board-world-last", placeIcon(places.at(-1).kind) + " " + places.at(-1).name + (places.at(-1).line ? ": " + places.at(-1).line : "")));
+  box.replaceChildren(...(places.length ? [worldMapSvg(laid, { newest: fresh.at(-1) ?? "", here: here?.id ?? "", label: "World map: " + places.map(place => place.name).join(", ") + (here ? ". You are here: " + here.name : "") })] : []));
+  const last = here ?? places.at(-1);
+  if (places.length) box.append(element("p", "board-world-last" + (here ? " is-here" : ""), (here ? "📍 " : "") + placeIcon(last.kind) + " " + last.name + (last.line ? ": " + last.line : "")));
   boardWorldSeen = shownIds;
 }
 // ── The party's stronghold in the journal: everyone sees its rooms and the
@@ -10246,6 +10281,10 @@ function showChapter(item) {
   $("board-chapter-title").textContent = item.title;
   $("board-chapter-line").textContent = item.line ?? "";
   $("board-chapter-line").hidden = !item.line;
+  // Set at a place already on the map: its pin and its journal line, so the
+  // table remembers what happened there last time.
+  $("board-chapter-place").hidden = !item.place;
+  $("board-chapter-place").textContent = item.place ? placeReminder(item.place) : "";
   if (boardSoundOn()) boom();
   setTimeout(() => { if (board.show === item) showSay(item.title + (item.line ? ". " + item.line : "")); }, 1200);
 }
@@ -10827,7 +10866,7 @@ function drawBoard() {
     // On a fresh load the chapter is only noted, so editing it later doesn't play it.
     const chapter = !ended && latest ? parseChapter(latest.text) : null;
     board.chapters ??= new Set();
-    if (chapter && !first && !board.chapters.has(latest.id)) boardShow({ type: "chapter", kicker: "A new chapter", ...chapter });
+    if (chapter && !first && !board.chapters.has(latest.id)) boardShow({ type: "chapter", kicker: "A new chapter", ...chapter, place: chapterPlace(chapter, cleanPlaces(journal?.places)) });
     if (chapter) board.chapters.add(latest.id);
     const ballad = !ended && !first && latest ? parseBallad(latest.text) : null;
     if (ballad) boardShow({ type: "ballad", ...ballad, ms: 3000 + ballad.lines.length * BALLAD_LINE_MS + 2500 });
