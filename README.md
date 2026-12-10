@@ -182,6 +182,8 @@ npm run build       # writes dist/server/index.js (local server + inlined assets
 npm run build:site  # writes site/ (what GitHub Pages serves)
 ```
 
+`npm test` includes the **game-night rehearsal** (`test/rehearsal.test.mjs`), so nobody has to run it by hand: a throwaway table where a fresh phone joins and takes its turn in a fight, and the TV drops off the network while an NPC's answer is being written, then comes back showing the answer, the turn and the fight where the table left them. Claude is stubbed (no key, no cost). It also checks that with Reduce Motion a storm darkens the board without a lightning flash. Pull requests run `npm test` too.
+
 | Path | Role |
 | --- | --- |
 | `src/index.html`, `src/app.js`, `src/style.css` | Sign-in, host and player UI (one page) |
