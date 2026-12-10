@@ -5,4 +5,4 @@
 // server on older rules shows "Reload this tab" or "Server update pending"
 // instead of a green check. npm test fails when the rule files change and
 // this isn't updated: run `node scripts/rules-version.mjs`.
-export const RULES = "r-1c1ba114";
+export const RULES = "r-3e3e2e89";

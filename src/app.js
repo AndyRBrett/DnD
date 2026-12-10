@@ -11945,7 +11945,7 @@ async function aiDmTurn(steer = "", why = "") {
     }
     turn.hostNote = tidyModelText(turn.hostNote);
     await backend.postScene(room, turn.to.length ? addressScene(turn.narration, turn.to) : turn.narration);
-    const taunt = tauntReady && turn.taunt ? nemesisTauntScene(journal?.nemesis, turn.taunt.to, turn.taunt.text) : "";
+    const taunt = tauntReady && turn.taunt && turn.journal?.nemesis?.beaten !== true ? nemesisTauntScene(journal?.nemesis, turn.taunt.to, turn.taunt.text) : "";
     if (taunt) {
       await backend.postScene(room, taunt).catch(() => null);
       aiDmLog("🦹 Whispered to " + turn.taunt.to.replace(/^The /, "") + ".");

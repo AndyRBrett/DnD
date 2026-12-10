@@ -130,9 +130,10 @@ export function turnPosts(turn, party = [], current = null) {
 
 // The nemesis's whisper a DM turn asked for, as a scene for one character:
 // only when the table state offered a taunt (a nemesis at large, no fight, no
-// whisper of theirs among the latest updates), else "".
+// whisper of theirs among the latest updates), else "". Never from the turn
+// that captures or ends them: a beaten nemesis whispers nothing.
 export function tauntPost(journal, turn, scenes = [], combat = null) {
-  if (!turn?.taunt || !nemesisTauntReady(journal, scenes, combat)) return "";
+  if (!turn?.taunt || turn.journal?.nemesis?.beaten === true || !nemesisTauntReady(journal, scenes, combat)) return "";
   return nemesisTauntScene(journal.nemesis, turn.taunt.to, turn.taunt.text);
 }
 
