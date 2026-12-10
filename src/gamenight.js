@@ -891,6 +891,34 @@ export function parseChapter(text) {
   const title = first.slice(CHAPTER.length).trim();
   return title ? { title, line: rest.join(" ").replace(/\s+/g, " ").trim() } : null;
 }
+// Where a chapter is set: a pin the TV already shows whose name is in the
+// chapter's title or the line under it ("🎬 Chapter: Back to Thornwick").
+// The longest name wins, so "Thornwick Keep" beats "Thornwick". `places` are
+// the journal's pins (cleanPlaces); a pin still hidden from the TV never
+// matches, so a chapter can't give away a place the party hasn't seen. No
+// Claude call: the pin's own one-line reminder goes on the card.
+const placeKey = name => String(name ?? "").toLowerCase().replace(/^the\s+/, "").replace(/\s+/g, " ").trim();
+export function chapterPlace(chapter, places) {
+  if (!chapter?.title) return null;
+  const text = " " + (chapter.title + " " + (chapter.line ?? "")).toLowerCase().replace(/\s+/g, " ") + " ";
+  let best = null;
+  for (const place of Array.isArray(places) ? places : []) {
+    const key = placeKey(place?.name);
+    if (place?.shown !== true || key.length < 3) continue;
+    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (!new RegExp("[^\\p{L}\\p{N}]" + escaped + "[^\\p{L}\\p{N}]", "u").test(text)) continue;
+    if (!best || key.length > placeKey(best.name).length) best = place;
+  }
+  return best;
+}
+// The chapter the table is in now: the newest chapter post among the scenes.
+export function latestChapter(scenes) {
+  for (const scene of [...(Array.isArray(scenes) ? scenes : [])].reverse()) {
+    const chapter = parseChapter(scene?.text);
+    if (chapter) return { ...chapter, id: scene.id };
+  }
+  return null;
+}
 // The card for the sky moving to a new time of day, or null (no change, or
 // the board's first look at the sky).
 const SKY_CARDS = { dawn: "Dawn breaks", day: "The sun is up", dusk: "Dusk falls", night: "Night falls" };

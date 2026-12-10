@@ -978,6 +978,11 @@ body.in-combat .card-link{display:block}
 .world-map .wm-pin.is-hidden{opacity:.38}
 .world-map .wm-pin.is-new .wm-dot{animation:wm-pin 1.4s ease-out 3;transform-box:fill-box;transform-origin:center}
 @keyframes wm-pin{40%{transform:scale(1.5);fill:#ffd36b}}
+.world-map .wm-here{fill:none;stroke:#ffd36b;stroke-width:1.1;stroke-dasharray:2.2 1.6;animation:wm-here 2.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.world-map .wm-pin.is-here .wm-dot{fill:#ffd36b}
+.world-map .wm-pin.is-here .wm-name{font-weight:700}
+@keyframes wm-here{50%{transform:scale(1.18);opacity:.55}}
+.board-world-last.is-here{color:#ffd36b;opacity:1}
 .journal-world{margin:8px 0;border-radius:10px;overflow:hidden;max-width:520px}
 .journal-places{list-style:none;margin:6px 0 8px;padding:0;display:grid;gap:10px}
 .place-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
@@ -1001,7 +1006,7 @@ body.in-combat .card-link{display:block}
 .stronghold-rooms button{min-height:0;padding:4px 10px;font-size:.85rem}
 .board-stronghold{margin:0 auto 10px;padding:6px 16px;border-radius:999px;background:rgba(0,0,0,.45);border:1px solid var(--gold-border);font-size:clamp(.85rem,1.3vw,1.15rem);width:max-content;max-width:90%}
 .board-stronghold.is-changed{animation:faction-up 1.2s ease-out 2}
-@media (prefers-reduced-motion: reduce){.board-clocks li.is-ticked{animation:none}.clock-pie{transition:none}.board-factions li{animation:none}.world-map .wm-pin.is-new .wm-dot{animation:none}.board-stronghold.is-changed{animation:none}}
+@media (prefers-reduced-motion: reduce){.board-clocks li.is-ticked{animation:none}.clock-pie{transition:none}.board-factions li{animation:none}.world-map .wm-pin.is-new .wm-dot{animation:none}.world-map .wm-here{animation:none}.board-stronghold.is-changed{animation:none}}
 .twist summary{cursor:pointer;font-weight:600}
 .twist textarea{width:100%}
 .board-zones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px auto 4px;max-width:900px;width:100%}
@@ -1406,8 +1411,10 @@ body.board-dying-on .board-stage,body.board-dying-on .board-moments{filter:satur
 @keyframes chapter-bar{0%{transform:scaleY(0)}12%{transform:scaleY(1)}88%{transform:scaleY(1)}100%{transform:scaleY(0)}}
 @keyframes chapter-fade{0%{opacity:0}12%{opacity:1}80%{opacity:1}100%{opacity:0}}
 @keyframes chapter-title{0%{opacity:0;letter-spacing:.3em;filter:blur(8px)}18%{opacity:1;letter-spacing:.02em;filter:none}80%{opacity:1}100%{opacity:0}}
-@media (prefers-reduced-motion:reduce){.board-chapter,.chapter-bar,.chapter-kicker,.chapter-title,.chapter-line{animation:none!important;opacity:1;filter:none}.chapter-bar{transform:none}}
+.chapter-place{margin:6px 0 0;max-width:60ch;padding:6px 16px;border:1px solid rgba(255,211,107,.45);border-radius:999px;font:600 clamp(15px,2.4vh,28px)/1.35 var(--font-body);color:#ffd36b;opacity:0;animation:chapter-fade 6.5s ease 2.6s forwards}
+@media (prefers-reduced-motion:reduce){.board-chapter,.chapter-bar,.chapter-kicker,.chapter-title,.chapter-line,.chapter-place{animation:none!important;opacity:1;filter:none}.chapter-bar{transform:none}}
 .story-chapter{display:grid;gap:2px;justify-items:center;text-align:center;padding:14px 8px;margin:6px 0;border-top:1px solid var(--border2);border-bottom:1px solid var(--border2);position:relative}
 .story-chapter .story-chapter-title{margin:0;font:700 1.25rem/1.15 Georgia,"Times New Roman",serif;color:var(--gold)}
 .story-chapter .story-chapter-line{margin:0;font:italic .95rem/1.35 Georgia,"Times New Roman",serif;color:var(--muted)}
+.story-chapter .story-chapter-place,.scene-place{margin:4px 0 0;font-size:.9rem;font-weight:600;color:var(--gold)}
 .story-chapter .edit-btn{position:absolute;right:4px;top:4px}
