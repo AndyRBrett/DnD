@@ -42,6 +42,7 @@ test("stronghold: gold goes in from a player's sheet once, through the host's ph
   assert.match(paid.note, /Mira put 50 gp in the stronghold's chest/);
   assert.ok(applyInventory(paid.party, "Mira", { kind: "stronghold", gold: 50 }, 7).skipped, "the same request isn't taken twice");
   assert.match(applyInventory(sheets, "Mira", { kind: "stronghold", gold: 500 }).note, /doesn't have 500 gp/);
+  assert.equal(applyInventory(sheets, "Mira", { kind: "stronghold", gold: 500 }, 8).refused, true, "a refused gift is marked refused, so the host doesn't credit the chest");
   const hold = cleanStronghold({ name: "Ravenhold", chest: 10 });
   const after = addToChest(hold, [{ id: 7, gold: 50 }, { id: 9, gold: 25 }]);
   assert.equal(after.chest, 85);
@@ -95,6 +96,7 @@ test("stronghold: migration 0048 keeps it hosted with the other keys, the phone 
   assert.match(app, /function drawStronghold\(\)/);
   assert.match(app, /function drawBoardStronghold\(\)/);
   assert.match(app, /addToChest\(journal\.stronghold, gifts\)/, "the host's phone puts gifts in the chest");
+  assert.match(app, /result\.party && !result\.refused && request\.kind === "stronghold"/, "a refused gift (not enough gold) never reaches the chest");
   assert.ok(app.indexOf("await backend.saveJournal(room, next);") < app.indexOf("if (changed) await backend.saveParty(room, party);"), "the chest is saved before the sheets");
   for (const name of ["advice.js", "autopilot.js", "encounter.js", "rules-version.js"]) {
     assert.equal(await read("supabase/functions/dnd-advise/" + name), await read("src/" + name));

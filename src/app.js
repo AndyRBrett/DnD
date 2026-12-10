@@ -1743,7 +1743,9 @@ async function applyInventoryRequests(fresh) {
     const result = applyInventory(party, action.name, request, Number(action.id));
     if (result.skipped) continue;
     if (result.party) { party = result.party; changed = true; }
-    if (result.party && request.kind === "stronghold") gifts.push({ id: Number(action.id), gold: request.gold });
+    // A refused gift (not enough gold, a full sheet) still records its id on
+    // the sheet, but nothing left the sheet, so nothing goes in the chest.
+    if (result.party && !result.refused && request.kind === "stronghold" && request.gold > 0) gifts.push({ id: Number(action.id), gold: request.gold });
     if (result.note) notes.push((result.refused ? "⚠️ " : "") + result.note);
   }
   try {
