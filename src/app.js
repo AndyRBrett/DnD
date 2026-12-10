@@ -15,7 +15,7 @@ import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -1721,7 +1721,10 @@ async function applyInventoryRequests(fresh) {
   // is newer than what was handled here), read the whole session instead.
   let actions = fresh.actions;
   const oldest = Math.min(...actions.map(action => Number(action.id) || Infinity));
-  if (actions.length >= 40 && oldest > inventorySeen + 1 && backend.sessionLog) {
+  // A tavern game's gold is checked against the whole session too, so a
+  // second last call for the same game can't pay twice.
+  const wagers = actions.some(action => Number(action.id) > inventorySeen && inventoryRequest(action.text)?.kind === "wager");
+  if (((actions.length >= 40 && oldest > inventorySeen + 1) || (wagers && actions.length >= 40)) && backend.sessionLog) {
     actions = (await backend.sessionLog(room).catch(() => null))?.actions ?? actions;
   }
   const pending = actions.filter(action => Number(action.id) > inventorySeen && inventoryRequest(action.text)).sort((a, b) => Number(a.id) - Number(b.id));
@@ -1737,6 +1740,9 @@ async function applyInventoryRequests(fresh) {
     // Each request's id goes on the requester's sheet with the change, so
     // another of the host's devices (or this one after a reload) skips it.
     let request = inventoryRequest(action.text);
+    // A repeated gold line for a tavern game already paid: record it, change nothing.
+    const repeat = wagerRepeat(actions, action);
+    if (repeat) request = { ...request, gold: 0 };
     if (request.kind === "stronghold" && !cleanStronghold(journal?.stronghold)) {
       notes.push("⚠️ " + String(action.name).replace(/^The /, "") + ": there's no stronghold to give gold to.");
       request = { kind: "stronghold", gold: 0 };
@@ -1747,7 +1753,7 @@ async function applyInventoryRequests(fresh) {
     // A refused gift (not enough gold, a full sheet) still records its id on
     // the sheet, but nothing left the sheet, so nothing goes in the chest.
     if (result.party && !result.refused && request.kind === "stronghold" && request.gold > 0) gifts.push({ id: Number(action.id), gold: request.gold });
-    if (result.note) notes.push((result.refused ? "⚠️ " : "") + result.note);
+    if (result.note && !repeat) notes.push((result.refused ? "⚠️ " : "") + result.note);
   }
   try {
     // The chest first: it records each gift's id, so if the sheets then fail
@@ -5109,7 +5115,46 @@ function drawVoteBoard() {
 // every score, and last call pays the winner. Entries and winnings are story
 // posts ("🍺 …") the AI DM doesn't answer; the host's phone puts the gold on
 // the sheets. No Claude call and no database change. ──
-const tavernState = () => votePlay() ? tavernNow(state.scenes ?? [], state.actions, partyNames()) : null;
+// The room read keeps only the latest 30 updates and 40 posts, so a game
+// left open through a busy scene would lose its early players. When either
+// list is full and no longer overlaps what was read of the whole session,
+// the session is read again and merged in.
+let tavernLog = { room: null, scenes: [], actions: [], busy: false };
+const byId = list => [...list].sort((a, b) => Number(a.id) - Number(b.id));
+function tavernLists(live = state) {
+  const scenes = live?.scenes ?? [], actions = live?.actions ?? [];
+  if (tavernLog.room !== room) return { scenes, actions };
+  return { scenes: byId(mergeById(tavernLog.scenes, scenes)), actions: mergeById(tavernLog.actions, actions) };
+}
+function tavernGap(live = state) {
+  if (!backend.sessionLog || isPractice()) return false;
+  const scenes = live?.scenes ?? [], actions = live?.actions ?? [];
+  if (scenes.length < 30 && actions.length < 40) return false;
+  if (tavernLog.room !== room) return true;
+  const newest = list => Math.max(0, ...list.map(item => Number(item.id) || 0));
+  const oldest = list => Math.min(...list.map(item => Number(item.id) || Infinity));
+  return (scenes.length >= 30 && oldest(scenes) > newest(tavernLog.scenes)) || (actions.length >= 40 && oldest(actions) > newest(tavernLog.actions));
+}
+async function tavernLoad() {
+  if (!backend.sessionLog || isPractice()) return false;
+  const at = room;
+  const log = await backend.sessionLog(at).catch(() => null);
+  if (!log || at !== room) return false;
+  tavernLog = { room: at, scenes: log.scenes ?? [], actions: log.actions ?? [], busy: false };
+  return true;
+}
+function tavernCatchUp() {
+  if (tavernLog.busy || !tavernGap()) return;
+  tavernLog.busy = true;
+  tavernLoad().then(loaded => { tavernLog.busy = false; if (loaded) { drawTavernBoard(); if (!boardMode) drawTavern(); if (isHost) drawTavernHost(); } },
+    () => { tavernLog.busy = false; });
+}
+const tavernState = () => {
+  if (!votePlay()) return null;
+  tavernCatchUp();
+  const { scenes, actions } = tavernLists();
+  return tavernNow(scenes, actions, partyNames());
+};
 const TAVERN_CUP = round => "dnd-tavern-cup:" + room + ":" + round;
 const DIE_FACES = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
 const signedBonus = value => (value >= 0 ? "+" : "−") + Math.abs(value);
@@ -5145,14 +5190,20 @@ $("tavern-form").onsubmit = async event => {
   }
 };
 $("tavern-close").onclick = async () => {
-  const now = tavernState();
-  const settle = now?.open ? tavernSettle(now) : null;
-  if (!settle || tavernBusy) return;
+  if (tavernBusy || !tavernState()?.open) return;
   tavernBusy = true;
   $("tavern-close").disabled = true;
   const missed = [];
   try {
-    // Last call first, so a second press can't pay twice.
+    // Every entry counts, not only the ones still in the room read: settle
+    // from the whole session, read now (another screen may have called it).
+    await tavernLoad();
+    const { scenes, actions } = tavernLists();
+    const now = tavernNow(scenes, actions, partyNames());
+    const settle = now?.open ? tavernSettle(now) : null;
+    if (!settle) { $("tavern-status").textContent = "🍺 Last call was already called for this game."; await sync(); return; }
+    // Last call first, so a second press here can't pay twice. Each gold line
+    // carries the game's tag, so a second screen's payout is skipped too.
     await backend.postScene(room, settle.scene);
     for (const post of settle.posts) {
       const index = (state.party ?? []).findIndex(member => member.name === post.name);

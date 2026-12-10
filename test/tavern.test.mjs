@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { tavernScene, parseTavernScene, tavernStake, tavernEntry, parseTavernEntry, tavernShown, tavernNow, tavernSettle, cupHand, judgeClaim, bluffDc, TAVERN_STAKE_MAX } from "../src/gamenight.js";
-import { inventoryRequest, applyInventory, actionPop, readInventory } from "../src/encounter.js";
+import { inventoryRequest, applyInventory, actionPop, readInventory, wagerRepeat } from "../src/encounter.js";
 import { dmMadePost, declaredPost, storyReady } from "../src/autopilot.js";
 
 const names = ["Mira", "The Oslo", "Bram"];
@@ -80,14 +80,14 @@ test("last call: the winner takes the pot, ties split it, and losers pay their s
   const won = tavernSettle(one);
   assert.equal(won.scene, "🍺 Last call: Oslo wins arm wrestling (19) and the 30 gp pot!");
   assert.deepEqual(won.posts, [
-    { name: "The Oslo", text: "🍺 wins 20 gp at arm wrestling" },
-    { name: "Mira", text: "🍺 loses 10 gp at arm wrestling" },
-    { name: "Bram", text: "🍺 loses 10 gp at arm wrestling" }
+    { name: "The Oslo", text: "🍺 wins 20 gp at arm wrestling · game 50" },
+    { name: "Mira", text: "🍺 loses 10 gp at arm wrestling · game 50" },
+    { name: "Bram", text: "🍺 loses 10 gp at arm wrestling · game 50" }
   ]);
   const tie = tavernSettle(tavernNow(scenes, [post(1, "Mira", tavernEntry("arm", 50, { total: 19, natural: 12 })),
     post(2, "The Oslo", tavernEntry("arm", 50, { total: 19, natural: 15 })), post(3, "Bram", tavernEntry("arm", 50, { total: 8, natural: 5 }))], names));
   assert.equal(tie.scene, "🍺 Last call: Mira and Oslo tie at arm wrestling (19) and split the 30 gp pot!");
-  assert.deepEqual(tie.posts, [{ name: "Mira", text: "🍺 wins 5 gp at arm wrestling" }, { name: "The Oslo", text: "🍺 wins 5 gp at arm wrestling" }, { name: "Bram", text: "🍺 loses 10 gp at arm wrestling" }]);
+  assert.deepEqual(tie.posts, [{ name: "Mira", text: "🍺 wins 5 gp at arm wrestling · game 50" }, { name: "The Oslo", text: "🍺 wins 5 gp at arm wrestling · game 50" }, { name: "Bram", text: "🍺 loses 10 gp at arm wrestling · game 50" }]);
   const alone = tavernSettle(tavernNow(scenes, [post(1, "Mira", tavernEntry("arm", 50, { total: 19, natural: 12 }))], names));
   assert.equal(alone.posts.length, 0);
   assert.match(alone.scene, /not enough players/);
@@ -112,6 +112,19 @@ test("winnings go on the sheet once; a loss takes what's left", () => {
   assert.deepEqual(actionPop("Mira", "🍺 wins 20 gp at arm wrestling"), { text: "🍺 Mira wins 20 gp at arm wrestling!", tone: "gold" });
 });
 
+test("a game's gold is paid once, even when two screens call last call", () => {
+  const line = "🍺 wins 20 gp at arm wrestling · game 50";
+  assert.deepEqual(inventoryRequest(line), { kind: "wager", gold: 20, game: "arm wrestling", round: "50" });
+  assert.equal(tavernShown(line), "🍺 wins 20 gp at arm wrestling", "the story hides the game tag");
+  assert.deepEqual(actionPop("Mira", line), { text: "🍺 Mira wins 20 gp at arm wrestling!", tone: "gold" });
+  const actions = [post(7, "Mira", line), post(8, "Bram", "🍺 loses 10 gp at arm wrestling · game 50"), post(9, "Mira", line), post(10, "Mira", "🍺 wins 20 gp at arm wrestling · game 61")];
+  assert.equal(wagerRepeat(actions, actions[0]), false);
+  assert.equal(wagerRepeat(actions, actions[1]), false);
+  assert.equal(wagerRepeat(actions, actions[2]), true, "the second screen's line");
+  assert.equal(wagerRepeat(actions, actions[3]), false, "a new game pays again");
+  assert.equal(wagerRepeat([post(1, "Mira", "🍺 wins 20 gp at arm wrestling"), post(2, "Mira", "🍺 wins 20 gp at arm wrestling")], post(2, "Mira", "🍺 wins 20 gp at arm wrestling")), false, "an untagged line isn't matched");
+});
+
 test("the AI DM doesn't take a turn for a tavern game", () => {
   for (const text of [tavernEntry("arm", 1, { total: 5, natural: 5 }), "🍺 wins 20 gp at arm wrestling"]) {
     assert.ok(dmMadePost({ text }));
@@ -133,6 +146,8 @@ test("the host's phone, the player's phone and the TV are wired up", async () =>
   assert.match(app, /drawTavern\(\)/);
   assert.match(app, /drawTavernBoard\(\)/);
   assert.match(app, /inspireShown\(tavernShown\(action\.text\)\)/, "the story hides the game tag");
-  assert.match(app, /Last call first, so a second press can't pay twice/);
+  assert.match(app, /Last call first, so a second press here can't pay twice/);
+  assert.match(app, /await tavernLoad\(\);\s+const \{ scenes, actions \} = tavernLists\(\);/, "last call settles from the whole session");
+  assert.match(app, /wagerRepeat\(actions, action\)/, "a repeated payout is recorded but changes nothing");
   assert.match(app, /dnd-tavern-cup:/, "the cup is kept on the phone so a reload can't shake again");
 });

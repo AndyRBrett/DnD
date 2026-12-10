@@ -747,7 +747,8 @@ export function parseTavernEntry(text) {
   return game && game.key !== "liar" ? { game, score: Number(plain[2]), total: Number(plain[2]), natural: Number(plain[3]), round: plain[4] } : null;
 }
 // The story and the TV show an entry without its game tag.
-export const tavernShown = text => parseTavernEntry(text) ? String(text).replace(/ · game \S+$/, "") : String(text ?? "");
+export const tavernShown = text => parseTavernEntry(text) || /^🍺 (?:wins|loses) \d+ gp at .+ · game \S+$/u.test(String(text ?? ""))
+  ? String(text).replace(/ · game \S+$/, "") : String(text ?? "");
 // The game in play: the newest tavern game update and whether last call came
 // after it. Returns null, or { round, game, stake, open, entries [{ name,
 // score, text, id }] best first, pot, top, leaders [names] }. Only the
@@ -795,8 +796,11 @@ export function tavernSettle(now) {
     for (const entry of entries) {
       const won = now.leaders.includes(entry.name);
       const net = won ? share - now.stake : -now.stake;
-      if (net > 0) posts.push({ name: entry.name, text: TAVERN + "wins " + net + " gp at " + what });
-      else if (net < 0) posts.push({ name: entry.name, text: TAVERN + "loses " + -net + " gp at " + what });
+      // The game tag lets the host's phone pay each game once, even when two
+      // screens call last call at the same moment.
+      const tag = " · game " + String(now.round ?? "");
+      if (net > 0) posts.push({ name: entry.name, text: TAVERN + "wins " + net + " gp at " + what + tag });
+      else if (net < 0) posts.push({ name: entry.name, text: TAVERN + "loses " + -net + " gp at " + what + tag });
     }
   }
   return { scene, posts };
