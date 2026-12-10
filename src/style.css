@@ -1171,6 +1171,9 @@ body.in-combat .card-link{display:block}
 .board-mood-word{margin:0 0 10px;font:700 clamp(1rem,1.6vw,1.6rem)/1.1 var(--font-display);letter-spacing:.04em;color:var(--gold)}
 .board-mood-meter{position:relative;height:14px;border-radius:7px;background:linear-gradient(90deg,#5b6cff,#8a8a8a 50%,#ffb02e)}
 .board-mood-meter i{position:absolute;top:-6px;left:50%;width:6px;height:26px;margin-left:-3px;border-radius:3px;background:#fff;box-shadow:0 0 10px #fff;transition:left .6s cubic-bezier(.3,1.4,.6,1)}
+.journal-hall-row{display:grid;gap:4px;padding:6px 0}
+.journal-hall-badges{display:flex;flex-wrap:wrap;gap:6px}
+.hall-badge{padding:3px 10px;border-radius:999px;border:1px solid var(--gold-border);background:var(--gold-dim);font-size:.8rem}
 .board-mood-counts{margin:10px 0 0;font-size:clamp(1rem,1.5vw,1.5rem);letter-spacing:.08em}
 .board-mood-float{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:6}
 .board-mood-float span{position:absolute;bottom:-60px;font-size:clamp(2.4rem,5vw,4.5rem);animation:mood-rise 3.2s ease-out forwards}

@@ -1427,8 +1427,108 @@ export function cleanJournal(data) {
   const factions = cleanFactions(data?.factions);
   const places = cleanPlaces(data?.places);
   const stronghold = cleanStronghold(data?.stronghold);
-  return { quests, npcs, ...(nemesis ? { nemesis } : {}), ...(clocks.length ? { clocks } : {}), ...(factions.length ? { factions } : {}), ...(places.length ? { places } : {}), ...(stronghold ? { stronghold } : {}) };
+  const hall = cleanHall(data?.hall);
+  return { quests, npcs, ...(nemesis ? { nemesis } : {}), ...(clocks.length ? { clocks } : {}), ...(factions.length ? { factions } : {}), ...(places.length ? { places } : {}), ...(stronghold ? { stronghold } : {}), ...(hall ? { hall } : {}) };
 }
+// ── Hall of Heroes: lifetime badges across game nights. Each time the host
+// posts tonight's awards, the host's phone adds the night to every hero's
+// lifetime tally, kept in the journal under `hall`: { night, last, heroes:
+// { name: { nights, dealt, healed, taken, nat20, nat1, crits, mvp, fan,
+// badges } } }. Posting the awards again the same night swaps that night's
+// numbers (`last`) rather than adding them twice. A badge, once earned,
+// stays. The TV flashes a new badge and the journal card lists the hall. It
+// adds no Claude call, and the AI DM never reads it. ──
+export const HALL_STATS = ["nights", "dealt", "healed", "taken", "nat20", "nat1", "crits", "mvp", "fan"];
+export const HALL_BADGES = [
+  { id: "veteran", icon: "🎖️", name: "Veteran", stat: "nights", at: 5, why: "5 game nights" },
+  { id: "legend", icon: "🏛️", name: "Legend of the Table", stat: "nights", at: 15, why: "15 game nights" },
+  { id: "fortune", icon: "🍀", name: "Fortune's Favorite", stat: "nat20", at: 10, why: "10 natural 20s" },
+  { id: "gremlin", icon: "💀", name: "Dice Gremlin", stat: "nat1", at: 10, why: "10 natural 1s" },
+  { id: "cuts", icon: "⚔️", name: "Thousand Cuts", stat: "dealt", at: 1000, why: "1,000 damage dealt" },
+  { id: "lifesaver", icon: "🩹", name: "Lifesaver", stat: "healed", at: 250, why: "250 HP healed" },
+  { id: "unbreakable", icon: "🛡️", name: "Unbreakable", stat: "taken", at: 500, why: "500 damage taken" },
+  { id: "crits", icon: "🎯", name: "Crit Collector", stat: "crits", at: 15, why: "15 critical hits" },
+  { id: "mvp", icon: "🌟", name: "Three-Time MVP", stat: "mvp", at: 3, why: "3 MVP awards" },
+  { id: "darling", icon: "⭐", name: "Crowd Darling", stat: "fan", at: 3, why: "3 Fan Favorite awards" }
+];
+export const HALL_MAX = 16;
+const hallNum = value => Math.max(0, Math.min(1e6, Math.trunc(Number(value) || 0)));
+const hallKey = name => String(name ?? "").replace(/^The /, "").trim().toLowerCase();
+const hallBadge = id => HALL_BADGES.find(badge => badge.id === id) ?? null;
+function hallRow(row, badges = true) {
+  const out = Object.fromEntries(HALL_STATS.map(stat => [stat, hallNum(row?.[stat])]));
+  if (badges) out.badges = [...new Set((Array.isArray(row?.badges) ? row.badges : []).filter(hallBadge))];
+  return out;
+}
+export function cleanHall(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const heroes = {};
+  for (const [raw, row] of Object.entries(data.heroes && typeof data.heroes === "object" ? data.heroes : {})) {
+    const name = journalText(raw, 60);
+    if (name && !heroes[name] && Object.keys(heroes).length < HALL_MAX) heroes[name] = hallRow(row);
+  }
+  if (!Object.keys(heroes).length) return null;
+  const night = journalText(data.night, 40);
+  const last = {};
+  for (const [raw, row] of Object.entries(data.last && typeof data.last === "object" ? data.last : {})) {
+    const name = journalText(raw, 60);
+    if (heroes[name]) last[name] = hallRow(row, false);
+  }
+  return { ...(night ? { night, last } : {}), heroes };
+}
+// Adds one night's stats (sessionStats rows) and awards ({ title, name }) to
+// the hall. Returns the new hall and the badges earned just now.
+export function inductHall(hall, rows = [], awards = [], night = "") {
+  const clean = cleanHall(hall);
+  const heroes = clean?.heroes ?? {};
+  const key = journalText(night, 40);
+  if (key && clean?.night === key) {
+    for (const [name, add] of Object.entries(clean.last ?? {})) {
+      for (const stat of HALL_STATS) heroes[name][stat] = Math.max(0, heroes[name][stat] - add[stat]);
+    }
+  }
+  const won = (title, name) => (Array.isArray(awards) ? awards : [])
+    .filter(award => String(award?.title ?? "").replace(/^\S+\s+(?=\S)/u, "") === title && hallKey(award?.name) === hallKey(name)).length;
+  const last = {};
+  const earned = [];
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const name = journalText(row?.name, 60);
+    if (!name) continue;
+    const played = [row.dealt, row.taken, row.healed, row.rolls, row.votes].some(value => Number(value) > 0);
+    const add = { nights: played ? 1 : 0, dealt: hallNum(row.dealt), healed: hallNum(row.healed), taken: hallNum(row.taken), nat20: hallNum(row.nat20), nat1: hallNum(row.nat1), crits: hallNum(row.crits), mvp: won("MVP", name), fan: won("Fan Favorite", name) };
+    if (!HALL_STATS.some(stat => add[stat])) continue;
+    const at = Object.keys(heroes).find(known => hallKey(known) === hallKey(name)) ?? name;
+    if (!heroes[at]) {
+      if (Object.keys(heroes).length >= HALL_MAX) continue;
+      heroes[at] = hallRow({});
+    }
+    for (const stat of HALL_STATS) heroes[at][stat] += add[stat];
+    last[at] = add;
+    for (const badge of HALL_BADGES) {
+      if (!heroes[at].badges.includes(badge.id) && heroes[at][badge.stat] >= badge.at) {
+        heroes[at].badges.push(badge.id);
+        earned.push({ name: at, badge });
+      }
+    }
+  }
+  return { hall: cleanHall({ night: key, last, heroes }), earned };
+}
+// The hall for the journal card: most badges first, then most nights.
+export function hallLines(hall) {
+  const clean = cleanHall(hall);
+  if (!clean) return [];
+  return Object.entries(clean.heroes)
+    .map(([name, row]) => ({ name, row, badges: row.badges.map(hallBadge).filter(Boolean) }))
+    .sort((a, b) => b.badges.length - a.badges.length || b.row.nights - a.row.nights)
+    .map(({ name, row, badges }) => ({
+      name: name.replace(/^The /, ""),
+      text: row.nights + (row.nights === 1 ? " night" : " nights") + " · " + row.nat20 + " nat 20s · " + row.dealt + " dealt" + (row.mvp ? " · " + row.mvp + "× MVP" : ""),
+      badges: badges.map(badge => ({ icon: badge.icon, name: badge.name, why: badge.why }))
+    }));
+}
+// Every badge in the hall as "name|id", for the TV to spot a new one.
+export const hallBadgeKeys = hall => Object.entries(cleanHall(hall)?.heroes ?? {}).flatMap(([name, row]) => row.badges.map(id => name + "|" + id));
+export const hallBadgeById = hallBadge;
 // ── Clocks: countdowns the whole table watches on the TV ("The ritual
 // completes" 3 of 6). A danger clock fills toward something bad happening;
 // a progress clock fills toward something the party wants. The AI DM starts
