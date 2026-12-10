@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -2011,6 +2011,8 @@ function renderStory(force = false) {
   // A picture handout: its caption as the text, the picture under it.
   const picture = handout(sceneText(myScene()));
   if (picture) $("scene").textContent = "🖼️ " + (picture.caption || "A handout from the DM");
+  const chapterNow = parseChapter(myScene()?.text);
+  if (chapterNow) $("scene").textContent = "🎬 " + chapterNow.title + (chapterNow.line ? "\n" + chapterNow.line : "");
   $("scene-picture").hidden = !picture;
   if (picture && $("scene-picture").src !== picture.url) { $("scene-picture").src = picture.url; $("scene-picture").alt = picture.caption || "Handout"; }
   $("edit").hidden = !isHost || ended || !state.scenes.length;
@@ -2030,6 +2032,22 @@ function storyItem(entry) {
   const key = entry.kind + ":" + entry.id;
   item.dataset.story = key;
   if (entry.kind === "action") item.className = "player-action";
+  // A chapter post is a divider in everyone's story.
+  const chapter = entry.kind === "scene" ? parseChapter(entry.text) : null;
+  if (chapter) {
+    item.className = "story-chapter";
+    const mark = element("p", "story-chapter-title", "🎬 " + chapter.title);
+    item.append(mark);
+    if (chapter.line) item.append(element("p", "story-chapter-line", chapter.line));
+    if (canEditStory(entry)) {
+      const button = element("button", "edit-btn", "✎");
+      button.type = "button";
+      button.setAttribute("aria-label", "Edit or delete this");
+      button.onclick = () => openStoryEditor(item, entry);
+      item.append(button);
+    }
+    return item;
+  }
   const text = document.createElement("span");
   text.className = "story-text";
   const full = entry.kind === "action" ? entry.name + ": " + entry.text : entry.text;
@@ -4120,6 +4138,11 @@ function drawSky() {
 }
 function drawBoardSky() {
   const sky = ended ? null : cleanSky(journal?.sky);
+  // The time of day moving on gets a title card ("Night falls"); the board's
+  // first look at the sky doesn't.
+  const turned = skyChapter(board.skyTime, sky?.time ?? null);
+  if (turned && board.skyTime !== undefined) boardShow({ type: "chapter", kicker: SKY_TIMES.find(time => time.id === turned.time)?.icon ?? "", title: turned.title, line: skyLabel(sky), sky: true });
+  board.skyTime = sky?.time ?? null;
   if (sky) { document.body.dataset.skyTime = sky.time; document.body.dataset.skyWeather = sky.weather; }
   else { delete document.body.dataset.skyTime; delete document.body.dataset.skyWeather; }
   const line = $("board-sky");
@@ -6096,6 +6119,22 @@ $("ballad-post").onclick = async () => {
     $("ballad-status").textContent = error.message;
   } finally {
     $("ballad-post").disabled = false;
+  }
+};
+
+$("chapter-post").onclick = async () => {
+  const text = chapterPost($("chapter-title").value, $("chapter-line").value);
+  if (!text) { $("chapter-status").textContent = "Give the chapter a title."; return; }
+  $("chapter-post").disabled = true;
+  try {
+    await backend.postScene(room, text);
+    $("chapter-status").textContent = "🎬 The title card is rolling on the TV.";
+    $("chapter-title").value = $("chapter-line").value = "";
+    sync();
+  } catch (error) {
+    $("chapter-status").textContent = error.message;
+  } finally {
+    $("chapter-post").disabled = false;
   }
 };
 
@@ -10165,16 +10204,17 @@ function boardShow(item) {
 function nextShow() {
   const item = board.shows.shift();
   board.show = item ?? null;
-  $("board-cine").hidden = $("board-loot").hidden = $("board-boss").hidden = $("board-death").hidden = $("board-door").hidden = $("board-ballad").hidden = $("board-tray").hidden = true;
+  $("board-cine").hidden = $("board-loot").hidden = $("board-boss").hidden = $("board-death").hidden = $("board-door").hidden = $("board-ballad").hidden = $("board-tray").hidden = $("board-chapter").hidden = true;
   clearTimeout(board.balladTimer);
   if (!item) return;
-  const box = $({ cine: "board-cine", loot: "board-loot", boss: "board-boss", death: "board-death", door: "board-door", ballad: "board-ballad", tray: "board-tray" }[item.type]);
+  const box = $({ cine: "board-cine", loot: "board-loot", boss: "board-boss", death: "board-death", door: "board-door", ballad: "board-ballad", tray: "board-tray", chapter: "board-chapter" }[item.type]);
   void box.offsetWidth; // replay the animation
   if (item.type === "boss") showBoss(item);
   else if (item.type === "death") showDeath(item);
   else if (item.type === "door") showDoor(item);
   else if (item.type === "ballad") showBallad(item);
   else if (item.type === "tray") showTray(item);
+  else if (item.type === "chapter") showChapter(item);
   else if (item.type === "cine") {
     box.className = "board-cine" + (item.roll.face === 1 ? " is-fumble" : "");
     $("board-cine-title").textContent = cinematicTitle(item.roll);
@@ -10198,7 +10238,17 @@ function nextShow() {
   box.hidden = false;
   setTimeout(() => { if (board.show === item) nextShow(); }, item.ms ?? SHOW_MS[item.type] ?? 8000);
 }
-const SHOW_MS = { cine: 7500, loot: 8500, boss: 9000, death: 7500, door: 7000, tray: 3600 };
+const SHOW_MS = { cine: 7500, loot: 8500, boss: 9000, death: 7500, door: 7000, tray: 3600, chapter: 6500 };
+// A chapter card: the screen letterboxes like a film and the title fades up.
+function showChapter(item) {
+  $("board-chapter").className = "board-chapter" + (item.sky ? " is-sky" : "");
+  $("board-chapter-kicker").textContent = item.kicker;
+  $("board-chapter-title").textContent = item.title;
+  $("board-chapter-line").textContent = item.line ?? "";
+  $("board-chapter-line").hidden = !item.line;
+  if (boardSoundOn()) boom();
+  setTimeout(() => { if (board.show === item) showSay(item.title + (item.line ? ". " + item.line : "")); }, 1200);
+}
 // The dice tray: a 3D die tumbles across the felt and lands on its face, then
 // the total (and the DM's call) stamps beside it.
 function showTray(item) {
@@ -10705,7 +10755,7 @@ function sayAll(text) {
 const plainSpeech = text => String(text).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").trim();
 function readAloud(scene) {
   // The awards announce themselves one at a time (boardAwards): reading the list would spoil them.
-  if (!boardVoiceOn() || !("speechSynthesis" in window || !aiVoiceOff) || sceneAudience(scene.text) || parseAwards(scene.text)) return;
+  if (!boardVoiceOn() || !("speechSynthesis" in window || !aiVoiceOff) || sceneAudience(scene.text) || parseAwards(scene.text) || parseChapter(scene.text)) return;
   if (!speechUnlocked) { speechWaiting = scene; drawBoardVoice(); return; }
   sayScene(scene);
 }
@@ -10773,9 +10823,14 @@ function drawBoard() {
     drawShopTag(latest, first);
     const door = !ended && !first && latest ? String(latest.text).match(/^🚪 (Solved|The answer was): (.+)$/u) : null;
     if (door) boardShow({ type: "door", solved: door[1] === "Solved", answer: door[2] });
+    // A new chapter rolls its title card, once per post (an edit doesn't replay it).
+    const chapter = !ended && !first && latest ? parseChapter(latest.text) : null;
+    board.chapters ??= new Set();
+    if (chapter && !board.chapters.has(latest.id)) boardShow({ type: "chapter", kicker: "A new chapter", ...chapter });
+    if (latest && chapter) board.chapters.add(latest.id);
     const ballad = !ended && !first && latest ? parseBallad(latest.text) : null;
     if (ballad) boardShow({ type: "ballad", ...ballad, ms: 3000 + ballad.lines.length * BALLAD_LINE_MS + 2500 });
-    board.passages = ended ? ["The session has ended."] : picture ? [picture.caption || "A handout from the DM"] : recap ? scenePassages(recap.body || "…") : scenePassages(sceneText(latest) || "Waiting for the DM.");
+    board.passages = ended ? ["The session has ended."] : picture ? [picture.caption || "A handout from the DM"] : recap ? scenePassages(recap.body || "…") : chapter ? [chapter.title + (chapter.line ? ". " + chapter.line : "")] : scenePassages(sceneText(latest) || "Waiting for the DM.");
     boardPage(0);
   }
   drawRiddleBoard(latest);
