@@ -19,8 +19,9 @@ import { conditions as CONDITIONS } from "./rules.js";
 // not the players acting (the same test as the app's dmMadePost). Inspiration
 // ballots and uses ("⭐ ") aren't the story either, and neither is a side
 // quest a player finished between game nights ("📜 "), nor a secret plot
-// twist a player slipped the AI DM ("🌀 Twist: ", read in TABLE STATE).
-export const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 |🌀 Twist: )/u.test(String(action?.text ?? ""));
+// twist a player slipped the AI DM ("🌀 Twist: ", read in TABLE STATE), nor a
+// tavern game ("🍺 ", played between scenes).
+export const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 |🌀 Twist: |🍺 )/u.test(String(action?.text ?? ""));
 // Something a character tried, as opposed to the app's own lines.
 // Calling in a faction's favor ("🤝 Calls in a favor from …") is acting too.
 // So is calling on the stronghold ("🏰 Calls on the stronghold: …").

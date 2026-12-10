@@ -1260,6 +1260,20 @@ body.board-dying-on .board-stage,body.board-dying-on .board-moments{filter:satur
 .ballot p{margin:0}
 .ballot .chip-row{display:flex;flex-wrap:wrap;gap:8px}
 .inspire-held{border:1px solid var(--gold-border)}
+/* Tavern games: the pot and every score on the TV, the cup on the phone. */
+.board-tavern{position:absolute;right:clamp(16px,3vw,48px);top:clamp(70px,12vh,130px);z-index:8;width:clamp(260px,28vw,460px);display:grid;gap:8px;padding:16px 20px 18px;border-radius:18px;background:linear-gradient(160deg,#3a2a14,#1c140a);border:1px solid var(--gold-border);text-align:center;animation:pop-in .3s ease-out}
+.board-tavern p{margin:0}
+.tavern-kicker{font:700 clamp(.85rem,1.4vw,1.4rem)/1 var(--font-display);letter-spacing:.3em;text-transform:uppercase;color:var(--gold)}
+.tavern-game{font:600 clamp(1.3rem,2.6vw,2.6rem)/1.2 var(--font-display);color:#fff}
+.tavern-pot{font:700 clamp(1.1rem,2.2vw,2.2rem)/1 var(--font-display);color:var(--gold)}
+.tavern-scores{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:6px;text-align:left}
+.tavern-scores li{display:flex;align-items:baseline;gap:10px;padding:6px 12px;border-radius:10px;background:rgba(0,0,0,.35);font-size:clamp(.9rem,1.4vw,1.3rem)}
+.tavern-scores li.is-lead{border:1px solid var(--gold);box-shadow:0 0 14px rgba(255,200,80,.45)}
+.tavern-name{font-weight:700}
+.tavern-detail{flex:1;opacity:.8;font-size:.85em}
+.tavern-score{margin-left:auto;font:700 1.2em/1 var(--font-display);color:var(--gold)}
+.tavern-cup{font-size:2.6rem;letter-spacing:.15em;line-height:1}
+.tavern-mine{font-weight:600}
 .dice-inspire{width:100%;margin:8px 0}
 .board-riddle{position:absolute;inset:0;z-index:7;display:grid;place-content:center;justify-items:center;gap:2vh;padding:6vh 8vw;text-align:center;background:radial-gradient(ellipse at 50% 40%,color-mix(in srgb,#2a2140 70%,transparent),color-mix(in srgb,var(--bg) 96%,transparent));animation:cine-rise .8s ease-out both}
 .board-riddle p,.board-riddle ol{margin:0}
@@ -1293,4 +1307,4 @@ body.board-dying-on .board-stage,body.board-dying-on .board-moments{filter:satur
 .ballad-lines p.is-sung{opacity:.55}
 .ballad-lines p.is-now{opacity:1;color:#fff}
 .ballad-lines p.is-off{display:none}
-@media (prefers-reduced-motion:reduce){.board-shop,.shop-prices b,.shop-sold,.board-riddle,.board-vote,.riddle-hints li,.board-door,.door-word,.door-answer,.board-ballad{animation:none!important}.door-leaf{display:none}}
+@media (prefers-reduced-motion:reduce){.board-shop,.shop-prices b,.shop-sold,.board-riddle,.board-vote,.board-tavern,.riddle-hints li,.board-door,.door-word,.door-answer,.board-ballad{animation:none!important}.door-leaf{display:none}}

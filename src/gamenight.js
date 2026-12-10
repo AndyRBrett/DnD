@@ -658,3 +658,150 @@ export function inspirationHeld(scenes, actions, name, names = [name]) {
   const used = Math.max(0, ...(actions ?? []).filter(action => sameName(action.name, name) && String(action.text).startsWith(INSPIRE_USED)).map(action => Number(action.created) || 0));
   return won > used;
 }
+
+// ── Tavern games ────────────────────────────────────────────────────────
+// Between scenes the DM opens a game on the TV ("🍺 Tavern game: Arm
+// wrestling, 10 gp a head. Play on your phone."). Each phone plays once: arm
+// wrestling is an Athletics check, the drinking contest a Constitution save,
+// and liar's dice a bluff (five dice in a cup only that phone sees, a claim,
+// and a Deception roll to sell it). The entry is a story post under the
+// character tagged with the game's update id; the first one per character
+// counts. The TV shows the game, the pot and every score. At last call the
+// DM's phone posts the result, and each player's win or loss as "🍺 wins 20
+// gp at arm wrestling" / "🍺 loses 10 gp at arm wrestling", an inventory
+// request the host's phone puts on the sheet once. No Claude call and no
+// database change; the AI DM doesn't answer these posts.
+export const TAVERN = "🍺 ";
+export const TAVERN_OPEN = "🍺 Tavern game: ";
+export const TAVERN_CALL = "🍺 Last call: ";
+export const TAVERN_STAKE_MAX = 50;
+export const TAVERN_GAMES = [
+  { key: "arm", name: "Arm wrestling", icon: "💪", verb: "Grip and pull", ask: { kind: "skill", skill: "Athletics", ability: "STR", roll: "Athletics" },
+    how: "Everyone rolls Athletics. The strongest arm takes the pot." },
+  { key: "drink", name: "Drinking contest", icon: "🍻", verb: "Down a tankard", ask: { kind: "save", ability: "CON", roll: "Constitution save" },
+    how: "Everyone rolls a Constitution save. The last one standing takes the pot." },
+  { key: "liar", name: "Liar's dice", icon: "🎲", verb: "Shake the cup", ask: { kind: "skill", skill: "Deception", ability: "CHA", roll: "Deception" },
+    how: "Shake five dice only you can see, then claim how many of a kind you have. Claim more than you've got and your Deception has to sell it. The best claim the table believes takes the pot." }
+];
+export const tavernGame = key => TAVERN_GAMES.find(game => game.key === key) ?? null;
+const tavernGameNamed = name => TAVERN_GAMES.find(game => game.name.toLowerCase() === String(name ?? "").trim().toLowerCase()) ?? null;
+export const tavernStake = value => Math.max(0, Math.min(TAVERN_STAKE_MAX, Math.round(Number(value) || 0)));
+export const tavernScene = (key, stake = 0) => {
+  const game = tavernGame(key) ?? TAVERN_GAMES[0];
+  const gold = tavernStake(stake);
+  return TAVERN_OPEN + game.name + ", " + (gold ? gold + " gp a head" : "for bragging rights") + ". Play on your phone.";
+};
+export function parseTavernScene(text) {
+  const match = String(text ?? "").match(/^🍺 Tavern game: (.+?), (?:(\d+) gp a head|for bragging rights)\. Play on your phone\.$/u);
+  const game = match ? tavernGameNamed(match[1]) : null;
+  return game ? { game, stake: tavernStake(match[2] ?? 0) } : null;
+}
+export const isTavernPost = text => String(text ?? "").startsWith(TAVERN);
+
+// Liar's dice: five d6 in the cup. The best hand is the most of one face (the
+// higher face on a tie). A claim is a count of that face, 1 to 5.
+export const NUMBER_WORDS = ["", "one", "two", "three", "four", "five"];
+export function cupHand(dice) {
+  const cup = (Array.isArray(dice) ? dice : []).map(Number).filter(face => Number.isInteger(face) && face >= 1 && face <= 6).slice(0, 5);
+  let face = 0;
+  let count = 0;
+  for (let value = 6; value >= 1; value--) {
+    const n = cup.filter(die => die === value).length;
+    if (n > count) { face = value; count = n; }
+  }
+  return { face, count };
+}
+// The Deception roll a bluff needs: 10, and 3 more for every die over the truth.
+export const bluffDc = over => 10 + 3 * Math.max(0, Number(over) || 0);
+// Settles a claim. A natural 20 always sells it and a natural 1 never sells a
+// bluff. Returns { score, caught, over }.
+export function judgeClaim(claim, truth, total, natural) {
+  const said = Math.max(1, Math.min(5, Math.round(Number(claim) || 1)));
+  const over = Math.max(0, said - (Number(truth) || 0));
+  if (!over) return { score: said, caught: false, over };
+  const sold = natural === 20 || (natural !== 1 && Number(total) >= bluffDc(over));
+  return { score: sold ? said : 0, caught: !sold, over };
+}
+const plural = (count, face) => NUMBER_WORDS[count] + " " + face + (count === 1 ? "" : "s");
+// The entry post. For arm wrestling and the drinking contest: the roll's
+// total and d20. For liar's dice: the claim, whether the table bought it, and
+// the Deception roll.
+export function tavernEntry(key, round, result) {
+  const game = tavernGame(key) ?? TAVERN_GAMES[0];
+  const tag = " · game " + String(round ?? "");
+  const total = Math.round(Number(result?.total) || 0);
+  const natural = Math.round(Number(result?.natural) || 0);
+  if (game.key !== "liar") return TAVERN + game.name + ": " + total + " (d20: " + natural + ")" + tag;
+  const claim = Math.max(1, Math.min(5, Math.round(Number(result?.claim) || 1)));
+  const face = Math.max(1, Math.min(6, Math.round(Number(result?.face) || 6)));
+  const caught = Boolean(result?.caught);
+  return TAVERN + game.name + ": claims " + plural(claim, face) + ", " + (caught ? "caught bluffing" : "believed") + ": " + (caught ? 0 : claim)
+    + " (Deception " + total + ", d20: " + natural + ")" + tag;
+}
+export function parseTavernEntry(text) {
+  const raw = String(text ?? "");
+  const liar = raw.match(/^🍺 Liar's dice: claims (\w+) (\d)s?, (believed|caught bluffing): (\d) \(Deception (-?\d+), d20: (\d+)\) · game (\S+)$/u);
+  if (liar) return { game: tavernGame("liar"), score: Number(liar[4]), claim: NUMBER_WORDS.indexOf(liar[1]), face: Number(liar[2]), caught: liar[3] !== "believed", total: Number(liar[5]), natural: Number(liar[6]), round: liar[7] };
+  const plain = raw.match(/^🍺 (.+?): (-?\d+) \(d20: (\d+)\) · game (\S+)$/u);
+  const game = plain ? tavernGameNamed(plain[1]) : null;
+  return game && game.key !== "liar" ? { game, score: Number(plain[2]), total: Number(plain[2]), natural: Number(plain[3]), round: plain[4] } : null;
+}
+// The story and the TV show an entry without its game tag.
+export const tavernShown = text => parseTavernEntry(text) || /^🍺 (?:wins|loses) \d+ gp at .+ · game \S+$/u.test(String(text ?? ""))
+  ? String(text).replace(/ · game \S+$/, "") : String(text ?? "");
+// The game in play: the newest tavern game update and whether last call came
+// after it. Returns null, or { round, game, stake, open, entries [{ name,
+// score, text, id }] best first, pot, top, leaders [names] }. Only the
+// first entry per character counts, and only party members play.
+export function tavernNow(scenes, actions, names = []) {
+  const list = scenes ?? [];
+  let index = -1;
+  for (let i = list.length - 1; i >= 0; i--) if (parseTavernScene(list[i].text)) { index = i; break; }
+  if (index < 0) return null;
+  const opened = list[index];
+  const { game, stake } = parseTavernScene(opened.text);
+  const open = !list.slice(index + 1).some(scene => String(scene.text).startsWith(TAVERN_CALL));
+  const round = String(opened.id);
+  const seen = new Map();
+  for (const action of [...(actions ?? [])].sort((a, b) => Number(a.id) - Number(b.id))) {
+    const entry = parseTavernEntry(action.text);
+    if (!entry || entry.round !== round || entry.game.key !== game.key) continue;
+    const name = names.find(member => sameName(member, action.name));
+    if (!name || seen.has(name)) continue;
+    seen.set(name, { name, score: entry.score, text: tavernShown(action.text), id: action.id, entry });
+  }
+  const entries = [...seen.values()].sort((a, b) => b.score - a.score || Number(a.id) - Number(b.id));
+  const top = entries.length ? entries[0].score : 0;
+  const leaders = entries.length ? entries.filter(entry => entry.score === top).map(entry => entry.name) : [];
+  return { round, game, stake, open, entries, pot: stake * entries.length, top, leaders };
+}
+// Last call: the update for the TV and the gold lines, one per player
+// ({ name, text }). The winners split the pot (any odd coin stays with the
+// house); everyone else loses their stake. With fewer than two players
+// nobody wins or loses anything.
+const gameWord = game => game.name.charAt(0).toLowerCase() + game.name.slice(1);
+export function tavernSettle(now) {
+  if (!now?.game) return null;
+  const what = gameWord(now.game);
+  const entries = now.entries ?? [];
+  if (entries.length < 2) return { scene: TAVERN_CALL + "not enough players for " + what + ", so no gold changes hands.", posts: [] };
+  const winners = now.leaders.map(short);
+  const share = now.leaders.length ? Math.floor(now.pot / now.leaders.length) : 0;
+  const prize = now.stake ? " and " + (winners.length > 1 ? "split the " + now.pot + " gp pot" : "the " + now.pot + " gp pot") : "";
+  const scene = TAVERN_CALL + (winners.length > 1
+    ? joinNames(winners) + " tie at " + what + " (" + now.top + ")" + prize + "!"
+    : winners[0] + " wins " + what + " (" + now.top + ")" + prize + "!");
+  const posts = [];
+  if (now.stake) {
+    for (const entry of entries) {
+      const won = now.leaders.includes(entry.name);
+      const net = won ? share - now.stake : -now.stake;
+      // The game tag lets the host's phone pay each game once, even when two
+      // screens call last call at the same moment.
+      const tag = " · game " + String(now.round ?? "");
+      if (net > 0) posts.push({ name: entry.name, text: TAVERN + "wins " + net + " gp at " + what + tag });
+      else if (net < 0) posts.push({ name: entry.name, text: TAVERN + "loses " + -net + " gp at " + what + tag });
+    }
+  }
+  return { scene, posts };
+}
