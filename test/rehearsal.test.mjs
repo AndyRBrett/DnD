@@ -80,7 +80,8 @@ async function tvBoard(backend, room) {
     room, ended: false, boardMode: true, isHost: false, currentTab: "table", poll: undefined, syncing: false, backend,
     $: id => elements[id] ??= { id, hidden: false, textContent: "", classList: { remove() {}, add() {} } },
     applyRoom: fresh => { board.applied.push(fresh); elements.connection.textContent = "TV"; },
-    cacheRoom: () => { board.cached++; }, aiDmTick() {}, apBeat() {}, drawDmJump() {}, stopMic() {}, showLobby() {}, drawBoard() {}
+    cacheRoom: () => { board.cached++; }, aiDmTick() {}, apBeat() {}, drawDmJump() {}, stopMic() {}, showLobby() {}, drawBoard() {},
+    rejoining: false, showRightNow() { board.rightNow = (board.rightNow ?? 0) + 1; }
   });
   vm.runInContext("var syncing = false, ended = false;\n" + app.slice(start, end) + "\nthis.sync = sync;", context);
   elements.connection = { id: "connection", hidden: false, textContent: "TV", classList: { remove() {}, add() {} } };
@@ -153,6 +154,9 @@ test("game-night rehearsal: a fresh phone takes its turn, the TV drops during an
   await board.sync(true);
   const back = board.latest();
   assert.equal(board.connection(), "TV", "back to normal");
+  assert.equal(board.rightNow, 1, "coming back says where the table stands, once");
+  await board.sync(true);
+  assert.equal(board.rightNow, 1, "an ordinary refresh after that says nothing more");
   assert.deepEqual(parseNpcTalk(back.scenes.at(-1).text), { name: "Mira", speaker: "Roan the Last Shadow", line }, "Mira's answer is on the TV");
   assert.ok(back.scenes.some(scene => scene.text === opening), "the scene before it is still there");
   assert.ok(back.actions.some(action => action.text === roll && !action.mine), "Roan's turn is on the TV (as Roan's, not the TV's)");
