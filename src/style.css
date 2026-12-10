@@ -1228,7 +1228,13 @@ body[data-sky-weather="wind"] .board-sky i{display:block;left:-20%!important;wid
 .sky-pick{display:grid;gap:8px;margin-top:6px}
 .sky-row{display:flex;flex-wrap:wrap;gap:6px}
 .sky-row .chip.is-on{border-color:var(--gold);background:var(--gold-dim)}
-@media (prefers-reduced-motion:reduce){.board-sky i{animation:none!important;display:none!important}.board-sky::after{animation:none}}
+@media (prefers-reduced-motion:reduce){.board-sky i{animation:none!important;display:none!important}.board-sky::after{animation:none}
+  /* Still reads as weather, with nothing moving and no lightning flash: a
+     storm hangs dark cloud over the top of the board, rain a lighter one.
+     The storm's own rule names its animation, so it must stop it here too
+     (the plain .board-sky::after above is outranked by the storm selector). */
+  body[data-sky-weather="storm"] .board-sky::after{animation:none;opacity:1;background:linear-gradient(180deg,rgba(12,16,32,.6),rgba(40,48,72,.28) 45%,transparent 80%)}
+  body[data-sky-weather="rain"] .board-sky::after{opacity:1;background:linear-gradient(180deg,rgba(40,52,80,.35),transparent 60%)}}
 .board-mood-counts{margin:10px 0 0;font-size:clamp(1rem,1.5vw,1.5rem);letter-spacing:.08em}
 .board-mood-float{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:6}
 .board-mood-float span{position:absolute;bottom:-60px;font-size:clamp(2.4rem,5vw,4.5rem);animation:mood-rise 3.2s ease-out forwards}
