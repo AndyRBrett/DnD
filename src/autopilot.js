@@ -3,7 +3,7 @@
 // the database has it. Pure functions only (no network, no storage), so the
 // app's tests run them and supabase/functions/dnd-advise/autopilot.js is a
 // copy (npm test checks).
-import { twistLines, favorLines, FAVOR_MARK, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
+import { twistLines, favorLines, FAVOR_MARK, strongholdUseLines, STRONGHOLD_MARK, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
   mergeJournal, addressScene, tidyModelText, coinAmount, setGold, readInventory, createEnemies, rollInitiative,
   publicEnemies, combatOrder, isSittingOut, parseAttackAsk, attackVerdictText, parseHitReport, hitHandledText,
   applyHp, enemySave, planTurn, isSaveSpell, swingCount, enemyAttackMode, storyConditions, attackOutcome, acRange,
@@ -24,7 +24,8 @@ import { conditions as CONDITIONS } from "./rules.js";
 export const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 |🌀 Twist: |🍺 )/u.test(String(action?.text ?? ""));
 // Something a character tried, as opposed to the app's own lines.
 // Calling in a faction's favor ("🤝 Calls in a favor from …") is acting too.
-export const declaredPost = action => (/^[\p{L}"“'(]/u.test(String(action?.text ?? "")) || String(action?.text ?? "").startsWith(FAVOR_MARK))
+// So is calling on the stronghold ("🏰 Calls on the stronghold: …").
+export const declaredPost = action => (/^[\p{L}"“'(]/u.test(String(action?.text ?? "")) || String(action?.text ?? "").startsWith(FAVOR_MARK) || String(action?.text ?? "").startsWith(STRONGHOLD_MARK))
   && !/^is (no longer )?concentrating/i.test(String(action?.text ?? ""));
 
 // Re-exported for dnd-advise, so it imports one module.
@@ -105,7 +106,8 @@ export function tableText({ room, difficulty = "medium", journal = null, enemies
   }
   const twists = twistLines(room?.actions ?? [], room?.scenes ?? [], party.map(member => member.name));
   const favors = favorLines(room?.actions ?? [], room?.scenes ?? [], journal, party.map(member => member.name), mark?.after);
-  return [AI_DM_DIFFICULTIES[difficulty] ?? AI_DM_DIFFICULTIES.medium, spotlight, state, twists, favors, journal ? journalLines(journal, 1500, nemesisTauntReady(journal, room?.scenes, combat)) : ""]
+  const holds = strongholdUseLines(room?.actions ?? [], room?.scenes ?? [], journal, party.map(member => member.name), mark?.after);
+  return [AI_DM_DIFFICULTIES[difficulty] ?? AI_DM_DIFFICULTIES.medium, spotlight, state, twists, favors, holds, journal ? journalLines(journal, 1500, nemesisTauntReady(journal, room?.scenes, combat)) : ""]
     .filter(Boolean).join("\n").slice(0, 3000);
 }
 

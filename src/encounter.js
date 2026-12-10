@@ -1426,7 +1426,8 @@ export function cleanJournal(data) {
   const clocks = cleanClocks(data?.clocks);
   const factions = cleanFactions(data?.factions);
   const places = cleanPlaces(data?.places);
-  return { quests, npcs, ...(nemesis ? { nemesis } : {}), ...(clocks.length ? { clocks } : {}), ...(factions.length ? { factions } : {}), ...(places.length ? { places } : {}) };
+  const stronghold = cleanStronghold(data?.stronghold);
+  return { quests, npcs, ...(nemesis ? { nemesis } : {}), ...(clocks.length ? { clocks } : {}), ...(factions.length ? { factions } : {}), ...(places.length ? { places } : {}), ...(stronghold ? { stronghold } : {}) };
 }
 // ── Clocks: countdowns the whole table watches on the TV ("The ritual
 // completes" 3 of 6). A danger clock fills toward something bad happening;
@@ -1738,6 +1739,145 @@ export function placeLines(journal) {
   return ("MAP (places the party has been, first visit first):\n" + places.map(place => "- " + place.name + " (" + place.kind + ")" + (place.line ? ": " + place.line : "")).join("\n")).slice(0, 600);
 }
 
+// ── Party stronghold: a keep or a tavern the party owns, bought and built up
+// room by room with gold the players pool in its chest. Each room unlocks a
+// perk: some are always on (a safe place to rest), others a player calls on
+// from the journal once a session ("🏰 Calls on the stronghold: Barracks"),
+// which wakes the AI DM to deliver it, like a faction's favor. A player gives
+// gold with a story line ("🏰 gives 50 gp to the stronghold") that the host's
+// phone applies like any inventory request: off their sheet, into the chest.
+// The host names it, picks keep or tavern, and builds rooms the chest can pay
+// for (claiming it comes first). The AI DM reads it in TABLE STATE; nothing
+// here asks Claude for anything. Kept in the journal: { id, name, kind, chest,
+// built: [room ids], upto (the newest gift already in the chest) }. ──
+export const STRONGHOLD_KINDS = ["keep", "tavern"];
+export const STRONGHOLD_ROOMS = {
+  keep: [
+    { id: "claim", name: "Claim the keep", cost: 200, perk: "Walls and a gate of your own: the party can rest here safely." },
+    { id: "barracks", name: "Barracks", cost: 150, perk: "Two hired guards come along for one fight.", use: true },
+    { id: "forge", name: "Forge", cost: 150, perk: "The smith mends and sharpens the party's gear before a dangerous job.", use: true },
+    { id: "library", name: "Library", cost: 200, perk: "The DM gives a straight answer to one question about a place, a creature or a person.", use: true },
+    { id: "watchtower", name: "Watchtower", cost: 250, perk: "Lookouts: nothing catches the party by surprise near home, and word of trouble comes early." },
+    { id: "hall", name: "Great hall", cost: 300, perk: "A feast: someone the party invites comes to the table to talk.", use: true }
+  ],
+  tavern: [
+    { id: "claim", name: "Buy the tavern", cost: 200, perk: "Rooms and a hearth of your own: the party can rest here safely." },
+    { id: "common", name: "Common room", cost: 100, perk: "The regulars pass on one useful rumor.", use: true },
+    { id: "kitchen", name: "Kitchen", cost: 150, perk: "A hearty send-off: the party sets out fed, rested and in good spirits.", use: true },
+    { id: "cellar", name: "Smugglers' cellar", cost: 150, perk: "Something hard to find turns up, at a fair price.", use: true },
+    { id: "stage", name: "Stage", cost: 200, perk: "Bards bring news, and someone the party wants to meet turns up.", use: true },
+    { id: "rooms", name: "Guest rooms", cost: 250, perk: "Travelers talk: word of trouble reaches the party before it arrives." }
+  ]
+};
+export const STRONGHOLD_CHEST_MAX = 99999;
+const strongholdKind = value => STRONGHOLD_KINDS.includes(value) ? value : "keep";
+export const strongholdIcon = kind => strongholdKind(kind) === "tavern" ? "🍺" : "🏰";
+export function cleanStronghold(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const kind = strongholdKind(data.kind);
+  const rooms = STRONGHOLD_ROOMS[kind];
+  const built = rooms.map(room => room.id).filter(id => Array.isArray(data.built) && data.built.includes(id));
+  // Nothing is built before the claim.
+  const fair = built.includes("claim") ? built : [];
+  return {
+    id: journalId(data.id),
+    name: journalText(data.name, 40) || (kind === "tavern" ? "The Tavern" : "The Keep"),
+    kind,
+    chest: Math.max(0, Math.min(STRONGHOLD_CHEST_MAX, Math.trunc(Number(data.chest) || 0))),
+    built: fair,
+    upto: Math.max(0, Math.trunc(Number(data.upto) || 0))
+  };
+}
+// Every room with where it stands: built, open to build now (claimed first,
+// and the chest can pay), or still too dear.
+export function strongholdRooms(stronghold) {
+  const hold = cleanStronghold(stronghold);
+  if (!hold) return [];
+  const claimed = hold.built.includes("claim");
+  return STRONGHOLD_ROOMS[hold.kind].map(room => {
+    const built = hold.built.includes(room.id);
+    const allowed = !built && (room.id === "claim" ? !claimed : claimed);
+    return { ...room, built, allowed, affordable: allowed && hold.chest >= room.cost };
+  });
+}
+// Builds one room: { stronghold, error }.
+export function buildRoom(stronghold, id) {
+  const hold = cleanStronghold(stronghold);
+  const room = strongholdRooms(hold).find(each => each.id === id);
+  if (!hold || !room) return { stronghold: hold, error: "No such room." };
+  if (room.built) return { stronghold: hold, error: room.name + " is already built." };
+  if (!room.allowed) return { stronghold: hold, error: "Claim it first." };
+  if (!room.affordable) return { stronghold: hold, error: room.name + " costs " + room.cost + " gp; the chest has " + hold.chest + " gp." };
+  return { stronghold: { ...hold, chest: hold.chest - room.cost, built: [...hold.built, room.id] }, error: "" };
+}
+// Gifts the host's phone applied to sheets, into the chest once each:
+// [{ id, gold }] with ids after the stronghold's upto.
+export function addToChest(stronghold, gifts = []) {
+  const hold = cleanStronghold(stronghold);
+  if (!hold) return null;
+  const fresh = (Array.isArray(gifts) ? gifts : []).filter(gift => Number(gift?.id) > hold.upto && Number(gift?.gold) > 0);
+  if (!fresh.length) return hold;
+  return { ...hold, chest: Math.min(STRONGHOLD_CHEST_MAX, hold.chest + fresh.reduce((sum, gift) => sum + Math.trunc(Number(gift.gold)), 0)),
+    upto: Math.max(hold.upto, ...fresh.map(gift => Number(gift.id))) };
+}
+export const strongholdGift = gold => "🏰 gives " + Math.max(1, Math.trunc(Number(gold) || 0)) + " gp to the stronghold";
+// The TV's line: "🏰 Ravenhold · 3 of 6 rooms · 120 gp in the chest".
+export function strongholdLabel(stronghold) {
+  const hold = cleanStronghold(stronghold);
+  if (!hold) return "";
+  const rooms = STRONGHOLD_ROOMS[hold.kind];
+  return strongholdIcon(hold.kind) + " " + hold.name + " · " + (hold.built.includes("claim") ? hold.built.length + " of " + rooms.length + " rooms" : "not claimed yet")
+    + " · " + hold.chest + " gp in the chest";
+}
+// The stronghold as the AI DM reads it in TABLE STATE.
+export function strongholdLines(journal) {
+  const hold = cleanStronghold(journal?.stronghold);
+  if (!hold) return "";
+  const rooms = strongholdRooms(hold);
+  const built = rooms.filter(room => room.built);
+  const next = rooms.find(room => room.allowed);
+  return "STRONGHOLD (the party's own " + hold.kind + ", " + hold.name + "; the players build it with gold, never you): "
+    + (hold.built.includes("claim") ? "built: " + built.map(room => room.name + " (" + room.perk + (room.use ? " Once a session, when a player calls on it." : "") + ")").join("; ") : "not claimed yet")
+    + (next ? ". Next: " + next.name + " for " + next.cost + " gp" : "") + ". Chest: " + hold.chest + " gp.";
+}
+// Calling on a room's perk: a story post, once a session per room.
+export const STRONGHOLD_MARK = "🏰 Calls on the stronghold: ";
+export const strongholdPost = room => STRONGHOLD_MARK + journalText(room?.name, 40) + ": " + journalText(room?.perk, 120);
+const STRONGHOLD_POST = /^🏰 Calls on the stronghold: (.{1,40}?): (.{1,120})$/u;
+export function parseStrongholdUse(text) {
+  const found = String(text ?? "").match(STRONGHOLD_POST);
+  return found ? { room: found[1], perk: found[2] } : null;
+}
+export function sessionStrongholdUses(actions = [], names = []) {
+  const counted = new Map();
+  for (const action of [...(Array.isArray(actions) ? actions : [])].sort((a, b) => Number(a.id) - Number(b.id))) {
+    const use = parseStrongholdUse(action?.text);
+    if (!use) continue;
+    const who = names.length ? names.find(name => sameName(name, action.name)) : action.name;
+    const key = journalText(use.room, 200).toLowerCase();
+    if (!who || counted.has(key)) continue;
+    counted.set(key, { ...use, id: action.id, name: who, created: Number(action.created) || 0 });
+  }
+  return [...counted.values()];
+}
+export const strongholdUsed = (actions, roomName, names = []) => sessionStrongholdUses(actions, names).some(use => sameName(use.room, roomName));
+// TABLE STATE's lines for calls on the stronghold, read like favors: one the
+// AI DM hasn't read yet is due now (only while that room is built).
+export function strongholdUseLines(actions = [], scenes = [], journal = null, names = [], after = null) {
+  const uses = sessionStrongholdUses(actions, names);
+  if (!uses.length) return "";
+  const built = strongholdRooms(journal?.stronghold).filter(room => room.built && room.use);
+  const open = use => built.some(room => sameName(room.name, use.room));
+  const lastAt = Math.max(0, ...(Array.isArray(scenes) ? scenes : []).map(scene => Number(scene?.created) || 0));
+  const read = Number(after) > 0 ? use => Number(use.id) <= Number(after) : use => use.created <= lastAt;
+  const fresh = uses.filter(use => !read(use) && open(use));
+  const older = uses.filter(read);
+  return [
+    ...fresh.map(use => "STRONGHOLD CALLED: " + use.name + " calls on the stronghold's " + use.room + " (" + use.perk + "). Deliver it in this narration."),
+    ...(older.length ? ["STRONGHOLD ALREADY USED THIS SESSION: " + older.map(use => use.room).join("; ")] : [])
+  ].join("\n");
+}
+
 // ── Plot twists: once a session, each player may slip the AI DM one secret
 // twist from their phone ("🌀 Twist: the innkeeper is the cult's spy"). It's
 // a story post the app hides from the story, the TV and every other prompt;
@@ -1911,6 +2051,7 @@ export function journalLines(journal, max = 1400, tauntReady = false) {
     ...(nemesisLines(journal, tauntReady) ? nemesisLines(journal, tauntReady).split("\n") : []),
     ...(clockLines(journal) ? clockLines(journal).split("\n") : []),
     ...(factionLines(journal) ? factionLines(journal).split("\n") : []),
+    ...(strongholdLines(journal) ? [strongholdLines(journal)] : []),
     ...(open.length ? ["QUESTS OPEN:", ...open.map(quest => "- " + quest.title + (quest.note ? ": " + quest.note : ""))] : []),
     ...(quests.some(quest => quest.done) ? ["QUESTS DONE: " + quests.filter(quest => quest.done).map(quest => quest.title).join("; ")] : []),
     ...(npcs.length ? ["NPCS MET:", ...npcs.map(npc => "- " + npc.name + (npc.note ? ": " + npc.note : "") + (npc.where ? " (" + npc.where + ")" : ""))] : []),
@@ -1972,6 +2113,8 @@ export function actionPop(name, text) {
   if ((match = raw.match(/^🎒 gives (.+?) to (.+)$/u))) return { text: "🤝 " + who + " gives " + match[1] + " to " + match[2], tone: "item" };
   if ((match = raw.match(/^🎒 found (.+?)(?::.*)?$/u))) return { text: "🎁 " + who + " found " + match[1], tone: "gold" };
   if ((match = raw.match(/^💰 buys (.+)$/u))) return { text: "💰 " + who + " buys " + match[1], tone: "gold" };
+  if ((match = raw.match(/^🏰 gives (\d+) gp to the stronghold$/u))) return { text: "🏰 " + who + " puts " + match[1] + " gp in the stronghold's chest", tone: "gold" };
+  if ((match = raw.match(/^🏰 Calls on the stronghold: (.+?): /u))) return { text: "🏰 " + who + " calls on the " + match[1], tone: "gold" };
   if ((match = raw.match(/^🍺 wins (\d+) gp at (.+)$/u))) return { text: "🍺 " + who + " wins " + match[1] + " gp at " + match[2] + "!", tone: "gold" };
   if (/^😤 starts raging/u.test(raw)) return { text: "😤 " + who + " flies into a rage!", tone: "power" };
   if (/^😤 ends the rage/u.test(raw)) return { text: "😮‍💨 " + who + "'s rage ends", tone: "status" };
@@ -2241,6 +2384,7 @@ export function inventoryRequest(text) {
   if ((match = raw.match(/^💰 sells (.+) for (\d+) gp$/u))) return { kind: "sell", item: match[1].trim(), gold: Number(match[2]) };
   if ((match = raw.match(/^💰 (pays|gets) (\d+) gp$/u))) return { kind: match[1] === "pays" ? "pay" : "get", gold: Number(match[2]) };
   if ((match = raw.match(/^📜 .* 🎁 (.+)$/u))) return { kind: "sidequest", ...sideQuestReward(match[1]) };
+  if ((match = raw.match(/^🏰 gives (\d+) gp to the stronghold$/u))) return { kind: "stronghold", gold: Number(match[1]) };
   // A tavern game's last call (gamenight.js tavernSettle).
   if ((match = raw.match(/^🍺 (wins|loses) (\d+) gp at (.+)$/u))) return { kind: "wager", gold: (match[1] === "wins" ? 1 : -1) * Number(match[2]), game: match[3].trim() };
   return null;
@@ -2307,6 +2451,12 @@ function changeInventory(party, who, request) {
     if (!taken) return { party: null, note: short(who) + " has no " + request.item + " to sell." };
     me.moves = setGold(taken.moves, gold + request.gold);
     return { party: next, note: short(who) + " sold " + request.item + " for " + request.gold + " gp." };
+  }
+  if (request.kind === "stronghold") {
+    if (request.gold < 1) return { party: null, note: "" };
+    if (request.gold > gold) return { party: null, note: short(who) + " doesn't have " + request.gold + " gp for the stronghold." };
+    me.moves = setGold(me.moves, gold - request.gold);
+    return { party: next, note: short(who) + " put " + request.gold + " gp in the stronghold's chest." };
   }
   if (request.kind === "pay") {
     if (request.gold > gold) return { party: null, note: short(who) + " doesn't have " + request.gold + " gp." };
