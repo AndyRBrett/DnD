@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, chapterPlace, latestChapter } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -659,6 +659,46 @@ async function removeCharacter(index, button) {
   }
 }
 
+// Back at the table: a reload, the connection back after RECONNECTING, or the
+// phone back from another app or a dark screen after a minute or more. The
+// first fresh snapshot then says where things stand (rightNow): whose turn it
+// is and what the table is waiting on. Words only: no chime, no dice tray, no
+// roll asked again. On the "While you were away" card when it's up and on
+// screen (the Scene tab), else a pop-up that stays long enough to read.
+const REJOIN_AWAY = 60000;
+let rejoining = true;
+let hiddenSince = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { hiddenSince = Date.now(); return; }
+  if (hiddenSince && Date.now() - hiddenSince >= REJOIN_AWAY) rejoining = true;
+  hiddenSince = 0;
+});
+function tableRightNow() {
+  if (!state || ended) return "";
+  const combat = state.combat;
+  const order = liveOrder();
+  const current = combat ? order.find(entry => entry.key === combat.turn) : null;
+  const me = myIndex();
+  const owed = (state.party ?? []).flatMap((_, index) => pendingRollAsks(index).filter(({ ask }) => ask.kind !== "attack")
+    .map(({ ask }) => ({ who: partyName(index) ?? "", label: rollAskLabel(ask) })));
+  return rightNow({
+    fight: Boolean(combat), round: combat?.round, turn: current ? { name: current.name, kind: current.kind } : null,
+    unrolled: current ? [] : order.filter(entry => entry.kind === "pc" && entry.initiative === null).map(entry => entry.name),
+    owed, me: me === null ? null : partyName(me), ended,
+  });
+}
+function showRightNow() {
+  if (boardMode || document.hidden) { rejoining = !boardMode; return; } // still in a pocket: say it when it's looked at
+  const line = tableRightNow();
+  // The card only counts when it can be seen: on another tab (a fight opens
+  // Combat by itself) its Scene panel is hidden, so the pop-up says it.
+  const onCard = Boolean(line) && !$("catch-up").hidden && currentTab === "scene";
+  $("catch-up-now").hidden = !onCard;
+  if (!line) return;
+  if (onCard) { $("catch-up-now").textContent = "Right now: " + line; return; }
+  statusPop("👋 Welcome back. " + line, "status", false, 8000);
+}
+
 // One refresh at a time, but never stuck behind one that stopped answering:
 // after SYNC_STALL a new refresh goes ahead, and the old one's late answer (or
 // error) is dropped. The request itself also times out (TIMEOUTS.poll).
@@ -674,7 +714,7 @@ let syncRun = 0;
 async function sync(force = false) {
   if (!room || ended || ($("table").hidden && !boardMode)) return;
   if (syncing && force !== true && Date.now() - syncStarted < SYNC_STALL) {
-    if (Date.now() - syncStarted > SYNC_SLOW) { $("connection").textContent = "RECONNECTING"; $("connection").classList.remove("is-role"); }
+    if (Date.now() - syncStarted > SYNC_SLOW) { $("connection").textContent = "RECONNECTING"; $("connection").classList.remove("is-role"); rejoining = true; }
     return;
   }
   const run = ++syncRun;
@@ -688,6 +728,7 @@ async function sync(force = false) {
     aiDmTick();
     if (isHost) apBeat();
     if (currentTab === "dm") drawDmJump();
+    if (rejoining) { rejoining = false; showRightNow(); }
   } catch (error) {
     if (run !== syncRun) return;
     // The server says the table is gone (ended, or idle for 3 days). It can
@@ -719,6 +760,7 @@ async function sync(force = false) {
       showLobby("Sign in to join the table.");
     } else {
       $("connection").textContent = "RECONNECTING"; $("connection").classList.remove("is-role");
+      rejoining = true;
     }
   } finally {
     if (run === syncRun) syncing = false;
@@ -812,7 +854,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   step(() => { if (!cached) concentrationEndsAtZero(); });
   step(() => { if (boardMode) queueMicrotask(drawBoard); });
   step(() => {
-    if (JSON.stringify(previous?.combat) !== JSON.stringify(fresh.combat)) combatChanged(previous);
+    if (JSON.stringify(previous?.combat) !== JSON.stringify(fresh.combat)) combatChanged(previous, previousCached);
     else if (JSON.stringify(previous?.hp) !== JSON.stringify(fresh.hp) || previous?.hpUnavailable !== fresh.hpUnavailable) drawCombat();
   });
   step(() => { if (previous && JSON.stringify(previous.resources) !== JSON.stringify(fresh.resources) && !rosterChanged && !scenesChanged) showOptions(); });
@@ -3280,7 +3322,7 @@ $("ai-dm-follow").onchange = () => {
   aiDmLog($("ai-dm-follow").checked ? "This phone follows the turn in a fight." : "This phone stays on the character you pick.");
 };
 
-function combatChanged(previous) {
+function combatChanged(previous, previousCached = false) {
   const before = previous?.combat;
   const now = state.combat;
   // A new fight (or one that ended), or a round lower than a saved one: the
@@ -3321,7 +3363,9 @@ function combatChanged(previous) {
     // An attack still in flight (rolled, waiting for the DM's call, a hit
     // not yet rolled for damage) carries over: it belongs to this turn.
     if (attackFinished()) { resetAttack(); drawAttack(); }
-    alertMe("turn");
+    // A turn that started before this phone (re)loaded isn't news to chime
+    // about: the welcome-back line says "your turn" instead (showRightNow).
+    if (previous && !previousCached) alertMe("turn");
     setReaction(myIndex(), false); // a reaction comes back at the start of your turn
     if (followsTurn() && currentTab !== "combat") showTab("combat");
     else if (currentTab !== "combat") $("tab-combat").classList.add("has-news");
@@ -4770,12 +4814,14 @@ function catchUp(fresh) {
   if (!$("catch-up").hidden) {
     if (!awayAgain || !missed.length) return;
     catchUpCount += missed.length;
+    $("catch-up-now").hidden = true; // a stale "Right now" goes; a rejoin writes a fresh one
     $("catch-up-list").append(...missed.map(line));
     $("catch-up-title").textContent = "While you were away · " + catchUpCount + " updates";
     return;
   }
   if (missed.length < 2) return;
   catchUpCount = missed.length;
+  $("catch-up-now").hidden = true;
   $("catch-up-title").textContent = seen === null ? "The story so far" : "While you were away · " + missed.length + " updates";
   $("catch-up-list").replaceChildren(...missed.map(line));
   $("catch-up").hidden = false;
@@ -6192,7 +6238,7 @@ $("chapter-post").onclick = async () => {
   }
 };
 
-function statusPop(text, tone, mine = false) {
+function statusPop(text, tone, mine = false, ms = 0) {
   const box = $("status-pops");
   while (box.children.length >= 3) box.firstElementChild.remove();
   const pop = element("button", "status-pop is-" + tone + (mine ? " is-mine" : ""), text);
@@ -6201,7 +6247,7 @@ function statusPop(text, tone, mine = false) {
   pop.onclick = () => pop.remove();
   box.append(pop);
   if (mine && tone === "down") navigator.vibrate?.([120, 80, 120]);
-  setTimeout(() => pop.remove(), tone === "down" ? 5000 : 3500);
+  setTimeout(() => pop.remove(), ms || (tone === "down" ? 5000 : 3500));
 }
 
 // Your turn with a condition on: what it does, and a tap to clear it.
