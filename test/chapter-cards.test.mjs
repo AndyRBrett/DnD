@@ -41,7 +41,8 @@ test("the TV, the phones and the DM tools are wired up", async () => {
   assert.match(app, /\$\("board-chapter"\)\.hidden = true/, "and hides it between shows");
   assert.match(app, /chapter: \d{4}/, "the card has a running time");
   assert.match(app, /type: "chapter", kicker: "A new chapter"/, "a posted chapter rolls its card");
-  assert.match(app, /board\.chapters\.has\(latest\.id\)/, "once per post");
+  assert.match(app, /chapter && !first && !board\.chapters\.has\(latest\.id\)/, "once per post, never on a fresh load");
+  assert.match(app, /const chapter = !ended && latest \? parseChapter/, "a chapter already up on a fresh load is still noted, so an edit doesn't replay it");
   assert.match(app, /skyChapter\(board\.skyTime/, "the time of day moving on rolls a card");
   assert.match(app, /className = "story-chapter"/, "phones show a divider");
   assert.match(app, /backend\.postScene\(room, text\)[\s\S]{0,200}sync\(\)/, "the DM's button posts and syncs");

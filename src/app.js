@@ -10824,10 +10824,11 @@ function drawBoard() {
     const door = !ended && !first && latest ? String(latest.text).match(/^🚪 (Solved|The answer was): (.+)$/u) : null;
     if (door) boardShow({ type: "door", solved: door[1] === "Solved", answer: door[2] });
     // A new chapter rolls its title card, once per post (an edit doesn't replay it).
-    const chapter = !ended && !first && latest ? parseChapter(latest.text) : null;
+    // On a fresh load the chapter is only noted, so editing it later doesn't play it.
+    const chapter = !ended && latest ? parseChapter(latest.text) : null;
     board.chapters ??= new Set();
-    if (chapter && !board.chapters.has(latest.id)) boardShow({ type: "chapter", kicker: "A new chapter", ...chapter });
-    if (latest && chapter) board.chapters.add(latest.id);
+    if (chapter && !first && !board.chapters.has(latest.id)) boardShow({ type: "chapter", kicker: "A new chapter", ...chapter });
+    if (chapter) board.chapters.add(latest.id);
     const ballad = !ended && !first && latest ? parseBallad(latest.text) : null;
     if (ballad) boardShow({ type: "ballad", ...ballad, ms: 3000 + ballad.lines.length * BALLAD_LINE_MS + 2500 });
     board.passages = ended ? ["The session has ended."] : picture ? [picture.caption || "A handout from the DM"] : recap ? scenePassages(recap.body || "…") : chapter ? [chapter.title + (chapter.line ? ". " + chapter.line : "")] : scenePassages(sceneText(latest) || "Waiting for the DM.");
