@@ -10596,7 +10596,15 @@ function unlockSpeech() {
   speechWaiting = null;
   if (waiting) readAloud(waiting);
 }
-for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, unlockSpeech, { capture: true });
+function unlockSpeechOnGesture(event) {
+  // Let Replay's click unlock speech itself so a queued scene cannot start
+  // the natural-voice request on pointerdown/keydown before the click.
+  if ($("board-npc-replay").contains(event.target)
+      && (event.type === "pointerdown" && event.button === 0
+        || event.type === "keydown" && (event.key === "Enter" || event.key === " "))) return;
+  unlockSpeech();
+}
+for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, unlockSpeechOnGesture, { capture: true });
 function drawBoardVoice() {
   const on = boardVoiceOn();
   const locked = on && !speechUnlocked;
@@ -10774,6 +10782,7 @@ $("board-npc-replay").onclick = () => {
   const reply = boardNpcReply();
   if (!reply?.line.trim() || speaking()) return;
   speechWaiting = null;
+  unlockSpeech();
   sayAll(reply.line, reply.name);
 };
 // On a phone: tap 🔈 by the current scene to hear it (tap again to stop).
