@@ -230,6 +230,43 @@ export function moodWord(summary) {
   return summary.top ? summary.top.label + "s all round" : "";
 }
 
+// ── Spectator seats ─────────────────────────────────────────────────────
+// Friends who aren't playing watch from the stands: the TV board on their
+// own phone (?room=…&board=1&stands=1), a name, and four chants for a hero.
+// The room read returns how many are in the stands (seen in the last two
+// minutes) and the last minute's chants ({ id, character, hero, kind, by,
+// seconds }), and the TV shows both. A chant never touches the game: no
+// roll, no HP, no story line, and the AI DM never reads it.
+export const CHANTS = [
+  { kind: "go", icon: "📣", label: "Go!", line: hero => "Go, " + hero + "!" },
+  { kind: "bravo", icon: "👏", label: "Bravo!", line: hero => "Bravo, " + hero + "!" },
+  { kind: "lookout", icon: "😱", label: "Look out!", line: hero => "Look out, " + hero + "!" },
+  { kind: "legend", icon: "🏆", label: "Legend!", line: hero => hero + " is a legend!" }
+];
+export const STANDS_NAME_MAX = 24;
+export const cleanStandsName = name => String(name ?? "").replace(/\s+/g, " ").trim().slice(0, STANDS_NAME_MAX);
+// What a chant says on the TV: "📣 Sam: Go, Roan!", or "" for one it can't read.
+export function chantText(chant) {
+  const kind = CHANTS.find(entry => entry.kind === chant?.kind);
+  const hero = String(chant?.hero ?? "").replace(/^The /, "").trim();
+  if (!kind || !hero) return "";
+  const by = cleanStandsName(chant.by);
+  return kind.icon + " " + (by ? by + ": " : "") + kind.line(hero);
+}
+export function standsLine(count) {
+  const n = Math.max(0, Math.floor(Number(count) || 0));
+  return n ? "👀 " + n + (n === 1 ? " fan" : " fans") + " in the stands" : "";
+}
+// The chants newer than `seen` and at most ten seconds old, oldest first,
+// the last `max` of them (a TV that was off doesn't replay the minute).
+export function newChants(chants, seen, max = 4) {
+  if (seen === null || seen === undefined) return [];
+  return (Array.isArray(chants) ? chants : [])
+    .filter(chant => Number(chant?.id) > seen && Number(chant.seconds) <= 10 && chantText(chant))
+    .sort((a, b) => Number(a.id) - Number(b.id))
+    .slice(-max);
+}
+
 // ── Secret whispers ─────────────────────────────────────────────────────
 // The DM's private notes ({ id, character, name, text, created }), matched
 // by the character's name (an index shifts when the roster changes).

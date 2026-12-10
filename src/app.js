@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -806,6 +806,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   step(() => { if (!boardMode) { drawBallot(); drawTavern(); drawInspiration(); drawTwist(); } });
   step(() => { if (asHost) { drawFlourish(); if ($("loot").open) drawLootForm(); if ($("whisper").open) drawWhisperForm(); } });
   step(() => { if (boardMode) drawBoardMood(cached); else { drawMoodBar(); drawSecrets(cached); } });
+  step(() => { if (boardMode) { drawBoardStands(cached); drawStandsBar(); takeSeat(); } else drawStandsLink(); });
   step(() => drawInventory());
   step(() => { drawSideQuest(); loadSideQuest(); });
   step(() => { if (!cached) concentrationEndsAtZero(); });
@@ -4838,6 +4839,130 @@ function drawBoardMood(cached) {
     setTimeout(() => bubble.remove(), 4200);
   }
 }
+
+// ── Spectator seats: ?room=…&board=1&stands=1 is the TV board on a
+// spectator's own phone, with a bar to take a seat (a name, kept on the
+// phone) and chant for a hero. Every board shows how many are in the stands
+// and the latest chants. A chant never touches the game. ──
+// Read from the address itself: this runs before `boardMode` is declared.
+const standsMode = new URLSearchParams(location.search).get("board") === "1" && new URLSearchParams(location.search).get("stands") === "1";
+const STANDS_NAME_KEY = "dnd-stands-name";
+const stands = { at: 0, off: false, hero: null, seen: null, note: "", sig: "", editing: false };
+const standsName = () => cleanStandsName(storage.get(STANDS_NAME_KEY));
+function takeSeat(force = false) {
+  if (!standsMode || stands.off || ended || !backend.spectate || !state) return Promise.resolve(false);
+  const name = standsName();
+  if (!name || (!force && Date.now() - stands.at < 30000)) return Promise.resolve(Boolean(name));
+  stands.at = Date.now();
+  return backend.spectate(room, name).then(result => {
+    if (result === null) { stands.off = true; drawStandsBar(); return false; }
+    return true;
+  }, error => { stands.at = 0; stands.note = error.message; drawStandsBar(); return false; });
+}
+function chantFor(kind, button) {
+  if (stands.hero === null || !state?.party?.[stands.hero]) { stands.note = "Pick a hero first."; drawStandsBar(); return; }
+  button.classList.remove("is-sent");
+  void button.offsetWidth;
+  button.classList.add("is-sent");
+  navigator.vibrate?.(25);
+  const hero = stands.hero;
+  const send = () => backend.cheer(room, hero, kind);
+  send().catch(error => {
+    if (/take a seat/i.test(error.message)) return takeSeat(true).then(ok => ok ? send() : false);
+    throw error;
+  }).then(ok => {
+    stands.note = ok === false ? "Easy: one chant every few seconds." : "";
+    drawStandsBar();
+  }, error => {
+    if (/could not find the function/i.test(error.message)) stands.off = true;
+    else stands.note = error.message;
+    drawStandsBar();
+  });
+}
+function drawStandsBar() {
+  const bar = $("stands-bar");
+  bar.hidden = !standsMode || stands.off || ended || !backend.spectate || !state?.party;
+  if (bar.hidden) return;
+  const name = standsName();
+  const heroes = state.party.map(member => member?.name ?? "");
+  if (stands.hero !== null && !heroes[stands.hero]) stands.hero = null;
+  const sig = JSON.stringify([name, stands.editing, heroes, stands.hero, stands.note]);
+  if (sig === stands.sig) return;
+  stands.sig = sig;
+  if (!name || stands.editing) {
+    const input = element("input", "stands-name");
+    input.maxLength = STANDS_NAME_MAX;
+    input.placeholder = "Your name in the stands";
+    input.setAttribute("aria-label", "Your name in the stands");
+    input.value = name;
+    const go = element("button", "cta", "👀 Take a seat");
+    go.type = "button";
+    const sit = () => {
+      const next = cleanStandsName(input.value);
+      if (!next) { input.focus(); return; }
+      storage.set(STANDS_NAME_KEY, next);
+      stands.editing = false;
+      stands.note = "";
+      takeSeat(true);
+      drawStandsBar();
+    };
+    go.onclick = sit;
+    input.onkeydown = event => { if (event.key === "Enter") sit(); };
+    bar.replaceChildren(element("p", "stands-title", "Watching, not playing? Take a seat and cheer the party on."), input, go,
+      ...(stands.note ? [element("p", "stands-note", stands.note)] : []));
+    return;
+  }
+  const who = element("p", "stands-title", "In the stands as " + name + " · ");
+  const change = element("button", "stands-change", "change");
+  change.type = "button";
+  change.onclick = () => { stands.editing = true; drawStandsBar(); };
+  who.append(change);
+  const chips = element("div", "stands-heroes");
+  chips.setAttribute("role", "group");
+  chips.setAttribute("aria-label", "Cheer for");
+  heroes.forEach((hero, index) => {
+    if (!hero) return;
+    const chip = element("button", "chip" + (stands.hero === index ? " is-on" : ""), hero.replace(/^The /, ""));
+    chip.type = "button";
+    chip.setAttribute("aria-pressed", String(stands.hero === index));
+    chip.onclick = () => { stands.hero = index; stands.note = ""; drawStandsBar(); };
+    chips.append(chip);
+  });
+  const row = element("div", "mood-bar stands-chants");
+  row.replaceChildren(...CHANTS.map(chant => {
+    const button = element("button", "mood-btn");
+    button.type = "button";
+    button.setAttribute("aria-label", chant.label + " (shows on the TV)");
+    button.append(element("b", "", chant.icon), element("span", "", chant.label));
+    button.onclick = () => chantFor(chant.kind, button);
+    return button;
+  }));
+  bar.replaceChildren(who, chips, row, ...(stands.note ? [element("p", "stands-note", stands.note)] : []));
+}
+function drawBoardStands(cached) {
+  const line = standsLine(state?.stands);
+  const count = $("board-stands-count");
+  setText("board-stands-count", line);
+  count.hidden = !line;
+  const list = Array.isArray(state?.chants) ? state.chants : [];
+  const newest = Math.max(0, ...list.map(chant => Number(chant.id) || 0));
+  const fresh = cached ? [] : newChants(list, stands.seen);
+  if (!cached) stands.seen = Math.max(newest, stands.seen ?? 0);
+  const layer = $("board-stands-chants");
+  for (const chant of fresh) {
+    const item = element("li", "board-chant", chantText(chant));
+    layer.append(item);
+    setTimeout(() => item.remove(), 9000);
+  }
+  while (layer.childElementCount > 4) layer.firstElementChild.remove();
+}
+// A player who isn't playing tonight can move to the stands.
+function drawStandsLink() {
+  const link = $("stands-link");
+  link.hidden = isHost || boardMode || ended || !state?.party || !backend.spectate || stands.off || !Array.isArray(state?.chants);
+  if (!link.hidden) link.href = "?room=" + room + "&board=1&stands=1";
+}
+setInterval(() => { if (standsMode && !document.hidden) takeSeat(); }, 30000);
 
 function popMyAwards(previous, cached) {
   if (cached || !previous || boardMode || !playsHere()) return;

@@ -36,6 +36,9 @@ const presence = new Map(); // room code → phone id → { character, at }
 const whispers = new Map(); // room code → [{ id, character, text, created }] (the DM's secret notes, latest 30)
 const moods = new Map(); // room code → [{ id, kind, at, phone }] (cheers and groans, the last two minutes)
 const MOOD_KINDS = ["cheer", "groan", "gasp", "laugh"];
+const stands = new Map(); // room code → phone id → { name, at } (spectators, the last two minutes)
+const chants = new Map(); // room code → [{ id, character, hero, kind, by, at, phone }] (the last two minutes)
+const CHANT_KINDS = ["go", "bravo", "lookout", "legend"];
 let nextQuickId = 1;
 const AI_ROOM_LIMIT = 150;
 const AI_DM_ROOM_LIMIT = 250; // AI DM turns: their own allowance per table
@@ -216,7 +219,11 @@ const endpoints = {
     const secret = (whispers.get(code) ?? []).filter(whisper => isDm || (mine !== undefined && whisper.name === mine));
     const mood = (moods.get(code) ?? []).filter(tap => now - tap.at < 60000).slice(-80)
       .map(tap => ({ id: tap.id, kind: tap.kind, seconds: Math.round((now - tap.at) / 1000) }));
+    const seated = [...(stands.get(code)?.values() ?? [])].filter(seat => now - seat.at < 120000).length;
+    const chanted = (chants.get(code) ?? []).filter(chant => now - chant.at < 60000).slice(-30)
+      .map(chant => ({ id: chant.id, character: chant.character, hero: chant.hero, kind: chant.kind, by: chant.by, seconds: Math.round((now - chant.at) / 1000) }));
     return json({
+      stands: seated, chants: chanted,
       party, hp, resources, here, whispers: secret, mood, scenes: results.reverse(), actions, ai: Boolean(env.ANTHROPIC_API_KEY), practice: Boolean(room.practice),
       fresh: Boolean(opening?.text?.startsWith(NEW_GAME_MARK)),
       combat: combat ? { round: combat.round, turn: combat.turn, enemies: JSON.parse(combat.enemies), party: JSON.parse(combat.party_init) } : null
@@ -528,12 +535,51 @@ const endpoints = {
     moods.set(code, list.slice(-200));
     return json(true);
   },
+  // A spectator takes (or keeps) a seat in the stands: a name, at most 40 a table.
+  async spectate(request, room, code) {
+    const body = await request.json();
+    const name = String(body.name ?? "").replace(/\s+/g, " ").trim().slice(0, 24);
+    const phone = phoneOf(request);
+    if (!name) return json({ error: "Pick a name for the stands." }, 400);
+    if (!phone) return json({ error: "This phone can't take a seat." }, 400);
+    const now = Date.now();
+    const seats = stands.get(code) ?? new Map();
+    for (const [key, seat] of seats) if (now - seat.at > 600000) seats.delete(key);
+    if (!seats.has(phone) && [...seats.values()].filter(seat => now - seat.at < 120000).length >= 40) return json({ error: "The stands are full." }, 400);
+    seats.set(phone, { name, at: now });
+    stands.set(code, seats);
+    return json(true);
+  },
+  // A chant for a hero from a seat in the stands: one every 3 seconds and 12 a
+  // minute per phone; more are dropped quietly.
+  async cheer(request, room, code) {
+    const body = await request.json();
+    const character = Number(body.character);
+    const member = JSON.parse(room.party)[character];
+    if (!CHANT_KINDS.includes(body.kind)) return json({ error: "Pick a chant." }, 400);
+    if (!Number.isInteger(character) || !member) return json({ error: "Pick a hero." }, 400);
+    const phone = phoneOf(request);
+    const now = Date.now();
+    const seat = stands.get(code)?.get(phone);
+    if (!phone || !seat || now - seat.at > 120000) return json({ error: "Take a seat in the stands first." }, 400);
+    const list = (chants.get(code) ?? []).filter(chant => now - chant.at < 120000);
+    const recent = list.filter(chant => chant.phone === phone);
+    if (recent.some(chant => now - chant.at < 3000) || recent.filter(chant => now - chant.at < 60000).length >= 12) {
+      chants.set(code, list);
+      return json(false);
+    }
+    list.push({ id: nextQuickId++, character, hero: member.name, kind: body.kind, by: seat.name, at: now, phone });
+    chants.set(code, list.slice(-200));
+    return json(true);
+  },
   async close(db, code) {
     aiUsage.delete(code);
     recaps.delete(code);
     presence.delete(code);
     whispers.delete(code);
     moods.delete(code);
+    stands.delete(code);
+    chants.delete(code);
     await db.prepare("DELETE FROM actions WHERE code = ?").bind(code).run();
     await db.prepare("DELETE FROM rooms WHERE code = ?").bind(code).run();
     await db.prepare("DELETE FROM party_hp WHERE name LIKE ?").bind("room:" + code + ":%").run();
@@ -567,7 +613,7 @@ export default {
     try {
       if (!env.DB) return json({ error: "Room storage is unavailable." }, 503);
       if (url.pathname === "/api/rooms" && request.method === "POST") return await endpoints.create(request, env.DB);
-      const match = url.pathname.match(/^\/api\/rooms\/([a-f0-9]{24})(?:\/(scene|party|close|advise|combat|initiative|hp|hp-adjust|resources|pass-turn|here|session|journal|map|action|whisper|mood))?$/);
+      const match = url.pathname.match(/^\/api\/rooms\/([a-f0-9]{24})(?:\/(scene|party|close|advise|combat|initiative|hp|hp-adjust|resources|pass-turn|here|session|journal|map|action|whisper|mood|spectate|cheer))?$/);
       if (!match) return json({ error: "Invalid room link." }, 404);
       const [, code, operation] = match;
       // Open until 3 days after the last activity (any change that succeeds).
@@ -595,6 +641,9 @@ export default {
       if (operation === "here" && request.method === "POST") return await endpoints.here(request, room, code);
       // Nor is a cheer or a groan.
       if (operation === "mood" && request.method === "POST") return await endpoints.mood(request, room, code);
+      // Nor is watching from the stands, or a chant from them.
+      if (operation === "spectate" && request.method === "POST") return await endpoints.spectate(request, room, code);
+      if (operation === "cheer" && request.method === "POST") return await endpoints.cheer(request, room, code);
       const response = await roomChange(request, env, room, code, operation);
       if (response.ok) await env.DB.prepare("UPDATE rooms SET last_active = ? WHERE code = ?").bind(Date.now(), code).run();
       return response;

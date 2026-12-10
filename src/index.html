@@ -145,6 +145,8 @@
         <p id="board-mood-counts" class="board-mood-counts"></p>
       </div>
       <div id="board-mood-float" class="board-mood-float" aria-hidden="true"></div>
+      <div class="board-stands" aria-live="polite"><p id="board-stands-count" class="board-stands-count" hidden></p><ul id="board-stands-chants" class="board-stands-chants"></ul></div>
+      <section id="stands-bar" class="stands-bar" hidden aria-label="Cheer from the stands"></section>
       <div id="board-flash" class="board-flash" hidden aria-live="assertive"><p id="board-flash-text"></p></div>
       <div id="board-cine" class="board-cine" hidden aria-live="assertive">
         <div class="cine-burst" aria-hidden="true"></div>
@@ -229,6 +231,7 @@
       <div class="char-bar" id="char-bar">
         <select id="character" class="sr-only" aria-label="Your character"></select>
         <div id="char-chips" class="chip-row" role="group" aria-label="Your character"></div>
+        <a id="stands-link" class="stands-link" hidden>👀 Not playing tonight? Watch from the stands</a>
         <div class="status-row">
           <button id="hp-badge" class="badge hp-badge" type="button" hidden></button>
           <button id="rage-badge" class="badge rage-badge" type="button" hidden>😤 Raging</button>

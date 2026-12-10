@@ -23,7 +23,7 @@ import { RULES } from "../src/rules-version.js";
 
 export const SITE_URL = "https://andyrbrett.github.io/DnD/";
 export const ADVISE_URL = "https://gkccophrdqtqcowmblre.supabase.co/functions/v1/dnd-advise";
-export const ROOM_READ = "dnd_room_v8"; // what a screen's 1.5-second refresh calls (src/backend.js roomVersion)
+export const ROOM_READ = "dnd_room_v9"; // what a screen's 1.5-second refresh calls (src/backend.js roomVersion)
 export const LIMITS = { aiDm: 250, players: 150 }; // dnd-advise AI_DM_TABLE_LIMIT and TABLE_LIMIT
 export const SLOW_MS = 800;
 export const SITE_ORIGIN = "https://andyrbrett.github.io"; // a refresh slower than this shows as lag on the screens
