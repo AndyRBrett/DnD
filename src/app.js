@@ -4452,7 +4452,26 @@ $("journal-place-suggest").onclick = async () => {
 // chapter's title or line (chapterPlace). The newest chapter's place is where
 // the table is now. The pin's own journal line is the reminder; no Claude call.
 const placeReminder = place => "📍 " + placeIcon(place.kind) + " " + place.name + (place.line ? ": " + place.line : "");
-const chapterHere = () => chapterPlace(latestChapter(state?.scenes), cleanPlaces(journal?.places));
+// The room read keeps only the newest 30 updates (worker.js, migration 0003),
+// so once the chapter has scrolled out of it, the newest chapter comes from
+// the whole session instead: read once a visit, while the live read has none.
+const ROOM_SCENES = 30;
+let chapterLog = { room: null, chapter: null, busy: false };
+function chapterNow() {
+  const live = latestChapter(state?.scenes);
+  if (live || !state || (state.scenes?.length ?? 0) < ROOM_SCENES || !backend.sessionLog) return live;
+  if (chapterLog.room === room) return chapterLog.chapter;
+  if (!chapterLog.busy) {
+    chapterLog.busy = true;
+    const at = room;
+    backend.sessionLog(at)
+      .then(log => { chapterLog = { room: at, chapter: latestChapter(log?.scenes), busy: false }; },
+        () => { chapterLog = { room: at, chapter: null, busy: false }; })
+      .finally(() => { if (at === room && boardMode) drawBoardWorld(); });
+  }
+  return null;
+}
+const chapterHere = () => chapterPlace(chapterNow(), cleanPlaces(journal?.places));
 // The story's chapter dividers (drawn before the journal may have loaded)
 // fill in their place line once it has.
 function drawChapterPlaces() {
