@@ -10700,7 +10700,15 @@ function unlockSpeech() {
   speechWaiting = null;
   if (waiting) readAloud(waiting);
 }
-for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, unlockSpeech, { capture: true });
+function unlockSpeechOnGesture(event) {
+  // Let Replay's click unlock speech itself so a queued scene cannot start
+  // the natural-voice request on pointerdown/keydown before the click.
+  if ($("board-npc-replay").contains(event.target)
+      && (event.type === "pointerdown" && event.button === 0
+        || event.type === "keydown" && (event.key === "Enter" || event.key === " "))) return;
+  unlockSpeech();
+}
+for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, unlockSpeechOnGesture, { capture: true });
 function drawBoardVoice() {
   const on = boardVoiceOn();
   const locked = on && !speechUnlocked;
@@ -10714,6 +10722,7 @@ function drawBoardVoice() {
     $("board-voice").replaceChildren(locked ? "🔇" : on ? "🔊" : "🔈", element("span", "board-voice-label", label));
   }
   drawVoicePick();
+  drawBoardNpcReplay();
 }
 // The header's buttons float over the board's top row: the round badge keeps
 // clear of however wide they are on this screen.
@@ -10850,11 +10859,11 @@ async function sayScene(scene, preview = "") {
     drawListen();
   }
 }
-function sayAll(text) {
+function sayAll(text, speaker = "") {
   stopSpeech();
   if (!("speechSynthesis" in window)) return;
   const chunks = speechChunks(text);
-  speechTimer = setTimeout(() => { speechTimer = null; for (const part of chunks) speak(part.text, part.quoted, part.speaker); }, 80);
+  speechTimer = setTimeout(() => { speechTimer = null; for (const part of chunks) speak(part.text, Boolean(speaker) || part.quoted, speaker || part.speaker); }, 80);
 }
 const plainSpeech = text => String(text).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").trim();
 function readAloud(scene) {
@@ -10863,6 +10872,23 @@ function readAloud(scene) {
   if (!speechUnlocked) { speechWaiting = scene; drawBoardVoice(); return; }
   sayScene(scene);
 }
+// Replay only the public NPC reply currently on the TV, never history. This
+// also works after a cold load without using the paid natural-voice route.
+function boardNpcReply() {
+  if (!boardMode || ended || !boardVoiceOn() || !("speechSynthesis" in window)) return null;
+  const text = state?.scenes?.at(-1)?.text;
+  return text && !sceneAudience(text) ? parseNpcTalk(text) : null;
+}
+function drawBoardNpcReplay() {
+  $("board-npc-replay").hidden = !boardNpcReply()?.line.trim();
+}
+$("board-npc-replay").onclick = () => {
+  const reply = boardNpcReply();
+  if (!reply?.line.trim() || speaking()) return;
+  speechWaiting = null;
+  unlockSpeech();
+  sayAll(reply.line, reply.name);
+};
 // On a phone: tap 🔈 by the current scene to hear it (tap again to stop).
 // A private update ("To: …") is read by the browser's voice only.
 $("scene-listen").hidden = !("speechSynthesis" in window || !aiVoiceOff);
@@ -10938,6 +10964,7 @@ function drawBoard() {
     board.passages = ended ? ["The session has ended."] : picture ? [picture.caption || "A handout from the DM"] : recap ? scenePassages(recap.body || "…") : chapter ? [chapter.title + (chapter.line ? ". " + chapter.line : "")] : scenePassages(sceneText(latest) || "Waiting for the DM.");
     boardPage(0);
   }
+  drawBoardNpcReplay();
   drawRiddleBoard(latest);
   drawVoteBoard();
   drawTavernBoard();

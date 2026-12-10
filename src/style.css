@@ -711,6 +711,8 @@ select.voice-pick{background:var(--card);color:var(--text);opacity:1;max-width:2
 .board-turn.is-enemy{color:var(--red)}
 .board-previously{margin:0 0 3vh;max-width:70ch;color:var(--muted);font-size:clamp(.9rem,1.15vw,1.15rem);line-height:1.5;font-style:italic}
 .board-scene{margin:0;max-width:34ch;font:500 clamp(1.6rem,3.3vw,3.4rem)/1.38 var(--font-body);color:var(--text);text-wrap:balance;opacity:0;transform:translateY(12px)}
+.board-npc-replay{margin-top:12px;min-height:44px;padding:7px 14px;border:1px solid var(--border2);border-radius:999px;background:var(--card);color:var(--gold);font:600 .9rem var(--font-body);cursor:pointer}
+.board-npc-replay:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 .board-scene.is-in{animation:passage .9s ease-out forwards}
 @keyframes passage{to{opacity:1;transform:none}}
 body.board-combat .board-scene{font-size:clamp(1.2rem,2.2vw,2.2rem);max-width:46ch;color:var(--muted2)}
