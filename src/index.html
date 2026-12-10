@@ -309,7 +309,7 @@
           <summary>🌀 Slip the DM a secret plot twist</summary>
           <form id="twist-form" class="stack">
             <p class="fineprint">Once a session. Nobody else sees it: the DM works it into the story their own way, and it can't decide a roll or a fight.</p>
-            <textarea id="twist-text" rows="2" maxlength="160" autocomplete="off" placeholder="e.g. the friendly innkeeper is secretly feeding the cult information"></textarea>
+            <textarea id="twist-text" aria-label="Your secret twist" rows="2" maxlength="160" autocomplete="off" placeholder="e.g. the friendly innkeeper is secretly feeding the cult information"></textarea>
             <button id="twist-send" type="submit" class="secondary">Send it to the DM</button>
           </form>
           <ul id="twist-dm" class="feed" hidden aria-label="Plot twists the players sent you"></ul>
@@ -924,8 +924,8 @@
                 <label>Speed (ft)<input id="enemy-speed" type="number" min="0" max="200" value="30" inputmode="numeric"></label>
               </div>
               <p class="label">Attacks</p>
-              <div class="attack-row"><input id="atk1-name" placeholder="Attack" maxlength="40"><input id="atk1-hit" type="number" placeholder="+hit" inputmode="numeric"><input id="atk1-dmg" placeholder="1d6+2" maxlength="20"></div>
-              <div class="attack-row"><input id="atk2-name" placeholder="2nd attack (optional)" maxlength="40"><input id="atk2-hit" type="number" placeholder="+hit" inputmode="numeric"><input id="atk2-dmg" placeholder="1d8" maxlength="20"></div>
+              <div class="attack-row"><input id="atk1-name" aria-label="First attack name" placeholder="Attack" maxlength="40"><input id="atk1-hit" aria-label="First attack to-hit bonus" type="number" placeholder="+hit" inputmode="numeric"><input id="atk1-dmg" aria-label="First attack damage" placeholder="1d6+2" maxlength="20"></div>
+              <div class="attack-row"><input id="atk2-name" aria-label="Second attack name" placeholder="2nd attack (optional)" maxlength="40"><input id="atk2-hit" aria-label="Second attack to-hit bonus" type="number" placeholder="+hit" inputmode="numeric"><input id="atk2-dmg" aria-label="Second attack damage" placeholder="1d8" maxlength="20"></div>
               <label>Saving throws<input id="enemy-saves" maxlength="80" autocomplete="off" placeholder="Str +4, Dex +2, Con +3 (others +0)"></label>
               <label>Abilities and notes<textarea id="enemy-abilities" rows="3" maxlength="1000" placeholder="Multiattack, resistances, spells, tactics…"></textarea></label>
               <button type="submit" class="cta">Add to encounter</button>
