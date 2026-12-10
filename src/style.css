@@ -453,6 +453,7 @@ button.is-armed{background:var(--red-dim);border:1px solid var(--red-border);col
 .inv-more form{margin-top:8px}
 .oa-prompt{margin-top:10px;padding:12px;border:2px solid var(--red);border-radius:12px;animation:my-turn 1.6s ease-in-out infinite}
 .oa-prompt p{margin:0 0 8px;font-weight:700}
+@media (prefers-reduced-motion:reduce){.oa-prompt{animation:none}}
 #reaction-chip{margin-top:8px}
 #reaction-chip[aria-pressed="true"]{opacity:.55;text-decoration:line-through}
 .scene-picture{display:block;max-width:100%;max-height:60vh;margin:12px auto 0;border-radius:12px}
