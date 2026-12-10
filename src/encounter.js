@@ -1428,8 +1428,50 @@ export function cleanJournal(data) {
   const places = cleanPlaces(data?.places);
   const stronghold = cleanStronghold(data?.stronghold);
   const hall = cleanHall(data?.hall);
-  return { quests, npcs, ...(nemesis ? { nemesis } : {}), ...(clocks.length ? { clocks } : {}), ...(factions.length ? { factions } : {}), ...(places.length ? { places } : {}), ...(stronghold ? { stronghold } : {}), ...(hall ? { hall } : {}) };
+  const sky = cleanSky(data?.sky);
+  return { quests, npcs, ...(sky ? { sky } : {}), ...(nemesis ? { nemesis } : {}), ...(clocks.length ? { clocks } : {}), ...(factions.length ? { factions } : {}), ...(places.length ? { places } : {}), ...(stronghold ? { stronghold } : {}), ...(hall ? { hall } : {}) };
 }
+// ── Sky over the table: the time of day and the weather, set by the host
+// from the journal and kept under `sky`: { time, weather }. The TV paints it
+// (a tint for the hour, rain, snow, fog, wind or a storm drifting over the
+// board) and TABLE STATE's SKY line has the AI DM color its narration with
+// it. The AI DM reads it but never changes it; it adds no Claude call. ──
+export const SKY_TIMES = [
+  { id: "dawn", icon: "🌅", name: "Dawn", feel: "first light, long shadows, cold air" },
+  { id: "day", icon: "☀️", name: "Day", feel: "full daylight" },
+  { id: "dusk", icon: "🌇", name: "Dusk", feel: "fading light, lamps being lit" },
+  { id: "night", icon: "🌙", name: "Night", feel: "dark: torches and moonlight, hard to see far" }
+];
+export const SKY_WEATHER = [
+  { id: "clear", icon: "✨", name: "Clear", feel: "clear skies" },
+  { id: "rain", icon: "🌧️", name: "Rain", feel: "steady rain, wet ground, muffled sound" },
+  { id: "storm", icon: "⛈️", name: "Storm", feel: "a thunderstorm: lashing rain, thunder, lightning" },
+  { id: "fog", icon: "🌫️", name: "Fog", feel: "thick fog: shapes loom close, sound carries oddly" },
+  { id: "snow", icon: "❄️", name: "Snow", feel: "falling snow, bitter cold, tracks show" },
+  { id: "wind", icon: "🌬️", name: "Wind", feel: "a howling wind: flapping cloaks, guttering flames" }
+];
+const skyTime = id => SKY_TIMES.find(entry => entry.id === id) ?? null;
+const skyWeather = id => SKY_WEATHER.find(entry => entry.id === id) ?? null;
+export function cleanSky(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const time = skyTime(data.time)?.id ?? null;
+  const weather = skyWeather(data.weather)?.id ?? null;
+  if (!time && !weather) return null;
+  return { time: time ?? "day", weather: weather ?? "clear" };
+}
+// "🌙 Night · 🌧️ Rain", for the journal card and the TV.
+export function skyLabel(sky) {
+  const clean = cleanSky(sky);
+  if (!clean) return "";
+  const time = skyTime(clean.time), weather = skyWeather(clean.weather);
+  return time.icon + " " + time.name + " · " + weather.icon + " " + weather.name;
+}
+export function skyLines(journal) {
+  const clean = cleanSky(journal?.sky);
+  if (!clean) return "";
+  return "SKY (set by the host; color your narration with it, never change it): " + skyTime(clean.time).name.toLowerCase() + ", " + skyTime(clean.time).feel + "; " + skyWeather(clean.weather).feel + ".";
+}
+
 // ── Hall of Heroes: lifetime badges across game nights. Each time the host
 // posts tonight's awards, the host's phone adds the night to every hero's
 // lifetime tally, kept in the journal under `hall`: { night, last, heroes:
@@ -2173,6 +2215,7 @@ export function journalLines(journal, max = 1400, tauntReady = false) {
   const { quests, npcs } = cleanJournal(journal);
   const open = quests.filter(quest => !quest.done);
   const lines = [
+    ...(skyLines(journal) ? [skyLines(journal)] : []),
     ...(nemesisLines(journal, tauntReady) ? nemesisLines(journal, tauntReady).split("\n") : []),
     ...(clockLines(journal) ? clockLines(journal).split("\n") : []),
     ...(factionLines(journal) ? factionLines(journal).split("\n") : []),

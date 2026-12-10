@@ -15,7 +15,7 @@ import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hallBadgeKeys, hallBadgeById } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -4032,7 +4032,7 @@ async function loadJournal() {
     journalLoaded = true;
   } catch { /* keep what this phone has */ }
   drawJournal();
-  if (boardMode) { drawBoardClocks(); drawBoardFactions(); drawBoardWorld(); drawBoardStronghold(); drawBoardHall(); }
+  if (boardMode) { drawBoardClocks(); drawBoardFactions(); drawBoardWorld(); drawBoardStronghold(); drawBoardHall(); drawBoardSky(); }
 }
 // The TV reads the journal too, for the clocks (every 15 seconds while shown).
 setInterval(() => { if (!document.hidden && state && (boardMode || Date.now() - journalAt >= 30000)) loadJournal(); }, 15000);
@@ -4047,7 +4047,7 @@ async function saveJournal(next) {
   }
 }
 function drawJournal() {
-  const empty = !journal || (!journal.quests.length && !journal.npcs.length && !journal.nemesis && !journal.clocks?.length && !journal.factions?.length && !journal.places?.length && !journal.stronghold && !journal.hall);
+  const empty = !journal || (!journal.quests.length && !journal.npcs.length && !journal.nemesis && !journal.clocks?.length && !journal.factions?.length && !journal.places?.length && !journal.stronghold && !journal.hall && !journal.sky);
   $("journal").hidden = !journal || (empty && !isHost) || ended;
   if ($("journal").hidden) return;
   $("journal-quest-form").hidden = !isHost;
@@ -4084,6 +4084,47 @@ function drawJournal() {
   drawPlaces();
   drawStronghold();
   drawHall();
+  drawSky();
+}
+// ── Sky over the table: the host picks the hour and the weather in the
+// journal; everyone sees the label, the TV paints it, the AI DM reads it. ──
+function drawSky() {
+  const sky = cleanSky(journal?.sky);
+  $("journal-sky-box").hidden = !sky && !isHost;
+  $("journal-sky-label").textContent = sky ? skyLabel(sky) : "No sky set: the TV shows the table as usual.";
+  const picker = $("journal-sky-pick");
+  picker.hidden = !isHost || ended;
+  if (picker.hidden) return;
+  const row = (label, options, key) => {
+    const group = element("div", "sky-row");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", label);
+    group.append(...options.map(option => {
+      const on = sky?.[key] === option.id;
+      const chip = element("button", "chip" + (on ? " is-on" : ""), option.icon + " " + option.name);
+      chip.type = "button";
+      chip.setAttribute("aria-pressed", String(on));
+      chip.onclick = () => saveJournal({ ...journal, sky: { time: "day", weather: "clear", ...(sky ?? {}), [key]: option.id } });
+      return chip;
+    }));
+    return group;
+  };
+  const parts = [row("Time of day", SKY_TIMES, "time"), row("Weather", SKY_WEATHER, "weather")];
+  if (sky) {
+    const clear = element("button", "quiet", "Clear the sky");
+    clear.type = "button";
+    clear.onclick = () => { const { sky: _gone, ...rest } = journal; saveJournal(rest); };
+    parts.push(clear);
+  }
+  picker.replaceChildren(...parts);
+}
+function drawBoardSky() {
+  const sky = ended ? null : cleanSky(journal?.sky);
+  if (sky) { document.body.dataset.skyTime = sky.time; document.body.dataset.skyWeather = sky.weather; }
+  else { delete document.body.dataset.skyTime; delete document.body.dataset.skyWeather; }
+  const line = $("board-sky");
+  line.hidden = !sky;
+  line.textContent = sky ? skyLabel(sky) : "";
 }
 // ── Clocks in the journal: everyone sees the pies; the host ticks them by
 // hand, adds one or clears one. The AI DM ticks them on its turns. ──
