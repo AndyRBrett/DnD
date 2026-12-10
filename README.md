@@ -57,6 +57,7 @@ Character chips under the header switch characters. A red dot on Scene means the
 - **The party:** portraits with HP rings and AC.
 - **In a fight:** a turn track runs across the top, the turn is called out over the stage, and the one acting glows. Enemies show only as Healthy, Bloodied or Down, even when the DM's account opens it.
 - **Big moments** flash full-screen: a natural 20 or 1, a critical hit, an enemy falling, a hero going down, Roll initiative, and Victory.
+- **🎬 Chapter cards:** the DM tools' **Start a new chapter** posts a title (and a line under it, if you like). The TV goes letterbox like a film and the chapter's name fades up, and everyone's story gets a chapter divider. Moving the sky to a new time of day plays a card too: "Dusk falls", "Night falls", "Dawn breaks".
 - **🎲 Dice tray:** every other roll from the app's dice tumbles on the TV: a 3D die rolls across green felt and lands on its face, then the total stamps beside it, green with ✓ for a made DC and red with ✗ for a miss. A couple wait their turn at most, so a busy fight never holds up the cinematics.
 
 Embers drift in the background; they and the animations stop when the screen asks for reduced motion. The TV's browser signs in once (any player's account, or the DM's).

@@ -1390,3 +1390,23 @@ body.board-dying-on .board-stage,body.board-dying-on .board-moments{filter:satur
 @keyframes tray-in{0%{opacity:0;transform:translate(-50%,40px)}10%{opacity:1;transform:translate(-50%,0)}88%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,20px)}}
 @keyframes tray-tumble{0%{transform:translate(-120%,-30%) rotate(-140deg) scale(.7)}60%{transform:translate(8%,4%) rotate(12deg)}100%{transform:none}}
 @media (prefers-reduced-motion:reduce){.board-tray,.tray-die canvas{animation:none!important}.tray-total{transition:none;transform:none}}
+/* Chapter cards: the TV letterboxes like a film and the chapter's title fades up;
+   phones show a chapter post as a divider in the story. */
+.board-chapter{position:absolute;inset:0;z-index:11;display:grid;place-content:center;justify-items:center;gap:2vh;padding:0 8vw;text-align:center;overflow:hidden;background:radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--bg) 70%,transparent),color-mix(in srgb,var(--bg) 96%,#000));animation:chapter-in 6.5s ease forwards}
+.board-chapter p{margin:0;position:relative;z-index:1}
+.chapter-bar{position:absolute;left:0;right:0;height:13vh;background:#000;transform:scaleY(0);animation:chapter-bar 6.5s cubic-bezier(.6,0,.2,1) forwards}
+.chapter-bar.is-top{top:0;transform-origin:top}
+.chapter-bar.is-bottom{bottom:0;transform-origin:bottom}
+.chapter-kicker{font:700 clamp(14px,2.2vh,26px)/1 var(--font-display);letter-spacing:.5em;text-transform:uppercase;color:var(--gold);opacity:0;animation:chapter-fade 6.5s ease .6s forwards}
+.chapter-title{font:700 clamp(40px,10vh,132px)/1.02 Georgia,"Times New Roman",serif;color:#fff;letter-spacing:.02em;text-shadow:0 0 60px color-mix(in srgb,var(--gold) 45%,transparent);opacity:0;animation:chapter-title 6.5s cubic-bezier(.2,.7,.2,1) .9s forwards}
+.chapter-line{max-width:60ch;font:italic 400 clamp(18px,3vh,36px)/1.35 Georgia,"Times New Roman",serif;color:color-mix(in srgb,#fff 82%,transparent);opacity:0;animation:chapter-fade 6.5s ease 1.9s forwards}
+.board-chapter.is-sky .chapter-kicker{font-size:clamp(40px,8vh,96px);letter-spacing:0}
+@keyframes chapter-in{0%{opacity:0}8%{opacity:1}90%{opacity:1}100%{opacity:0}}
+@keyframes chapter-bar{0%{transform:scaleY(0)}12%{transform:scaleY(1)}88%{transform:scaleY(1)}100%{transform:scaleY(0)}}
+@keyframes chapter-fade{0%{opacity:0}12%{opacity:1}80%{opacity:1}100%{opacity:0}}
+@keyframes chapter-title{0%{opacity:0;letter-spacing:.3em;filter:blur(8px)}18%{opacity:1;letter-spacing:.02em;filter:none}80%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.board-chapter,.chapter-bar,.chapter-kicker,.chapter-title,.chapter-line{animation:none!important;opacity:1;filter:none}.chapter-bar{transform:none}}
+.story-chapter{display:grid;gap:2px;justify-items:center;text-align:center;padding:14px 8px;margin:6px 0;border-top:1px solid var(--border2);border-bottom:1px solid var(--border2);position:relative}
+.story-chapter .story-chapter-title{margin:0;font:700 1.25rem/1.15 Georgia,"Times New Roman",serif;color:var(--gold)}
+.story-chapter .story-chapter-line{margin:0;font:italic .95rem/1.35 Georgia,"Times New Roman",serif;color:var(--muted)}
+.story-chapter .edit-btn{position:absolute;right:4px;top:4px}

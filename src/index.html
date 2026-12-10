@@ -157,6 +157,13 @@
         <p id="board-cine-label" class="cine-label"></p>
         <p id="board-cine-line" class="cine-line"></p>
       </div>
+      <div id="board-chapter" class="board-chapter" hidden aria-live="assertive">
+        <span class="chapter-bar is-top" aria-hidden="true"></span>
+        <p id="board-chapter-kicker" class="chapter-kicker"></p>
+        <p id="board-chapter-title" class="chapter-title"></p>
+        <p id="board-chapter-line" class="chapter-line"></p>
+        <span class="chapter-bar is-bottom" aria-hidden="true"></span>
+      </div>
       <div id="board-tray" class="board-tray" hidden aria-live="polite">
         <div class="tray-felt" aria-hidden="true"><div id="board-tray-die" class="tray-die"></div><span id="board-tray-kind" class="tray-kind"></span></div>
         <div class="tray-read">
@@ -796,6 +803,14 @@
               <div class="controls"><button id="riddle-hint" type="button" class="ghost">💡 Give a hint now</button><button id="riddle-solved" type="button" class="cta">🎉 They solved it</button><button id="riddle-reveal" type="button" class="quiet">Reveal the answer</button></div>
             </div>
             <p id="riddle-status" class="fineprint" role="status"></p>
+          </details>
+          <details id="chapter" class="fold">
+            <summary>🎬 Start a new chapter</summary>
+            <p class="fineprint">A title card on the TV, letterboxed like a film, and a divider in everyone's story. For when the party reaches somewhere new or the night moves on.</p>
+            <input id="chapter-title" maxlength="80" placeholder="Chapter title: The Drowned Bell" aria-label="Chapter title">
+            <input id="chapter-line" maxlength="160" placeholder="A line under it (optional): Three days north, where the fog never lifts" aria-label="A line under the title (optional)">
+            <div class="controls"><button id="chapter-post" type="button" class="cta">🎬 Roll the title card</button></div>
+            <p id="chapter-status" class="fineprint" role="status"></p>
           </details>
           <details id="ballad" class="fold">
             <summary>🎶 The bard's ballad</summary>

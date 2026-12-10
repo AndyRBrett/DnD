@@ -867,3 +867,34 @@ export function tavernSettle(now) {
   }
   return { scene, posts };
 }
+
+// ── Chapter cards ───────────────────────────────────────────────────────
+// The DM opens a new chapter with a DM update "🎬 Chapter: The Drowned Bell"
+// (a line under it optional, on the next line). The TV plays it as a
+// letterboxed title card, and every phone's story shows it as a divider.
+// When the host moves the sky to a new time of day, the TV plays a card for
+// that too ("Night falls"). No storage of its own and no Claude call.
+export const CHAPTER = "🎬 Chapter: ";
+export const CHAPTER_TITLE_MAX = 80;
+export const CHAPTER_LINE_MAX = 160;
+const tidy = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max).trim();
+export function chapterPost(title, line = "") {
+  const name = tidy(title, CHAPTER_TITLE_MAX);
+  if (!name) return "";
+  const under = tidy(line, CHAPTER_LINE_MAX);
+  return CHAPTER + name + (under ? "\n" + under : "");
+}
+export function parseChapter(text) {
+  const raw = String(text ?? "");
+  if (!raw.startsWith(CHAPTER)) return null;
+  const [first, ...rest] = raw.split("\n");
+  const title = first.slice(CHAPTER.length).trim();
+  return title ? { title, line: rest.join(" ").replace(/\s+/g, " ").trim() } : null;
+}
+// The card for the sky moving to a new time of day, or null (no change, or
+// the board's first look at the sky).
+const SKY_CARDS = { dawn: "Dawn breaks", day: "The sun is up", dusk: "Dusk falls", night: "Night falls" };
+export function skyChapter(before, after) {
+  if (!before || !after || before === after || !SKY_CARDS[after]) return null;
+  return { time: after, title: SKY_CARDS[after] };
+}
