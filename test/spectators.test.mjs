@@ -90,11 +90,20 @@ test("the app: a stands link for players, a stands bar on the stands board, and 
   const app = await read("src/app.js");
   const html = await read("src/index.html");
   for (const id of ["stands-bar", "stands-link", "board-stands-count", "board-stands-chants"]) assert.ok(html.includes('id="' + id + '"'), id);
-  assert.match(app, /const standsMode = boardMode && new URLSearchParams\(location\.search\)\.get\("stands"\) === "1";/);
+  assert.match(app, /const standsMode = new URLSearchParams\(location\.search\)\.get\("board"\) === "1" && new URLSearchParams\(location\.search\)\.get\("stands"\) === "1";/);
   assert.match(app, /link\.href = "\?room=" \+ room \+ "&board=1&stands=1"/);
   const advice = await read("src/advice.js");
   assert.doesNotMatch(advice, /\bchants?\b|stands/i);
   const block = app.slice(app.indexOf("// ── Spectator seats"), app.indexOf("function popMyAwards"));
   assert.doesNotMatch(block, /innerHTML/);
   assert.doesNotMatch(block, /postAction|postScene|setHp|saveParty/, "a chant never touches the game");
+});
+
+test("spectators: nothing at the top of app.js reads boardMode before it is declared", async () => {
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+  const lines = app.split("\n");
+  const declared = lines.findIndex(line => /^const boardMode = /.test(line));
+  assert.ok(declared > 0);
+  const early = lines.slice(0, declared).filter(line => /^(const|let|var) /.test(line) && /\bboardMode\b/.test(line));
+  assert.deepEqual(early, [], "a top-level line using boardMode before its declaration throws on every page load");
 });

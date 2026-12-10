@@ -4844,7 +4844,8 @@ function drawBoardMood(cached) {
 // spectator's own phone, with a bar to take a seat (a name, kept on the
 // phone) and chant for a hero. Every board shows how many are in the stands
 // and the latest chants. A chant never touches the game. ──
-const standsMode = boardMode && new URLSearchParams(location.search).get("stands") === "1";
+// Read from the address itself: this runs before `boardMode` is declared.
+const standsMode = new URLSearchParams(location.search).get("board") === "1" && new URLSearchParams(location.search).get("stands") === "1";
 const STANDS_NAME_KEY = "dnd-stands-name";
 const stands = { at: 0, off: false, hero: null, seen: null, note: "", sig: "", editing: false };
 const standsName = () => cleanStandsName(storage.get(STANDS_NAME_KEY));
