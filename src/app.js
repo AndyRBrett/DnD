@@ -663,8 +663,8 @@ async function removeCharacter(index, button) {
 // phone back from another app or a dark screen after a minute or more. The
 // first fresh snapshot then says where things stand (rightNow): whose turn it
 // is and what the table is waiting on. Words only: no chime, no dice tray, no
-// roll asked again. On the "While you were away" card when that's up, else a
-// pop-up that stays long enough to read.
+// roll asked again. On the "While you were away" card when it's up and on
+// screen (the Scene tab), else a pop-up that stays long enough to read.
 const REJOIN_AWAY = 60000;
 let rejoining = true;
 let hiddenSince = 0;
@@ -690,9 +690,12 @@ function tableRightNow() {
 function showRightNow() {
   if (boardMode || document.hidden) { rejoining = !boardMode; return; } // still in a pocket: say it when it's looked at
   const line = tableRightNow();
-  $("catch-up-now").hidden = !line || $("catch-up").hidden;
+  // The card only counts when it can be seen: on another tab (a fight opens
+  // Combat by itself) its Scene panel is hidden, so the pop-up says it.
+  const onCard = Boolean(line) && !$("catch-up").hidden && currentTab === "scene";
+  $("catch-up-now").hidden = !onCard;
   if (!line) return;
-  if (!$("catch-up").hidden) { $("catch-up-now").textContent = "Right now: " + line; return; }
+  if (onCard) { $("catch-up-now").textContent = "Right now: " + line; return; }
   statusPop("👋 Welcome back. " + line, "status", false, 8000);
 }
 

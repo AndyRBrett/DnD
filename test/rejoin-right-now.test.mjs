@@ -36,7 +36,32 @@ test("the app says it once per rejoin and asks nothing again", async () => {
   const show = app.slice(app.indexOf("function tableRightNow()"), app.indexOf("// One refresh at a time"));
   assert.doesNotMatch(show, /alertMe|SOUNDS|postAction|openTray|\.click\(\)|backend\./);
   assert.match(show, /statusPop\("👋 Welcome back\. " \+ line, "status", false, 8000\)/);
+  // The card only when it's on screen: another tab (Combat, opened by a fight) gets the pop-up.
+  assert.match(show, /const onCard = Boolean\(line\) && !\$\("catch-up"\)\.hidden && currentTab === "scene";/);
   // A turn that began before this phone (re)loaded doesn't chime again.
   assert.match(app, /if \(previous && !previousCached\) alertMe\("turn"\);/);
   assert.match(app, /combatChanged\(previous, previousCached\)/);
+});
+
+test("the line goes on the card only when the card is on screen", async () => {
+  const { default: vm } = await import("node:vm");
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+  const code = app.slice(app.indexOf("function showRightNow()"), app.indexOf("// One refresh at a time"));
+  const run = ({ tab, cardHidden }) => {
+    const elements = { "catch-up": { hidden: cardHidden }, "catch-up-now": { hidden: true, textContent: "" } };
+    const pops = [];
+    const context = vm.createContext({ boardMode: false, document: { hidden: false }, currentTab: tab, rejoining: false,
+      $: id => elements[id], tableRightNow: () => "Round 2: your turn.", statusPop: (...args) => pops.push(args) });
+    vm.runInContext(code + "\nshowRightNow();", context);
+    return { now: elements["catch-up-now"], pops };
+  };
+  const onScene = run({ tab: "scene", cardHidden: false });
+  assert.equal(onScene.now.hidden, false);
+  assert.equal(onScene.now.textContent, "Right now: Round 2: your turn.");
+  assert.deepEqual(onScene.pops, []);
+  for (const away of [{ tab: "combat", cardHidden: false }, { tab: "scene", cardHidden: true }]) {
+    const shown = run(away);
+    assert.equal(shown.now.hidden, true);
+    assert.deepEqual(shown.pops, [["👋 Welcome back. Round 2: your turn.", "status", false, 8000]]);
+  }
 });
