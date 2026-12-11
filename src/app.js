@@ -546,6 +546,9 @@ function drawChips() {
 // ── Tabs ──
 const TAB_KEY = "dnd-tab";
 let currentTab = "scene";
+// The DM tab's jump row: its lit chip and when the DM last touched it.
+let dmHereFrame = 0, dmHereChip = null, dmRowTouched = 0;
+const DM_ROW_HANDS_OFF = 2500; // ms after the DM's last touch on the row
 function showTab(name) {
   if (name === "claude") name = "moves"; // Claude now lives on the Moves tab
   if (!$("tab-" + name) || $("tab-" + name).hidden) name = "scene";
@@ -12874,14 +12877,21 @@ function markDmHere() {
     if (chip === here) chip.setAttribute("aria-current", "location");
     else chip.removeAttribute("aria-current");
   }
-  if (here) {
+  // Slide the row only when the lit chip changes, and never while the DM is
+  // swiping it (or just after, while it coasts): a row that snapped back on
+  // every page scroll couldn't be swiped across on a phone.
+  const changed = here !== dmHereChip;
+  dmHereChip = here;
+  if (here && changed && Date.now() - dmRowTouched > DM_ROW_HANDS_OFF) {
     const nav = $("dm-jump");
     const left = here.offsetLeft, right = left + here.offsetWidth; // the sticky row is the chips' offset parent
     if (left < nav.scrollLeft) nav.scrollLeft = left - 16;
     else if (right > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = right - nav.clientWidth + 16;
   }
 }
-let dmHereFrame = 0;
+for (const type of ["touchstart", "touchmove", "touchend", "pointerdown", "wheel"]) {
+  $("dm-jump").addEventListener(type, () => { dmRowTouched = Date.now(); }, { passive: true });
+}
 window.addEventListener("scroll", () => {
   if (currentTab !== "dm" || dmHereFrame) return;
   dmHereFrame = requestAnimationFrame(() => { dmHereFrame = 0; markDmHere(); });
