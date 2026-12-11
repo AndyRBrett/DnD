@@ -321,6 +321,61 @@ export function whisperFromAnswer(answer) {
 // Title", with an optional entrance line after it. The TV plays it as a title
 // card with a music sting (and reads it aloud like any update); the phones
 // show it as an ordinary story update.
+// ── Session planner: the DM's prep between game nights, kept on the DM's
+// phone (never posted, never in the journal players read): NPCs to bring on,
+// fights saved as a stock or saved enemy and a count, ready to load into the
+// encounter in one tap, and free notes. No Claude call. ──
+export const PLAN_NPCS = 12;
+export const PLAN_FIGHTS = 8;
+export const PLAN_NOTES = 3000;
+const planText = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max).trim();
+export function cleanPlan(data) {
+  const npcs = [...new Set((Array.isArray(data?.npcs) ? data.npcs : []).map(name => planText(name, 60)).filter(Boolean))].slice(-PLAN_NPCS);
+  const fights = (Array.isArray(data?.fights) ? data.fights : []).map(fight => ({
+    title: planText(fight?.title, 60),
+    enemy: planText(fight?.enemy, 60),
+    custom: fight?.custom === true,
+    count: Math.max(1, Math.min(30, Math.round(Number(fight?.count) || 1)))
+  })).filter(fight => fight.enemy).slice(-PLAN_FIGHTS);
+  const notes = String(data?.notes ?? "").slice(0, PLAN_NOTES);
+  return { npcs, fights, notes };
+}
+export const planEmpty = plan => !plan || (!plan.npcs?.length && !plan.fights?.length && !String(plan.notes ?? "").trim());
+export const fightLabel = fight => (fight.title ? fight.title + ": " : "") + fight.count + " × " + fight.enemy;
+// The plan as a block for the AI DM's adventure notes, between markers so a
+// newer plan replaces the older one and the DM's own notes stay as they are.
+// `known` is the journal's NPCs ({ name, where, note }), for a line each.
+export const PLAN_START = "── NEXT SESSION PLAN ──";
+export const PLAN_END = "── END OF PLAN ──";
+export function planBlock(plan, known = []) {
+  if (planEmpty(plan)) return "";
+  const byName = new Map((Array.isArray(known) ? known : []).map(npc => [String(npc?.name ?? "").toLowerCase(), npc]));
+  const npc = name => {
+    const entry = byName.get(name.toLowerCase());
+    const more = [entry?.where, entry?.note].filter(Boolean).join(": ");
+    return name + (more ? " (" + more + ")" : "");
+  };
+  return [PLAN_START,
+    plan.npcs.length ? "NPCs to feature: " + plan.npcs.map(npc).join("; ") : "",
+    plan.fights.length ? "Fights ready: " + plan.fights.map(fightLabel).join("; ") : "",
+    String(plan.notes ?? "").trim() ? "Notes: " + String(plan.notes).trim() : "",
+    PLAN_END].filter(Boolean).join("\n");
+}
+// The DM's own notes are never cut to make room: the plan's block is cut
+// instead (its end marker kept), and null means there's no room left at all.
+export function withPlan(notes, block, max = 3000) {
+  const text = String(notes ?? "");
+  const start = text.indexOf(PLAN_START);
+  const end = start < 0 ? -1 : text.indexOf(PLAN_END, start);
+  const rest = (start < 0 ? text : text.slice(0, start) + (end < 0 ? "" : text.slice(end + PLAN_END.length))).replace(/\n{3,}/g, "\n\n").trim();
+  if (!block) return rest;
+  const room = max - (rest ? rest.length + 2 : 0);
+  if (room < PLAN_START.length + PLAN_END.length + 40) return null;
+  const fitted = block.length <= room ? block
+    : block.slice(0, room - PLAN_END.length - 2).replace(/\s+\S*$/, "") + "…\n" + PLAN_END;
+  return fitted + (rest ? "\n\n" + rest : "");
+}
+
 export const BOSS = "👑 BOSS: ";
 const oneLine = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 export function bossScene({ name, title = "", line = "" } = {}) {

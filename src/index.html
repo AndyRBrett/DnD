@@ -681,6 +681,7 @@
           <button type="button" class="chip" data-jump="dm-players">Players</button>
           <button type="button" class="chip" data-jump="party-hp">Party HP</button>
           <button type="button" class="chip" data-jump="encounter">Encounter</button>
+          <button type="button" class="chip" data-jump="planner">Plan</button>
           <button type="button" class="chip" data-jump="party-editor">Sheets</button>
           <button type="button" class="chip" data-jump="history-editor">History</button>
           <button type="button" class="chip" data-jump="stats">Stats</button>
@@ -1042,6 +1043,29 @@
           <button id="costs-refresh" class="ghost" type="button">Refresh</button>
           <p id="costs-status" class="fineprint" aria-live="polite"></p>
         </details>
+        <section id="planner" class="card stack planner" hidden aria-labelledby="planner-title">
+          <p class="eyebrow gold">NEXT SESSION · ONLY YOU SEE THIS</p>
+          <h2 id="planner-title" class="display xs">Session planner</h2>
+          <p class="fineprint">Prep between game nights: who to bring on, fights ready to drop in, and your notes. Kept on this phone for any table you run. Nothing here posts.</p>
+          <p class="label">NPCs to feature</p>
+          <div id="plan-npcs" class="pick-list" role="group" aria-label="NPCs to feature"></div>
+          <form id="plan-npc-form" class="plan-row">
+            <input id="plan-npc-name" maxlength="60" autocomplete="off" aria-label="Add an NPC" placeholder="Add someone new: Brother Ash, the toll keeper">
+            <button type="submit" class="ghost">Add</button>
+          </form>
+          <p class="label">Fights ready to go</p>
+          <ul id="plan-fights" class="plan-fights"></ul>
+          <form id="plan-fight-form" class="plan-fight-form">
+            <input id="plan-fight-title" maxlength="60" autocomplete="off" aria-label="Fight name" placeholder="Name it: Bridge ambush">
+            <select id="plan-fight-enemy" aria-label="Enemy"></select>
+            <input id="plan-fight-count" type="number" min="1" max="30" value="3" inputmode="numeric" aria-label="How many">
+            <button type="submit" class="ghost">Save fight</button>
+          </form>
+          <label for="plan-notes" class="label">Notes</label>
+          <textarea id="plan-notes" rows="5" maxlength="3000" placeholder="Tonight's hook, the beats, a secret to drop, what the villain does next…"></textarea>
+          <button id="plan-to-ai" class="ghost" type="button" hidden>Put this plan in the AI DM's notes</button>
+          <p id="plan-status" class="fineprint" role="status"></p>
+        </section>
         <section id="encounter" class="card" hidden aria-labelledby="encounter-count">
           <p class="eyebrow red">ENCOUNTER · ONLY YOU SEE THIS</p>
           <h2 id="encounter-count" class="display sm">No enemies yet</h2>

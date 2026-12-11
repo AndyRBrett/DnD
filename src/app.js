@@ -10,6 +10,7 @@ import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_Q
 // opening line out of view.
 const PRACTICE_MARK = "PRACTICE TABLE";
 import { backend, storage } from "./backend.js";
+import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan } from "./gamenight.js";
 import { seatsFor, firstMoves } from "./gamenight.js";
 import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound } from "./autopilot.js";
 import { RULES } from "./rules-version.js";
@@ -613,6 +614,7 @@ function showTab(name) {
   if (name === "claude") name = "moves"; // Claude now lives on the Moves tab
   if (!$("tab-" + name) || $("tab-" + name).hidden) name = "scene";
   if (state && (name === "sheet" || name === "combat")) queueMicrotask(drawHp);
+  if (name === "dm") queueMicrotask(drawPlanner); // the journal's NPCs may have changed
   currentTab = name;
   for (const panel of document.querySelectorAll(".tab-panel")) panel.hidden = panel.dataset.panel !== name;
   for (const button of document.querySelectorAll(".tab-btn")) {
@@ -9604,6 +9606,7 @@ function drawTemplateOptions() {
   const kept = quick.value;
   quick.replaceChildren(new Option("Pick an enemy…", ""), ...(custom.length ? [yours] : []), ...groups);
   quick.value = [...quick.options].some(option => option.value === kept) ? kept : "";
+  if (isHost) drawPlanner(); // its fight picker lists the same enemies
   $("enemy-template").replaceChildren(
     new Option("Blank", ""),
     ...custom.map((template, index) => new Option("★ " + template.name + " (yours)", "custom:" + index)),
@@ -9652,6 +9655,87 @@ const templateFrom = value => {
   const [kind, index] = String(value).split(":");
   return kind === "srd" ? enemyTemplates[index] : kind === "custom" ? savedTemplates()[index] : null;
 };
+// ── Session planner (the DM's prep, on this phone only): NPCs to feature
+// from the journal or typed in, fights saved as an enemy and a count that
+// load into the encounter in one tap, and notes. No Claude call.
+const PLAN_KEY = "dnd-session-plan";
+let planNotesTimer = 0;
+const readPlan = () => cleanPlan(readJson(PLAN_KEY, {}));
+// Notes typed but not yet saved (the 400 ms wait) go along, so a tap on a
+// chip or Remove never brings back the old notes (Codex review).
+const savePlan = plan => { clearTimeout(planNotesTimer); storage.set(PLAN_KEY, JSON.stringify(cleanPlan({ ...plan, notes: $("plan-notes").value }))); drawPlanner(); };
+const planEnemy = fight => fight.custom ? savedTemplates().find(template => template.name === fight.enemy) : enemyTemplates.find(template => template.name === fight.enemy);
+function drawPlanner() {
+  if (!isHost || $("planner").hidden) return;
+  const plan = readPlan();
+  const known = (journal?.npcs ?? []).map(npc => npc.name);
+  const names = [...new Set([...known, ...plan.npcs])];
+  $("plan-npcs").replaceChildren(...names.map(name => {
+    const on = plan.npcs.includes(name);
+    const chip = element("button", "chip" + (on ? " is-on" : ""), (on ? "★ " : "") + name);
+    chip.type = "button";
+    chip.setAttribute("aria-pressed", String(on));
+    chip.onclick = () => savePlan({ ...readPlan(), npcs: on ? readPlan().npcs.filter(entry => entry !== name) : [...readPlan().npcs, name] });
+    return chip;
+  }));
+  if (!names.length) $("plan-npcs").replaceChildren(element("p", "fineprint", "No NPCs in the journal yet. Add one below."));
+  $("plan-fights").replaceChildren(...plan.fights.map((fight, index) => {
+    const item = element("li", "plan-fight", "");
+    const known = planEnemy(fight);
+    item.append(element("span", "", fightLabel(fight) + (known ? "" : " (that enemy isn't on this phone)")));
+    const load = element("button", "secondary", "Load into the encounter");
+    load.type = "button";
+    load.disabled = !known;
+    load.onclick = () => {
+      const added = joinFight(createEnemies(known, fight.count, undefined, enemies));
+      enemies = [...enemies, ...added];
+      saveEncounter();
+      drawEncounter();
+      $("plan-status").textContent = "Loaded " + fightLabel(fight) + " into the encounter (HP " + added.map(enemy => enemy.maxHp).join(", ") + ").";
+      scrollToCard($("encounter"));
+    };
+    const drop = element("button", "quiet", "Remove");
+    drop.type = "button";
+    drop.onclick = () => savePlan({ ...readPlan(), fights: readPlan().fights.filter((_, at) => at !== index) });
+    item.append(load, drop);
+    return item;
+  }));
+  const pick = $("plan-fight-enemy");
+  const kept = pick.value;
+  pick.replaceChildren(...[...$("quick-template").children].map(node => node.cloneNode(true)));
+  if ([...pick.options].some(option => option.value === kept)) pick.value = kept;
+  if (document.activeElement !== $("plan-notes")) $("plan-notes").value = plan.notes;
+  $("plan-to-ai").hidden = $("ai-dm").hidden || planEmpty(plan);
+}
+$("plan-npc-form").onsubmit = event => {
+  event.preventDefault();
+  const name = $("plan-npc-name").value.trim();
+  if (!name) return;
+  $("plan-npc-name").value = "";
+  savePlan({ ...readPlan(), npcs: [...readPlan().npcs, name] });
+};
+$("plan-fight-form").onsubmit = event => {
+  event.preventDefault();
+  const template = templateFrom($("plan-fight-enemy").value);
+  if (!template) { $("plan-status").textContent = "Pick an enemy for the fight."; $("plan-fight-enemy").focus(); return; }
+  const fight = { title: $("plan-fight-title").value, enemy: template.name, custom: $("plan-fight-enemy").value.startsWith("custom:"), count: $("plan-fight-count").value };
+  savePlan({ ...readPlan(), fights: [...readPlan().fights, fight] });
+  $("plan-fight-title").value = "";
+  $("plan-status").textContent = "Saved. Load it into the encounter when the fight starts.";
+};
+$("plan-notes").oninput = () => {
+  clearTimeout(planNotesTimer);
+  planNotesTimer = setTimeout(() => { storage.set(PLAN_KEY, JSON.stringify(cleanPlan({ ...readPlan(), notes: $("plan-notes").value }))); $("plan-to-ai").hidden = $("ai-dm").hidden || planEmpty(readPlan()); }, 400);
+};
+$("plan-to-ai").onclick = () => {
+  const plan = cleanPlan({ ...readPlan(), notes: $("plan-notes").value });
+  const next = withPlan($("ai-dm-notes").value, planBlock(plan, journal?.npcs));
+  if (next === null) { $("plan-status").textContent = "The AI DM's notes are full. Trim them first: your notes there are never cut to fit the plan."; return; }
+  $("ai-dm-notes").value = next;
+  $("ai-dm-notes").dispatchEvent(new Event("input"));
+  $("plan-status").textContent = "The AI DM will use this plan on its next turn. Players never see its notes." + (next.includes("…\n" + "── END OF PLAN ──") ? " It was cut short to fit." : "");
+};
+
 // One tap: the stock (or saved) stat block goes straight in, HP rolled for each.
 $("quick-enemy").onsubmit = event => {
   event.preventDefault();
@@ -10272,6 +10356,8 @@ function setHost(value) {
   $("history-editor").hidden = !isHost || !backend.saveHistory;
   $("tab-dm").hidden = !isHost;
   $("encounter").hidden = !isHost;
+  $("planner").hidden = !isHost || boardMode;
+  if (isHost) drawPlanner();
   const claudeDm = isHost && Boolean(state?.ai) && !ended && Boolean(backend.dmAsk);
   $("claude-enemies").hidden = !claudeDm;
   $("dm-assistant").hidden = !claudeDm;
