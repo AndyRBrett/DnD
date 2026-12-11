@@ -642,15 +642,127 @@
         </details>
         <nav id="dm-jump" class="dm-jump" aria-label="Jump to a DM card">
           <button type="button" class="chip" data-jump="ai-dm">AI DM</button>
-          <button type="button" class="chip" data-jump="stats">Stats</button>
+          <button type="button" class="chip" data-jump="dm-assistant">Assistant</button>
           <button type="button" class="chip" data-jump="host">Mic</button>
           <button type="button" class="chip" data-jump="roll-ask-tool">Roll request</button>
           <button type="button" class="chip" data-jump="party-hp">Party HP</button>
           <button type="button" class="chip" data-jump="encounter">Encounter</button>
-          <button type="button" class="chip" data-jump="dm-assistant">Assistant</button>
           <button type="button" class="chip" data-jump="party-editor">Sheets</button>
           <button type="button" class="chip" data-jump="history-editor">History</button>
+          <button type="button" class="chip" data-jump="stats">Stats</button>
         </nav>
+        <section id="ai-dm" class="card stack" hidden aria-labelledby="ai-dm-title">
+          <p class="eyebrow gold">CLAUDE AS THE DM</p>
+          <h2 id="ai-dm-title" class="display xs">AI DM</h2>
+          <p class="fineprint">Claude runs the table. Players post what they do and roll when asked. Each DM turn, Claude narrates, asks for rolls, starts and ends fights, and leaves you a private note. Your rulings still win: you can edit or delete anything it posts.</p>
+          <label class="check"><input type="checkbox" id="ai-dm-on"> Let Claude DM this table</label>
+          <div id="ai-dm-body" class="stack" hidden>
+            <details class="fold">
+              <summary>Adventure notes (players never see these)</summary>
+              <textarea id="ai-dm-notes" rows="5" maxlength="3000" aria-label="Adventure notes" placeholder="The secret, the villain's goal, the scenes, what's behind each door. Leave empty and Claude improvises from the story."></textarea>
+            </details>
+            <details id="ai-dm-new" class="ai-dm-new">
+              <summary>✨ Start a new adventure</summary>
+              <p class="fineprint">Claude writes a secret plan (threat, scenes, clues, NPCs, fights, ending) sized for this party, and an opening to read out. Nothing posts until you tap.</p>
+              <textarea id="adv-prompt" rows="3" maxlength="500" aria-label="What kind of story" placeholder="What kind of story? A heist in a floating city, a haunted lighthouse… or leave it empty and be surprised."></textarea>
+              <label class="ai-dm-pace">It's
+                <select id="adv-kind">
+                  <option value="campaign">The next chapter of the campaign</option>
+                  <option value="standalone">A standalone one-shot</option>
+                </select>
+              </label>
+              <button id="adv-go" class="ghost" type="button">Write the adventure</button>
+              <p id="adv-status" class="fineprint" role="status"></p>
+              <div id="adv-out" class="dm-ask-out" hidden>
+                <h3 id="adv-title"></h3>
+                <p id="adv-pitch" class="fineprint"></p>
+                <p><strong>Opening:</strong> <span id="adv-opening"></span></p>
+                <details><summary>Secret notes</summary><p id="adv-notes" class="adv-notes"></p></details>
+                <div class="controls">
+                  <button id="adv-use" class="cta" type="button">Use as adventure notes</button>
+                  <button id="adv-open" class="ghost" type="button">Post the opening</button>
+                </div>
+              </div>
+            </details>
+            <details id="ai-dm-join" class="ai-dm-new">
+              <summary>➕ Add a character mid-game</summary>
+              <p class="fineprint">Someone new at the table? Add them without stopping the game. They pick the character on their phone, and the DM works them into the scene (in a fight, they roll initiative and go last until they do).</p>
+              <div id="join-ready" class="action-row roster-add" hidden></div>
+              <textarea id="join-concept" rows="2" maxlength="400" aria-label="New character's concept" placeholder="Or describe one: a dwarf cleric who owes the casino money; gruff, loyal, terrible at cards."></textarea>
+              <label class="ai-dm-pace">Level <input id="join-level" type="number" min="1" max="20" inputmode="numeric"></label>
+              <button id="join-go" class="ghost" type="button">Build them with Claude</button>
+              <div id="join-out" class="dm-ask-out" hidden>
+                <h3 id="join-name"></h3>
+                <p id="join-role" class="fineprint"></p>
+                <p id="join-backstory"></p>
+                <details><summary>Their sheet</summary><pre id="join-moves" class="char-moves"></pre></details>
+                <button id="join-add" class="cta" type="button">Add them to the game</button>
+              </div>
+              <label class="check"><input type="checkbox" id="join-arrive" checked> The DM narrates their arrival</label>
+              <p id="join-status" class="fineprint" role="status"></p>
+            </details>
+            <label class="check"><input type="checkbox" id="ai-dm-follow"> This phone plays the whole party: in a fight, switch to whoever's turn it is</label>
+            <label class="check"><input type="checkbox" id="ai-dm-auto"> Autopilot: take DM turns when everyone has acted, and run fights (it runs on this screen, so keep it open)</label>
+            <label class="ai-dm-pace">Difficulty
+              <select id="ai-dm-difficulty">
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
+              </select>
+            </label>
+            <p id="ai-dm-difficulty-note" class="fineprint"></p>
+            <label class="ai-dm-pace">Narrate fights
+              <select id="ai-dm-narrate">
+                <option value="2">Every 2 attacks</option>
+                <option value="3">Every 3 attacks</option>
+                <option value="5">Every 5 attacks</option>
+                <option value="0">Each round only</option>
+              </select>
+            </label>
+            <p class="fineprint">Plus at once when someone drops, on a critical hit or a death save, and as each round begins. Each one is a DM turn: the fight pauses a few seconds while Claude writes it.</p>
+            <label class="ai-dm-pace">Pace
+              <select id="ai-dm-pace">
+                <option value="quick">Quick</option>
+                <option value="normal">Normal</option>
+                <option value="patient">Patient</option>
+              </select>
+            </label>
+            <p id="ai-dm-pace-note" class="fineprint"></p>
+            <p class="fineprint">Autopilot runs from this phone: keep this page open. In a fight it calls hits and misses, applies damage, runs the enemies' turns, and ends the fight when they're all down; anything that needs a ruling (rage, a save against an enemy's rider) waits for you.</p>
+            <div id="ai-dm-ruling" class="ai-dm-rolls ai-dm-ruling" hidden aria-live="polite"></div>
+            <div id="ai-dm-rolls" class="ai-dm-rolls" hidden aria-live="polite"></div>
+            <form id="ai-dm-form" class="stack">
+              <input id="ai-dm-steer" type="text" maxlength="600" aria-label="Steer the next turn (optional)" placeholder="Optional: steer the next turn (the guard grows suspicious)">
+              <div id="ai-dm-moves" class="ai-dm-moves" aria-label="One-tap DM moves">
+                <button type="button" class="chip" data-move="previously">📜 Previously on…</button>
+                <button type="button" class="chip" data-move="npc">🎭 New NPC</button>
+                <button type="button" class="chip" data-move="twist">🌀 Twist</button>
+                <button type="button" class="chip" data-move="spotlight">🔦 Spotlight</button>
+                <button type="button" class="chip" data-move="shop">🛒 Shop</button>
+                <button type="button" class="chip" data-move="wrap">🌙 Wrap up tonight</button>
+                <button type="button" class="chip" data-move="downtime">📅 Downtime</button>
+              </div>
+              <button type="submit" class="cta">DM, go</button>
+              <p id="ai-dm-status" class="fineprint" role="status"></p>
+              <p id="ai-dm-driver" class="fineprint" hidden></p>
+            </form>
+            <div id="ai-dm-out" class="dm-ask-out" hidden aria-live="polite"></div>
+            <button id="ai-dm-undo" class="quiet" type="button" hidden>↩ Undo last DM turn</button>
+            <ul id="ai-dm-log" class="ai-dm-log fineprint" aria-label="What the autopilot did" hidden></ul>
+          </div>
+        </section>
+        <section id="dm-assistant" class="card stack" hidden aria-labelledby="dm-assistant-title">
+          <p class="eyebrow gold">ONLY YOU SEE THIS</p>
+          <h2 id="dm-assistant-title" class="display xs">DM assistant</h2>
+          <p class="fineprint">Ask Claude for a twist, an NPC, a description, or what the enemies would do now. It knows the campaign, this session, and the table.</p>
+          <div id="dm-ask-presets" class="chips"></div>
+          <form id="dm-ask-form" class="stack">
+            <textarea id="dm-ask-text" rows="2" maxlength="600" aria-label="Ask the DM assistant" placeholder="The party is stuck at the vault door. Give me a way in."></textarea>
+            <button type="submit" class="secondary">Ask Claude</button>
+            <p id="dm-ask-status" class="fineprint" role="status"></p>
+          </form>
+          <div id="dm-ask-out" class="dm-ask-out" hidden aria-live="polite"></div>
+        </section>
         <section id="host" class="card capture" hidden aria-labelledby="host-title">
           <p class="eyebrow red">HOST CONTROLS</p>
           <h2 id="host-title" class="display sm">DM microphone</h2>
@@ -935,118 +1047,6 @@
               <p id="enemy-status" class="fineprint"></p>
             </form>
           </details>
-        </section>
-        <section id="dm-assistant" class="card stack" hidden aria-labelledby="dm-assistant-title">
-          <p class="eyebrow gold">ONLY YOU SEE THIS</p>
-          <h2 id="dm-assistant-title" class="display xs">DM assistant</h2>
-          <p class="fineprint">Ask Claude for a twist, an NPC, a description, or what the enemies would do now. It knows the campaign, this session, and the table.</p>
-          <div id="dm-ask-presets" class="chips"></div>
-          <form id="dm-ask-form" class="stack">
-            <textarea id="dm-ask-text" rows="2" maxlength="600" aria-label="Ask the DM assistant" placeholder="The party is stuck at the vault door. Give me a way in."></textarea>
-            <button type="submit" class="secondary">Ask Claude</button>
-            <p id="dm-ask-status" class="fineprint" role="status"></p>
-          </form>
-          <div id="dm-ask-out" class="dm-ask-out" hidden aria-live="polite"></div>
-        </section>
-        <section id="ai-dm" class="card stack" hidden aria-labelledby="ai-dm-title">
-          <p class="eyebrow gold">CLAUDE AS THE DM</p>
-          <h2 id="ai-dm-title" class="display xs">AI DM</h2>
-          <p class="fineprint">Claude runs the table. Players post what they do and roll when asked. Each DM turn, Claude narrates, asks for rolls, starts and ends fights, and leaves you a private note. Your rulings still win: you can edit or delete anything it posts.</p>
-          <label class="check"><input type="checkbox" id="ai-dm-on"> Let Claude DM this table</label>
-          <div id="ai-dm-body" class="stack" hidden>
-            <details class="fold">
-              <summary>Adventure notes (players never see these)</summary>
-              <textarea id="ai-dm-notes" rows="5" maxlength="3000" aria-label="Adventure notes" placeholder="The secret, the villain's goal, the scenes, what's behind each door. Leave empty and Claude improvises from the story."></textarea>
-            </details>
-            <details id="ai-dm-new" class="ai-dm-new">
-              <summary>✨ Start a new adventure</summary>
-              <p class="fineprint">Claude writes a secret plan (threat, scenes, clues, NPCs, fights, ending) sized for this party, and an opening to read out. Nothing posts until you tap.</p>
-              <textarea id="adv-prompt" rows="3" maxlength="500" aria-label="What kind of story" placeholder="What kind of story? A heist in a floating city, a haunted lighthouse… or leave it empty and be surprised."></textarea>
-              <label class="ai-dm-pace">It's
-                <select id="adv-kind">
-                  <option value="campaign">The next chapter of the campaign</option>
-                  <option value="standalone">A standalone one-shot</option>
-                </select>
-              </label>
-              <button id="adv-go" class="ghost" type="button">Write the adventure</button>
-              <p id="adv-status" class="fineprint" role="status"></p>
-              <div id="adv-out" class="dm-ask-out" hidden>
-                <h3 id="adv-title"></h3>
-                <p id="adv-pitch" class="fineprint"></p>
-                <p><strong>Opening:</strong> <span id="adv-opening"></span></p>
-                <details><summary>Secret notes</summary><p id="adv-notes" class="adv-notes"></p></details>
-                <div class="controls">
-                  <button id="adv-use" class="cta" type="button">Use as adventure notes</button>
-                  <button id="adv-open" class="ghost" type="button">Post the opening</button>
-                </div>
-              </div>
-            </details>
-            <details id="ai-dm-join" class="ai-dm-new">
-              <summary>➕ Add a character mid-game</summary>
-              <p class="fineprint">Someone new at the table? Add them without stopping the game. They pick the character on their phone, and the DM works them into the scene (in a fight, they roll initiative and go last until they do).</p>
-              <div id="join-ready" class="action-row roster-add" hidden></div>
-              <textarea id="join-concept" rows="2" maxlength="400" aria-label="New character's concept" placeholder="Or describe one: a dwarf cleric who owes the casino money; gruff, loyal, terrible at cards."></textarea>
-              <label class="ai-dm-pace">Level <input id="join-level" type="number" min="1" max="20" inputmode="numeric"></label>
-              <button id="join-go" class="ghost" type="button">Build them with Claude</button>
-              <div id="join-out" class="dm-ask-out" hidden>
-                <h3 id="join-name"></h3>
-                <p id="join-role" class="fineprint"></p>
-                <p id="join-backstory"></p>
-                <details><summary>Their sheet</summary><pre id="join-moves" class="char-moves"></pre></details>
-                <button id="join-add" class="cta" type="button">Add them to the game</button>
-              </div>
-              <label class="check"><input type="checkbox" id="join-arrive" checked> The DM narrates their arrival</label>
-              <p id="join-status" class="fineprint" role="status"></p>
-            </details>
-            <label class="check"><input type="checkbox" id="ai-dm-follow"> This phone plays the whole party: in a fight, switch to whoever's turn it is</label>
-            <label class="check"><input type="checkbox" id="ai-dm-auto"> Autopilot: take DM turns when everyone has acted, and run fights (it runs on this screen, so keep it open)</label>
-            <label class="ai-dm-pace">Difficulty
-              <select id="ai-dm-difficulty">
-                <option value="easy">Easy</option>
-                <option value="medium">Medium</option>
-                <option value="hard">Hard</option>
-              </select>
-            </label>
-            <p id="ai-dm-difficulty-note" class="fineprint"></p>
-            <label class="ai-dm-pace">Narrate fights
-              <select id="ai-dm-narrate">
-                <option value="2">Every 2 attacks</option>
-                <option value="3">Every 3 attacks</option>
-                <option value="5">Every 5 attacks</option>
-                <option value="0">Each round only</option>
-              </select>
-            </label>
-            <p class="fineprint">Plus at once when someone drops, on a critical hit or a death save, and as each round begins. Each one is a DM turn: the fight pauses a few seconds while Claude writes it.</p>
-            <label class="ai-dm-pace">Pace
-              <select id="ai-dm-pace">
-                <option value="quick">Quick</option>
-                <option value="normal">Normal</option>
-                <option value="patient">Patient</option>
-              </select>
-            </label>
-            <p id="ai-dm-pace-note" class="fineprint"></p>
-            <p class="fineprint">Autopilot runs from this phone: keep this page open. In a fight it calls hits and misses, applies damage, runs the enemies' turns, and ends the fight when they're all down; anything that needs a ruling (rage, a save against an enemy's rider) waits for you.</p>
-            <div id="ai-dm-ruling" class="ai-dm-rolls ai-dm-ruling" hidden aria-live="polite"></div>
-            <div id="ai-dm-rolls" class="ai-dm-rolls" hidden aria-live="polite"></div>
-            <form id="ai-dm-form" class="stack">
-              <input id="ai-dm-steer" type="text" maxlength="600" aria-label="Steer the next turn (optional)" placeholder="Optional: steer the next turn (the guard grows suspicious)">
-              <div id="ai-dm-moves" class="ai-dm-moves" aria-label="One-tap DM moves">
-                <button type="button" class="chip" data-move="previously">📜 Previously on…</button>
-                <button type="button" class="chip" data-move="npc">🎭 New NPC</button>
-                <button type="button" class="chip" data-move="twist">🌀 Twist</button>
-                <button type="button" class="chip" data-move="spotlight">🔦 Spotlight</button>
-                <button type="button" class="chip" data-move="shop">🛒 Shop</button>
-                <button type="button" class="chip" data-move="wrap">🌙 Wrap up tonight</button>
-                <button type="button" class="chip" data-move="downtime">📅 Downtime</button>
-              </div>
-              <button type="submit" class="cta">DM, go</button>
-              <p id="ai-dm-status" class="fineprint" role="status"></p>
-              <p id="ai-dm-driver" class="fineprint" hidden></p>
-            </form>
-            <div id="ai-dm-out" class="dm-ask-out" hidden aria-live="polite"></div>
-            <button id="ai-dm-undo" class="quiet" type="button" hidden>↩ Undo last DM turn</button>
-            <ul id="ai-dm-log" class="ai-dm-log fineprint" aria-label="What the autopilot did" hidden></ul>
-          </div>
         </section>
         <section id="dm-list" class="card stack" hidden aria-labelledby="dm-list-title">
           <p class="eyebrow">WHO CAN START TABLES</p>
