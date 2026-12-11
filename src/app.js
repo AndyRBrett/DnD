@@ -564,18 +564,24 @@ function drawFirstSteps() {
   const open = seats.filter(seat => !seat.taken);
   $("first-step-pick-note").textContent = firstSteps.picked ? "You're " + partyName(mine).replace(/^The /, "") + ". Tap another to switch."
     : open.length ? "Your DM may have one in mind for you." : "Every character has a player. Ask the DM to add you: it's one tap in their DM tab, under Add a character mid-game.";
-  $("first-steps-seats").replaceChildren(...seats.map(seat => {
-    const pick = element("button", "first-seat" + (seat.index === mine ? " is-mine" : ""), "");
-    pick.type = "button";
-    pick.setAttribute("aria-pressed", String(seat.index === mine));
-    pick.append(element("strong", "", seat.name.replace(/^The /, "")), element("span", "", seat.role + (seat.taken && seat.index !== mine ? " · someone's playing" : "")));
-    pick.onclick = () => {
-      firstSteps.picked = true;
-      $("character").value = String(seat.index);
-      $("character").dispatchEvent(new Event("change"));
-    };
-    return pick;
-  }));
+  // Redrawn only when a seat changes, so a focused button keeps its focus
+  // through the table's refreshes (Codex review).
+  const key = JSON.stringify([mine, seats]);
+  if ($("first-steps-seats").dataset.key !== key) {
+    $("first-steps-seats").dataset.key = key;
+    $("first-steps-seats").replaceChildren(...seats.map(seat => {
+      const pick = element("button", "first-seat" + (seat.index === mine ? " is-mine" : ""), "");
+      pick.type = "button";
+      pick.setAttribute("aria-pressed", String(seat.index === mine));
+      pick.append(element("strong", "", seat.name.replace(/^The /, "")), element("span", "", seat.role + (seat.taken && seat.index !== mine ? " · someone's playing" : "")));
+      pick.onclick = () => {
+        firstSteps.picked = true;
+        $("character").value = String(seat.index);
+        $("character").dispatchEvent(new Event("change"));
+      };
+      return pick;
+    }));
+  }
   const character = firstSteps.picked ? selectedCharacter() : null;
   const moves = character ? firstMoves(characterAbilities(character).ready) : [];
   $("first-step-pick").classList.toggle("is-now", !character);

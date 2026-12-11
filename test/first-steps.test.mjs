@@ -36,6 +36,8 @@ test("the Scene tab opens on the steps for a phone's first table only", async ()
   assert.doesNotMatch(draw, /backend\.|dmAsk|askClaude/, "no Claude call");
   // Every seat taken points at the DM's one-tap mid-game add (#168).
   assert.match(draw, /Add a character mid-game/);
+  // The seat buttons are only replaced when a seat changes (focus survives the refresh).
+  assert.match(draw, /if \(\$\("first-steps-seats"\)\.dataset\.key !== key\)/);
   assert.match(html, /<summary>➕ Add a character mid-game<\/summary>/);
   // No seat is claimed before the pick; done is remembered for good.
   assert.match(app, /if \(firstSteps\.active && !firstSteps\.picked\) return; \/\/ a new player hasn't picked yet/);
