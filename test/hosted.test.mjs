@@ -291,6 +291,16 @@ test("the DM tab has a shortcut row: a chip per card that's showing, which scrol
   assert.match(app, /if \(target\.tagName === "DETAILS"\) target\.open = true;/);
 });
 
+test("on an AI DM table the DM tab opens on the AI DM, not under the mic card's tools", async () => {
+  const html = await read("src/index.html");
+  const at = id => html.indexOf('<section id="' + id + '"');
+  assert.ok(at("ai-dm") > html.indexOf('<nav id="dm-jump"'));
+  assert.ok(at("ai-dm") < at("dm-assistant") && at("dm-assistant") < at("host"));
+  const nav = html.slice(html.indexOf('<nav id="dm-jump"'), html.indexOf("</nav>", html.indexOf('<nav id="dm-jump"')));
+  const order = [...nav.matchAll(/data-jump="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(order.slice(0, 3), ["ai-dm", "dm-assistant", "host"]);
+});
+
 test("natural voice: only a live table's own DM updates, never private ones, capped, key only on the server", async () => {
   const edge = await read("supabase/functions/dnd-voice/index.ts");
   assert.match(edge, /Deno\.env\.get\("DND_OPENAI_API_KEY"\)/);
