@@ -4,12 +4,14 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
 const PRACTICE_MARK = "PRACTICE TABLE";
 import { backend, storage } from "./backend.js";
+import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan } from "./gamenight.js";
+import { seatsFor, firstMoves } from "./gamenight.js";
 import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound } from "./autopilot.js";
 import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
@@ -54,6 +56,10 @@ let writing = false;
 let pendingSpeech = "";
 let lastFinal = 0;
 let ended = false;
+// A phone at its very first table (nothing it has ever picked or opened is
+// stored yet): the Scene tab walks it through picking a character.
+const FIRST_STEPS = "dnd-first-steps";
+const firstSteps = { active: storage.get(FIRST_STEPS) === null && storage.get("dnd-character") === null && storage.get("dnd-tab") === null, picked: false };
 
 function list(id, values) {
   $(id).replaceChildren(...values.map(value => {
@@ -535,13 +541,68 @@ function drawChips() {
     chip.dataset.index = String(index);
     chip.textContent = name.replace(/^The /, "");
     chip.onclick = () => {
+      firstSteps.picked = true;
       $("character").value = String(index);
       $("character").dispatchEvent(new Event("change"));
     };
     return chip;
   }));
   updateChips();
+  drawFirstSteps();
 }
+
+// ── First steps: a new player's first table. Pick who you play (a character
+// another phone is on says so, but isn't locked), see that character's first
+// moves, and how a turn and a roll work. Every seat taken: the DM adds a new
+// character in one tap (DM tab → AI DM → Add a character mid-game). No
+// Claude call, and this phone claims no seat until it picks.
+function drawFirstSteps() {
+  const show = firstSteps.active && !isHost && !boardMode && !ended && Boolean(state?.party?.length);
+  $("first-steps").hidden = !show;
+  if (!show) return;
+  const seats = seatsFor(state.party, state.here);
+  const mine = firstSteps.picked ? Number($("character").value) : -1;
+  const open = seats.filter(seat => !seat.taken);
+  $("first-step-pick-note").textContent = firstSteps.picked ? "You're " + partyName(mine).replace(/^The /, "") + ". Tap another to switch."
+    : open.length ? "Your DM may have one in mind for you." : "Every character has a player. Ask the DM to add you: it's one tap in their DM tab, under Add a character mid-game.";
+  // Redrawn only when a seat changes, so a focused button keeps its focus
+  // through the table's refreshes (Codex review).
+  const key = JSON.stringify([mine, seats]);
+  if ($("first-steps-seats").dataset.key !== key) {
+    $("first-steps-seats").dataset.key = key;
+    $("first-steps-seats").replaceChildren(...seats.map(seat => {
+      const pick = element("button", "first-seat" + (seat.index === mine ? " is-mine" : ""), "");
+      pick.type = "button";
+      pick.setAttribute("aria-pressed", String(seat.index === mine));
+      pick.append(element("strong", "", seat.name.replace(/^The /, "")), element("span", "", seat.role + (seat.taken && seat.index !== mine ? " · someone's playing" : "")));
+      pick.onclick = () => {
+        firstSteps.picked = true;
+        $("character").value = String(seat.index);
+        $("character").dispatchEvent(new Event("change"));
+      };
+      return pick;
+    }));
+  }
+  const character = firstSteps.picked ? selectedCharacter() : null;
+  const moves = character ? firstMoves(characterAbilities(character).ready) : [];
+  $("first-step-pick").classList.toggle("is-now", !character);
+  $("first-step-moves").classList.toggle("is-now", Boolean(character));
+  $("first-step-play").classList.toggle("is-now", Boolean(character));
+  $("first-step-moves-note").textContent = !character ? "Pick a character first."
+    : moves.length ? character.name.replace(/^The /, "") + " can use " + moves.join(", ") + ". The Moves tab suggests one for the scene."
+    : "The Moves tab lists what " + character.name.replace(/^The /, "") + " can do and suggests one for the scene.";
+  $("first-steps-moves").hidden = !character;
+  $("first-steps-done").hidden = !character;
+}
+function endFirstSteps() {
+  firstSteps.active = false;
+  storage.set(FIRST_STEPS, "done");
+  $("first-steps").hidden = true;
+  sayHere();
+}
+$("first-steps-skip").onclick = () => { firstSteps.picked = true; endFirstSteps(); };
+$("first-steps-done").onclick = endFirstSteps;
+$("first-steps-moves").onclick = () => showTab("moves");
 
 // ── Tabs ──
 const TAB_KEY = "dnd-tab";
@@ -553,6 +614,7 @@ function showTab(name) {
   if (name === "claude") name = "moves"; // Claude now lives on the Moves tab
   if (!$("tab-" + name) || $("tab-" + name).hidden) name = "scene";
   if (state && (name === "sheet" || name === "combat")) queueMicrotask(drawHp);
+  if (name === "dm") queueMicrotask(drawPlanner); // the journal's NPCs may have changed
   currentTab = name;
   for (const panel of document.querySelectorAll(".tab-panel")) panel.hidden = panel.dataset.panel !== name;
   for (const button of document.querySelectorAll(".tab-btn")) {
@@ -885,6 +947,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   const playing = rosterChanged && previous ? previous.party?.[Number($("character").value)]?.name ?? null : null;
   step(() => { if (rosterChanged || hostChanged) drawRoster(playing); });
   step(() => { if (rosterChanged || hostChanged) drawJoin(); });
+  step(() => drawFirstSteps());
   // After drawRoster: it restores which character this phone plays, which
   // decides the split-party updates it heard.
   step(() => { if (!boardMode && !cached) catchUp(fresh); });
@@ -1187,7 +1250,7 @@ $("cancel").onclick = () => {
   $("cancel").hidden = true;
   $("publish").textContent = "Publish update";
 };
-$("character").onchange = () => { showOptions(); sayHere(); drawInventory(); drawSideQuest(); loadSideQuest(); if (state && !isHost) renderStory(); }; // a split party: each character has its own scene
+$("character").onchange = () => { showOptions(); sayHere(); drawFirstSteps(); drawInventory(); drawSideQuest(); loadSideQuest(); if (state && !isHost) renderStory(); }; // a split party: each character has its own scene
 $("ask-claude").onclick = () => askClaude();
 async function copyForChat(wholeParty) {
   const character = selectedCharacter();
@@ -4877,6 +4940,78 @@ function fillLastTime(card = lastTimeNow()) {
   set("last-time-npc", card.npc ? "🗣️ Talk to " + card.npc.name + (card.npc.where ? " (" + card.npc.where + ")" : "") + (card.npc.note ? ": " + card.npc.note : "") : "");
   $("last-time").hidden = false;
 }
+// 📸 The card as a picture (1080 × 1350, for a group chat): drawn on this
+// phone from the card's own lines, shared with the phone's share sheet where
+// it can take a file, saved as a download otherwise. No Claude call, no upload.
+function wrapLines(context, text, width) {
+  const lines = [];
+  let line = "";
+  for (const word of String(text).split(/\s+/)) {
+    const next = line ? line + " " + word : word;
+    if (line && context.measureText(next).width > width) { lines.push(line); line = word; } else line = next;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+function recapPicture(lines) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1080; canvas.height = 1350;
+  const context = canvas.getContext("2d");
+  const fill = context.createLinearGradient(0, 0, 0, canvas.height);
+  fill.addColorStop(0, "#17191e"); fill.addColorStop(1, "#0b0c0f");
+  context.fillStyle = fill; context.fillRect(0, 0, canvas.width, canvas.height);
+  context.strokeStyle = "rgba(201,168,76,.55)"; context.lineWidth = 4;
+  context.strokeRect(36, 36, canvas.width - 72, canvas.height - 72);
+  const styles = {
+    kicker: ["600 30px 'Barlow Condensed', sans-serif", "#c9a84c", 44, 26],
+    title: ["700 76px Georgia, 'Times New Roman', serif", "#f2f3f5", 86, 30],
+    where: ["700 40px 'Barlow', sans-serif", "#c9a84c", 52, 26],
+    story: ["italic 40px Georgia, 'Times New Roman', serif", "#e3e5e9", 56, 34],
+    item: ["500 36px 'Barlow', sans-serif", "#f2f3f5", 48, 22],
+    party: ["600 32px 'Barlow Condensed', sans-serif", "#a7acb6", 42, 0]
+  };
+  const left = 96, width = canvas.width - left * 2, bottom = canvas.height - 170;
+  let y = 150;
+  for (const line of lines) {
+    const [font, color, height, gap] = styles[line.kind] ?? styles.item;
+    context.font = font; context.fillStyle = color;
+    let rows = wrapLines(context, line.text, width);
+    const room = Math.max(1, Math.floor((bottom - y) / height));
+    if (rows.length > room) rows = [...rows.slice(0, room - 1), rows[room - 1].replace(/\s*\S*$/, "") + "…"];
+    for (const row of rows) { context.fillText(row, left, y); y += height; }
+    y += gap;
+    if (y > bottom) break;
+  }
+  context.font = "600 30px 'Barlow Condensed', sans-serif"; context.fillStyle = "#c9a84c";
+  context.fillText("🎲 D&D TABLE LIVE", left, canvas.height - 96);
+  return canvas;
+}
+$("last-time-share").onclick = async () => {
+  const card = lastTimeShown ? lastTimeNow() : null;
+  if (!card) return;
+  $("last-time-share").disabled = true;
+  try {
+    await document.fonts?.ready;
+    const lines = recapLines(card, { title: $("table-title").textContent, party: state.party.map(member => member.name), when: quietFor(lastTimeShown.since) });
+    const blob = await new Promise(resolve => recapPicture(lines).toBlob(resolve, "image/png"));
+    if (!blob) throw new Error("This browser couldn't draw the picture.");
+    const file = new File([blob], "last-time-at-the-table.png", { type: "image/png" });
+    if (navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: "Last time at the table" }); $("last-time-status").textContent = ""; return; }
+      catch (error) { if (error.name === "AbortError") return; }
+    }
+    const link = element("a", "", "");
+    link.href = URL.createObjectURL(blob);
+    link.download = file.name;
+    document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    $("last-time-status").textContent = "Saved the picture to your downloads.";
+  } catch (error) {
+    $("last-time-status").textContent = error.message;
+  } finally {
+    $("last-time-share").disabled = false;
+  }
+};
 $("last-time-done").onclick = () => {
   $("last-time").hidden = true;
   if (!lastTimeShown) return;
@@ -6525,6 +6660,7 @@ async function setSittingOut(character, out, button) {
 const here = { at: 0, character: null, off: false };
 function sayHere() {
   if (isHost || boardMode || ended || here.off || !backend.here || !state?.party) return;
+  if (firstSteps.active && !firstSteps.picked) return; // a new player hasn't picked yet: claim no seat
   const me = Number($("character").value);
   if (!state.party[me] || (here.character === me && Date.now() - here.at < 20000)) return;
   Object.assign(here, { at: Date.now(), character: me });
@@ -9488,6 +9624,7 @@ function drawTemplateOptions() {
   const kept = quick.value;
   quick.replaceChildren(new Option("Pick an enemy…", ""), ...(custom.length ? [yours] : []), ...groups);
   quick.value = [...quick.options].some(option => option.value === kept) ? kept : "";
+  if (isHost) drawPlanner(); // its fight picker lists the same enemies
   $("enemy-template").replaceChildren(
     new Option("Blank", ""),
     ...custom.map((template, index) => new Option("★ " + template.name + " (yours)", "custom:" + index)),
@@ -9536,6 +9673,87 @@ const templateFrom = value => {
   const [kind, index] = String(value).split(":");
   return kind === "srd" ? enemyTemplates[index] : kind === "custom" ? savedTemplates()[index] : null;
 };
+// ── Session planner (the DM's prep, on this phone only): NPCs to feature
+// from the journal or typed in, fights saved as an enemy and a count that
+// load into the encounter in one tap, and notes. No Claude call.
+const PLAN_KEY = "dnd-session-plan";
+let planNotesTimer = 0;
+const readPlan = () => cleanPlan(readJson(PLAN_KEY, {}));
+// Notes typed but not yet saved (the 400 ms wait) go along, so a tap on a
+// chip or Remove never brings back the old notes (Codex review).
+const savePlan = plan => { clearTimeout(planNotesTimer); storage.set(PLAN_KEY, JSON.stringify(cleanPlan({ ...plan, notes: $("plan-notes").value }))); drawPlanner(); };
+const planEnemy = fight => fight.custom ? savedTemplates().find(template => template.name === fight.enemy) : enemyTemplates.find(template => template.name === fight.enemy);
+function drawPlanner() {
+  if (!isHost || $("planner").hidden) return;
+  const plan = readPlan();
+  const known = (journal?.npcs ?? []).map(npc => npc.name);
+  const names = [...new Set([...known, ...plan.npcs])];
+  $("plan-npcs").replaceChildren(...names.map(name => {
+    const on = plan.npcs.includes(name);
+    const chip = element("button", "chip" + (on ? " is-on" : ""), (on ? "★ " : "") + name);
+    chip.type = "button";
+    chip.setAttribute("aria-pressed", String(on));
+    chip.onclick = () => savePlan({ ...readPlan(), npcs: on ? readPlan().npcs.filter(entry => entry !== name) : [...readPlan().npcs, name] });
+    return chip;
+  }));
+  if (!names.length) $("plan-npcs").replaceChildren(element("p", "fineprint", "No NPCs in the journal yet. Add one below."));
+  $("plan-fights").replaceChildren(...plan.fights.map((fight, index) => {
+    const item = element("li", "plan-fight", "");
+    const known = planEnemy(fight);
+    item.append(element("span", "", fightLabel(fight) + (known ? "" : " (that enemy isn't on this phone)")));
+    const load = element("button", "secondary", "Load into the encounter");
+    load.type = "button";
+    load.disabled = !known;
+    load.onclick = () => {
+      const added = joinFight(createEnemies(known, fight.count, undefined, enemies));
+      enemies = [...enemies, ...added];
+      saveEncounter();
+      drawEncounter();
+      $("plan-status").textContent = "Loaded " + fightLabel(fight) + " into the encounter (HP " + added.map(enemy => enemy.maxHp).join(", ") + ").";
+      scrollToCard($("encounter"));
+    };
+    const drop = element("button", "quiet", "Remove");
+    drop.type = "button";
+    drop.onclick = () => savePlan({ ...readPlan(), fights: readPlan().fights.filter((_, at) => at !== index) });
+    item.append(load, drop);
+    return item;
+  }));
+  const pick = $("plan-fight-enemy");
+  const kept = pick.value;
+  pick.replaceChildren(...[...$("quick-template").children].map(node => node.cloneNode(true)));
+  if ([...pick.options].some(option => option.value === kept)) pick.value = kept;
+  if (document.activeElement !== $("plan-notes")) $("plan-notes").value = plan.notes;
+  $("plan-to-ai").hidden = $("ai-dm").hidden || planEmpty(plan);
+}
+$("plan-npc-form").onsubmit = event => {
+  event.preventDefault();
+  const name = $("plan-npc-name").value.trim();
+  if (!name) return;
+  $("plan-npc-name").value = "";
+  savePlan({ ...readPlan(), npcs: [...readPlan().npcs, name] });
+};
+$("plan-fight-form").onsubmit = event => {
+  event.preventDefault();
+  const template = templateFrom($("plan-fight-enemy").value);
+  if (!template) { $("plan-status").textContent = "Pick an enemy for the fight."; $("plan-fight-enemy").focus(); return; }
+  const fight = { title: $("plan-fight-title").value, enemy: template.name, custom: $("plan-fight-enemy").value.startsWith("custom:"), count: $("plan-fight-count").value };
+  savePlan({ ...readPlan(), fights: [...readPlan().fights, fight] });
+  $("plan-fight-title").value = "";
+  $("plan-status").textContent = "Saved. Load it into the encounter when the fight starts.";
+};
+$("plan-notes").oninput = () => {
+  clearTimeout(planNotesTimer);
+  planNotesTimer = setTimeout(() => { storage.set(PLAN_KEY, JSON.stringify(cleanPlan({ ...readPlan(), notes: $("plan-notes").value }))); $("plan-to-ai").hidden = $("ai-dm").hidden || planEmpty(readPlan()); }, 400);
+};
+$("plan-to-ai").onclick = () => {
+  const plan = cleanPlan({ ...readPlan(), notes: $("plan-notes").value });
+  const next = withPlan($("ai-dm-notes").value, planBlock(plan, journal?.npcs));
+  if (next === null) { $("plan-status").textContent = "The AI DM's notes are full. Trim them first: your notes there are never cut to fit the plan."; return; }
+  $("ai-dm-notes").value = next;
+  $("ai-dm-notes").dispatchEvent(new Event("input"));
+  $("plan-status").textContent = "The AI DM will use this plan on its next turn. Players never see its notes." + (next.includes("…\n" + "── END OF PLAN ──") ? " It was cut short to fit." : "");
+};
+
 // One tap: the stock (or saved) stat block goes straight in, HP rolled for each.
 $("quick-enemy").onsubmit = event => {
   event.preventDefault();
@@ -10156,6 +10374,8 @@ function setHost(value) {
   $("history-editor").hidden = !isHost || !backend.saveHistory;
   $("tab-dm").hidden = !isHost;
   $("encounter").hidden = !isHost;
+  $("planner").hidden = !isHost || boardMode;
+  if (isHost) drawPlanner();
   const claudeDm = isHost && Boolean(state?.ai) && !ended && Boolean(backend.dmAsk);
   $("claude-enemies").hidden = !claudeDm;
   $("dm-assistant").hidden = !claudeDm;

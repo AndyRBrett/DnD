@@ -321,6 +321,61 @@ export function whisperFromAnswer(answer) {
 // Title", with an optional entrance line after it. The TV plays it as a title
 // card with a music sting (and reads it aloud like any update); the phones
 // show it as an ordinary story update.
+// ── Session planner: the DM's prep between game nights, kept on the DM's
+// phone (never posted, never in the journal players read): NPCs to bring on,
+// fights saved as a stock or saved enemy and a count, ready to load into the
+// encounter in one tap, and free notes. No Claude call. ──
+export const PLAN_NPCS = 12;
+export const PLAN_FIGHTS = 8;
+export const PLAN_NOTES = 3000;
+const planText = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max).trim();
+export function cleanPlan(data) {
+  const npcs = [...new Set((Array.isArray(data?.npcs) ? data.npcs : []).map(name => planText(name, 60)).filter(Boolean))].slice(-PLAN_NPCS);
+  const fights = (Array.isArray(data?.fights) ? data.fights : []).map(fight => ({
+    title: planText(fight?.title, 60),
+    enemy: planText(fight?.enemy, 60),
+    custom: fight?.custom === true,
+    count: Math.max(1, Math.min(30, Math.round(Number(fight?.count) || 1)))
+  })).filter(fight => fight.enemy).slice(-PLAN_FIGHTS);
+  const notes = String(data?.notes ?? "").slice(0, PLAN_NOTES);
+  return { npcs, fights, notes };
+}
+export const planEmpty = plan => !plan || (!plan.npcs?.length && !plan.fights?.length && !String(plan.notes ?? "").trim());
+export const fightLabel = fight => (fight.title ? fight.title + ": " : "") + fight.count + " × " + fight.enemy;
+// The plan as a block for the AI DM's adventure notes, between markers so a
+// newer plan replaces the older one and the DM's own notes stay as they are.
+// `known` is the journal's NPCs ({ name, where, note }), for a line each.
+export const PLAN_START = "── NEXT SESSION PLAN ──";
+export const PLAN_END = "── END OF PLAN ──";
+export function planBlock(plan, known = []) {
+  if (planEmpty(plan)) return "";
+  const byName = new Map((Array.isArray(known) ? known : []).map(npc => [String(npc?.name ?? "").toLowerCase(), npc]));
+  const npc = name => {
+    const entry = byName.get(name.toLowerCase());
+    const more = [entry?.where, entry?.note].filter(Boolean).join(": ");
+    return name + (more ? " (" + more + ")" : "");
+  };
+  return [PLAN_START,
+    plan.npcs.length ? "NPCs to feature: " + plan.npcs.map(npc).join("; ") : "",
+    plan.fights.length ? "Fights ready: " + plan.fights.map(fightLabel).join("; ") : "",
+    String(plan.notes ?? "").trim() ? "Notes: " + String(plan.notes).trim() : "",
+    PLAN_END].filter(Boolean).join("\n");
+}
+// The DM's own notes are never cut to make room: the plan's block is cut
+// instead (its end marker kept), and null means there's no room left at all.
+export function withPlan(notes, block, max = 3000) {
+  const text = String(notes ?? "");
+  const start = text.indexOf(PLAN_START);
+  const end = start < 0 ? -1 : text.indexOf(PLAN_END, start);
+  const rest = (start < 0 ? text : text.slice(0, start) + (end < 0 ? "" : text.slice(end + PLAN_END.length))).replace(/\n{3,}/g, "\n\n").trim();
+  if (!block) return rest;
+  const room = max - (rest ? rest.length + 2 : 0);
+  if (room < PLAN_START.length + PLAN_END.length + 40) return null;
+  const fitted = block.length <= room ? block
+    : block.slice(0, room - PLAN_END.length - 2).replace(/\s+\S*$/, "") + "…\n" + PLAN_END;
+  return fitted + (rest ? "\n\n" + rest : "");
+}
+
 export const BOSS = "👑 BOSS: ";
 const oneLine = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 export function bossScene({ name, title = "", line = "" } = {}) {
@@ -991,6 +1046,22 @@ export function quietFor(since, now = Date.now()) {
   return weeks < 9 ? weeks + " weeks ago" : "a while ago";
 }
 
+// The last-time card as lines for a picture to share (the group chat before
+// game night): the same shared story and journal lines, nothing more.
+export function recapLines(card, { title = "", party = [], when = "" } = {}) {
+  if (!card) return [];
+  const names = (Array.isArray(party) ? party : []).map(name => String(name ?? "").replace(/^The /, "").trim()).filter(Boolean);
+  return [
+    { kind: "kicker", text: "LAST TIME AT THE TABLE" + (when ? " · " + when.toUpperCase() : "") },
+    { kind: "title", text: String(title || "Our Campaign").trim() },
+    card.where ? { kind: "where", text: card.where } : null,
+    card.story ? { kind: "story", text: card.story } : null,
+    card.quest ? { kind: "item", text: "📜 Still open: " + card.quest.title + (card.quest.note ? ". " + card.quest.note : "") } : null,
+    card.npc ? { kind: "item", text: "🗣️ Talk to " + card.npc.name + (card.npc.where ? " (" + card.npc.where + ")" : "") } : null,
+    names.length ? { kind: "party", text: "The party: " + names.join(" · ") } : null
+  ].filter(Boolean);
+}
+
 // ── Right now: one line for a phone coming back to the table (a reload, the
 // connection back, or back from another app after a while). Whose turn it is
 // and what the table is waiting on, from the snapshot alone. Words only: it
@@ -1010,4 +1081,20 @@ export function rightNow({ fight = false, round = 0, turn = null, unrolled = [],
   const waits = rolls.length ? "Waiting on " + joinNames(rolls) + (more ? " and " + more + " more" : "") + "." : "";
   const calm = !fight && !rolls.length ? (me ? "No fight on, and nothing's waiting on you." : "No fight on, and no rolls are waiting.") : "";
   return [where, waits, calm].filter(Boolean).join(" ");
+}
+
+// ── First steps: a phone at its first table is walked through picking a
+// character, its first moves and how rolls work. `here` is the table's
+// presence list ({ character, seconds }, other phones seen in the last two
+// minutes); a character another phone is on reads as taken, never locked.
+export function seatsFor(party, here) {
+  const taken = new Set((Array.isArray(here) ? here : []).map(entry => Number(entry?.character)));
+  return (Array.isArray(party) ? party : []).map((member, index) => ({
+    index, name: String(member?.name ?? ""), role: String(member?.role ?? ""), taken: taken.has(index)
+  })).filter(seat => seat.name);
+}
+// Up to three ability names for "your first moves" ("Longbow — 1d8+3" → "Longbow").
+export function firstMoves(ready, max = 3) {
+  const names = (Array.isArray(ready) ? ready : []).map(move => String(move ?? "").split(" — ")[0].replace(/\s+/g, " ").trim()).filter(Boolean);
+  return [...new Set(names)].slice(0, max);
 }
