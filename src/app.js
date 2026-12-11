@@ -776,10 +776,26 @@ const SYNC_STALL = 9000;
 const SYNC_SLOW = 4000;
 let syncStarted = 0;
 let syncRun = 0;
+// Weak wifi and pockets: the every-1.5-seconds refresh (the "tick") eases off
+// after refreshes that failed in a row (3, 6, then every 10 seconds) and, on
+// a player's phone with the screen off or another app open, to every 6
+// seconds (its turn chime still comes, a few seconds later). Any other
+// refresh (after a post, back on the tab, the network back) goes at once,
+// and the first answer puts the tick back to 1.5 seconds.
+const SYNC_BACKOFF = [1500, 3000, 6000, 10000];
+const SYNC_POCKET = 6000;
+let syncFails = 0;
+let syncNext = 0;
+function syncDelay() {
+  const backoff = SYNC_BACKOFF[Math.min(syncFails, SYNC_BACKOFF.length - 1)];
+  return Math.max(backoff, document.hidden && !isHost && !boardMode ? SYNC_POCKET : 0);
+}
+const offlineText = () => navigator.onLine === false ? "OFFLINE" : "RECONNECTING";
 async function sync(force = false) {
   if (!room || ended || ($("table").hidden && !boardMode)) return;
+  if (force === "tick" && !syncing && Date.now() < syncNext) return;
   if (syncing && force !== true && Date.now() - syncStarted < SYNC_STALL) {
-    if (Date.now() - syncStarted > SYNC_SLOW) { $("connection").textContent = "RECONNECTING"; $("connection").classList.remove("is-role"); rejoining = true; }
+    if (Date.now() - syncStarted > SYNC_SLOW) { $("connection").textContent = offlineText(); $("connection").classList.remove("is-role"); rejoining = true; }
     return;
   }
   const run = ++syncRun;
@@ -788,6 +804,7 @@ async function sync(force = false) {
   try {
     const fresh = await backend.room(room);
     if (run !== syncRun) return;
+    syncFails = 0;
     applyRoom(fresh);
     cacheRoom(fresh);
     aiDmTick();
@@ -824,11 +841,12 @@ async function sync(force = false) {
       stopMic();
       showLobby("Sign in to join the table.");
     } else {
-      $("connection").textContent = "RECONNECTING"; $("connection").classList.remove("is-role");
+      syncFails += 1;
+      $("connection").textContent = offlineText(); $("connection").classList.remove("is-role");
       rejoining = true;
     }
   } finally {
-    if (run === syncRun) syncing = false;
+    if (run === syncRun) { syncing = false; syncNext = syncStarted + syncDelay() - 200; }
   }
 }
 
@@ -11377,7 +11395,7 @@ function enterRoom() {
   setHost(false);
   showCachedRoom();
   sync();
-  poll ??= setInterval(sync, 1500);
+  poll ??= setInterval(() => sync("tick"), 1500);
 }
 
 // ── Lobby and sign-in (hosted mode uses the UFC app's email-code login) ──
@@ -11760,7 +11778,13 @@ function returnToTable() {
 }
 // Back in the browser from another app, or the network came back: refresh now.
 window.addEventListener("focus", () => { if (!document.hidden) sync(true); });
-window.addEventListener("online", () => sync(true));
+window.addEventListener("online", () => { syncFails = 0; sync(true); });
+// No network at all: say so at once rather than after a refresh times out.
+window.addEventListener("offline", () => {
+  if (!room || ended) return;
+  $("connection").textContent = "OFFLINE"; $("connection").classList.remove("is-role");
+  rejoining = true;
+});
 
 // Back to the home screen (your tables, join by link). The table stays open;
 // "Tables you joined" (or your DM list) gets you straight back in.
