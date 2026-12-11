@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -4859,6 +4859,78 @@ function fillLastTime(card = lastTimeNow()) {
   set("last-time-npc", card.npc ? "🗣️ Talk to " + card.npc.name + (card.npc.where ? " (" + card.npc.where + ")" : "") + (card.npc.note ? ": " + card.npc.note : "") : "");
   $("last-time").hidden = false;
 }
+// 📸 The card as a picture (1080 × 1350, for a group chat): drawn on this
+// phone from the card's own lines, shared with the phone's share sheet where
+// it can take a file, saved as a download otherwise. No Claude call, no upload.
+function wrapLines(context, text, width) {
+  const lines = [];
+  let line = "";
+  for (const word of String(text).split(/\s+/)) {
+    const next = line ? line + " " + word : word;
+    if (line && context.measureText(next).width > width) { lines.push(line); line = word; } else line = next;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+function recapPicture(lines) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1080; canvas.height = 1350;
+  const context = canvas.getContext("2d");
+  const fill = context.createLinearGradient(0, 0, 0, canvas.height);
+  fill.addColorStop(0, "#17191e"); fill.addColorStop(1, "#0b0c0f");
+  context.fillStyle = fill; context.fillRect(0, 0, canvas.width, canvas.height);
+  context.strokeStyle = "rgba(201,168,76,.55)"; context.lineWidth = 4;
+  context.strokeRect(36, 36, canvas.width - 72, canvas.height - 72);
+  const styles = {
+    kicker: ["600 30px 'Barlow Condensed', sans-serif", "#c9a84c", 44, 26],
+    title: ["700 76px Georgia, 'Times New Roman', serif", "#f2f3f5", 86, 30],
+    where: ["700 40px 'Barlow', sans-serif", "#c9a84c", 52, 26],
+    story: ["italic 40px Georgia, 'Times New Roman', serif", "#e3e5e9", 56, 34],
+    item: ["500 36px 'Barlow', sans-serif", "#f2f3f5", 48, 22],
+    party: ["600 32px 'Barlow Condensed', sans-serif", "#a7acb6", 42, 0]
+  };
+  const left = 96, width = canvas.width - left * 2, bottom = canvas.height - 170;
+  let y = 150;
+  for (const line of lines) {
+    const [font, color, height, gap] = styles[line.kind] ?? styles.item;
+    context.font = font; context.fillStyle = color;
+    let rows = wrapLines(context, line.text, width);
+    const room = Math.max(1, Math.floor((bottom - y) / height));
+    if (rows.length > room) rows = [...rows.slice(0, room - 1), rows[room - 1].replace(/\s*\S*$/, "") + "…"];
+    for (const row of rows) { context.fillText(row, left, y); y += height; }
+    y += gap;
+    if (y > bottom) break;
+  }
+  context.font = "600 30px 'Barlow Condensed', sans-serif"; context.fillStyle = "#c9a84c";
+  context.fillText("🎲 D&D TABLE LIVE", left, canvas.height - 96);
+  return canvas;
+}
+$("last-time-share").onclick = async () => {
+  const card = lastTimeShown ? lastTimeNow() : null;
+  if (!card) return;
+  $("last-time-share").disabled = true;
+  try {
+    await document.fonts?.ready;
+    const lines = recapLines(card, { title: $("table-title").textContent, party: state.party.map(member => member.name), when: quietFor(lastTimeShown.since) });
+    const blob = await new Promise(resolve => recapPicture(lines).toBlob(resolve, "image/png"));
+    if (!blob) throw new Error("This browser couldn't draw the picture.");
+    const file = new File([blob], "last-time-at-the-table.png", { type: "image/png" });
+    if (navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: "Last time at the table" }); $("last-time-status").textContent = ""; return; }
+      catch (error) { if (error.name === "AbortError") return; }
+    }
+    const link = element("a", "", "");
+    link.href = URL.createObjectURL(blob);
+    link.download = file.name;
+    document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    $("last-time-status").textContent = "Saved the picture to your downloads.";
+  } catch (error) {
+    $("last-time-status").textContent = error.message;
+  } finally {
+    $("last-time-share").disabled = false;
+  }
+};
 $("last-time-done").onclick = () => {
   $("last-time").hidden = true;
   if (!lastTimeShown) return;
