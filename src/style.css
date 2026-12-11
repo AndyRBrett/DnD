@@ -479,6 +479,15 @@ button.is-armed{background:var(--red-dim);border:1px solid var(--red-border);col
 .dm-jump .chip.is-here{border-color:var(--gold);background:var(--gold-dim);color:var(--text)}
 [data-panel="dm"] > .card,[data-panel="dm"] .fold,.dm-group{scroll-margin-top:120px}
 .dm-group{margin-top:18px}
+.planner .pick-list{display:flex;flex-wrap:wrap;gap:8px}
+.planner .chip.is-on{border-color:var(--gold);background:var(--gold-dim);color:var(--text)}
+.plan-row,.plan-fight-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.plan-row input,.plan-fight-form input:first-child{flex:1 1 180px}
+.plan-fight-form select{flex:1 1 160px}
+.plan-fight-form input[type=number]{width:72px}
+.plan-fights{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.plan-fight{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;border-radius:10px;border:1px solid var(--border2)}
+.plan-fight span{flex:1 1 100%}
 .dm-group-title{margin:0}
 .ai-dm-log{margin:0;padding-left:18px;display:grid;gap:4px}
 .dm-idea{border-left:3px solid var(--gold);padding:4px 0 4px 12px}
