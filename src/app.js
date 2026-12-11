@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -953,6 +953,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   step(() => { if (!boardMode && !cached) catchUp(fresh); });
   step(() => { if (!boardMode && !cached) drawLastTime(); });
   step(() => { if (!cached) drawNextNote(); });
+  step(() => { if (!cached) drawHeroCard(); });
   if (scenesChanged) {
     step(() => popMyAwards(previous, cached || previousCached));
     step(() => popMyInspiration(previous, cached || previousCached));
@@ -1251,7 +1252,7 @@ $("cancel").onclick = () => {
   $("cancel").hidden = true;
   $("publish").textContent = "Publish update";
 };
-$("character").onchange = () => { showOptions(); sayHere(); drawFirstSteps(); drawInventory(); drawSideQuest(); loadSideQuest(); if (state && !isHost) renderStory(); }; // a split party: each character has its own scene
+$("character").onchange = () => { showOptions(); sayHere(); drawFirstSteps(); drawHeroCard(); drawInventory(); drawSideQuest(); loadSideQuest(); if (state && !isHost) renderStory(); }; // a split party: each character has its own scene
 $("ask-claude").onclick = () => askClaude();
 async function copyForChat(wholeParty) {
   const character = selectedCharacter();
@@ -5012,6 +5013,43 @@ $("last-time-share").onclick = async () => {
     $("last-time-status").textContent = error.message;
   } finally {
     $("last-time-share").disabled = false;
+  }
+};
+// 🛡️ Hero card: the character this phone plays, as a picture (the recap
+// picture's canvas), shared with the share sheet or saved as a download.
+async function sharePicture(canvas, fileName, title) {
+  await document.fonts?.ready;
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("This browser couldn't draw the picture.");
+  const file = new File([blob], fileName, { type: "image/png" });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title }); return "shared"; }
+    catch (error) { if (error.name === "AbortError") return "cancelled"; }
+  }
+  const link = element("a", "", "");
+  link.href = URL.createObjectURL(blob);
+  link.download = file.name;
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  return "saved";
+}
+const heroMember = () => state?.party?.[Number($("character").value)] ?? null;
+function drawHeroCard() {
+  $("hero-card").hidden = boardMode || !state || !playsHere() || !heroMember();
+}
+$("hero-card-share").onclick = async () => {
+  const member = heroMember();
+  if (!member) return;
+  $("hero-card-share").disabled = true;
+  $("hero-card-status").textContent = "";
+  try {
+    const lines = heroCardLines(member, { title: $("table-title").textContent, hall: journal?.hall });
+    const done = await sharePicture(recapPicture(lines), String(member.name).replace(/^The /, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() + "-hero-card.png", member.name);
+    if (done === "saved") $("hero-card-status").textContent = "Saved the picture to your downloads.";
+  } catch (error) {
+    $("hero-card-status").textContent = error.message;
+  } finally {
+    $("hero-card-share").disabled = false;
   }
 };
 // 📝 The player's own note for next session: this phone's storage only. Both

@@ -1,7 +1,7 @@
 // Game-night moments for the TV board and the phones: crit and fumble
 // cinematics, loot reveals and the awards ceremony. Pure helpers (no DOM), so
 // tests can check them; app.js draws them.
-import { boardMoment, parseHitReport, sceneAudience } from "./encounter.js";
+import { boardMoment, parseHitReport, sceneAudience, cleanHall, HALL_BADGES } from "./encounter.js";
 
 const short = name => String(name ?? "").replace(/^The /, "").trim();
 // A small stable hash, so every screen picks the same line for the same roll.
@@ -1060,6 +1060,44 @@ export function recapLines(card, { title = "", party = [], when = "" } = {}) {
     card.npc ? { kind: "item", text: "🗣️ Talk to " + card.npc.name + (card.npc.where ? " (" + card.npc.where + ")" : "") } : null,
     names.length ? { kind: "party", text: "The party: " + names.join(" · ") } : null
   ].filter(Boolean);
+}
+
+// ── 🛡️ Hero card: one character as a picture for the group chat, drawn on
+// the phone with the recap picture's canvas. From the sheet the table already
+// shows (name, the role line's first three parts, up to three signature
+// moves) and the Hall of Heroes' lifetime numbers and badges. No Claude call,
+// no upload, nothing private: never secrets, whispers or notes.
+const heroKey = name => String(name ?? "").replace(/^The /, "").trim().toLowerCase();
+export function heroMoves(moves, count = 3) {
+  const names = [];
+  const rows = String(moves ?? "").split("\n").map(line => line.match(/^\s*([a-z]+)\s*\|\s*(.+)$/i)).filter(Boolean);
+  const rank = kind => ["combat", "danger", "aid"].indexOf(kind.toLowerCase());
+  for (const match of rows.filter(row => rank(row[1]) >= 0).sort((a, b) => rank(a[1]) - rank(b[1]))) {
+    const name = match[2].split(/\s+[—–-]\s+/)[0].replace(/\s*\(.*?\)\s*/g, " ").trim();
+    for (const part of name.split(/\s*,\s*/)) if (part && part.length <= 40 && !names.some(seen => seen.toLowerCase() === part.toLowerCase())) names.push(part);
+    if (names.length >= count) break;
+  }
+  return names.slice(0, count);
+}
+export function heroCardLines(member, { title = "", hall = null } = {}) {
+  const name = String(member?.name ?? "").trim();
+  if (!name) return [];
+  const role = String(member?.role ?? "").split(" · ").map(part => part.trim()).filter(Boolean).slice(0, 3).join(" · ");
+  const lines = [
+    { kind: "kicker", text: "HERO OF " + String(title || "Our Campaign").trim().toUpperCase() },
+    { kind: "title", text: name },
+    role ? { kind: "where", text: role } : null
+  ];
+  const moves = heroMoves(member?.moves);
+  if (moves.length) lines.push({ kind: "item", text: "⚔️ Signature: " + moves.join(" · ") });
+  const heroes = cleanHall(hall)?.heroes ?? {};
+  const row = Object.entries(heroes).find(([known]) => heroKey(known) === heroKey(name))?.[1];
+  if (row && row.nights) {
+    lines.push({ kind: "story", text: row.nights + (row.nights === 1 ? " game night · " : " game nights · ") + row.nat20 + " nat 20s · " + row.dealt + " damage dealt" + (row.healed ? " · " + row.healed + " healed" : "") + (row.mvp ? " · " + row.mvp + "× MVP" : "") });
+    const badges = row.badges.map(id => HALL_BADGES.find(badge => badge.id === id)).filter(Boolean);
+    for (const badge of badges.slice(0, 4)) lines.push({ kind: "item", text: badge.icon + " " + badge.name });
+  }
+  return lines.filter(Boolean);
 }
 
 // ── 📝 Next session note (Dot's idea): one private line a player keeps for
