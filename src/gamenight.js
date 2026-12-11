@@ -991,6 +991,22 @@ export function quietFor(since, now = Date.now()) {
   return weeks < 9 ? weeks + " weeks ago" : "a while ago";
 }
 
+// The last-time card as lines for a picture to share (the group chat before
+// game night): the same shared story and journal lines, nothing more.
+export function recapLines(card, { title = "", party = [], when = "" } = {}) {
+  if (!card) return [];
+  const names = (Array.isArray(party) ? party : []).map(name => String(name ?? "").replace(/^The /, "").trim()).filter(Boolean);
+  return [
+    { kind: "kicker", text: "LAST TIME AT THE TABLE" + (when ? " · " + when.toUpperCase() : "") },
+    { kind: "title", text: String(title || "Our Campaign").trim() },
+    card.where ? { kind: "where", text: card.where } : null,
+    card.story ? { kind: "story", text: card.story } : null,
+    card.quest ? { kind: "item", text: "📜 Still open: " + card.quest.title + (card.quest.note ? ". " + card.quest.note : "") } : null,
+    card.npc ? { kind: "item", text: "🗣️ Talk to " + card.npc.name + (card.npc.where ? " (" + card.npc.where + ")" : "") } : null,
+    names.length ? { kind: "party", text: "The party: " + names.join(" · ") } : null
+  ].filter(Boolean);
+}
+
 // ── Right now: one line for a phone coming back to the table (a reload, the
 // connection back, or back from another app after a while). Whose turn it is
 // and what the table is waiting on, from the snapshot alone. Words only: it
