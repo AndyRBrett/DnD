@@ -1,7 +1,7 @@
 // Game-night moments for the TV board and the phones: crit and fumble
 // cinematics, loot reveals and the awards ceremony. Pure helpers (no DOM), so
 // tests can check them; app.js draws them.
-import { boardMoment, parseHitReport } from "./encounter.js";
+import { boardMoment, parseHitReport, sceneAudience } from "./encounter.js";
 
 const short = name => String(name ?? "").replace(/^The /, "").trim();
 // A small stable hash, so every screen picks the same line for the same roll.
@@ -982,6 +982,86 @@ export function skyChapter(before, after) {
   return { time: after, title: SKY_CARDS[after] };
 }
 
+// ── Last time at the table: a card for the first look at a table that has
+// been quiet for a while (a new game night, or a player who missed one).
+// Where the story left off, one quest still open and who to talk to next,
+// built only from what everyone already shares: the story posts every phone
+// sees and the journal. A "🔒 To:" update (a split party's private line) is
+// never read, and neither is anything only the DM keeps; no Claude call.
+export const LAST_TIME_QUIET = 6 * 60 * 60 * 1000; // ms since the newest post
+const LAST_TIME_STORY = 240;
+const MACHINE_POST = /^\p{Extended_Pictographic}/u; // boss, shop, vote, chapter and the like start with one
+const clip = (text, max) => {
+  const flat = String(text ?? "").replace(/\s+/g, " ").trim();
+  return flat.length > max ? flat.slice(0, max).replace(/\s+\S*$/, "") + "…" : flat;
+};
+const nameKey = name => String(name ?? "").toLowerCase().replace(/^the\s+/, "").replace(/\s+/g, " ").trim();
+const mentions = (text, name) => {
+  const key = nameKey(name);
+  if (key.length < 3) return false;
+  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp("(^|[^\\p{L}\\p{N}])" + escaped + "($|[^\\p{L}\\p{N}])", "u").test(String(text ?? "").toLowerCase().replace(/\s+/g, " "));
+};
+export function storyLeftOff(scenes) {
+  for (const scene of [...(Array.isArray(scenes) ? scenes : [])].reverse()) {
+    const text = String(scene?.text ?? "").replace(/^PRACTICE TABLE:[^\n]*\n+/, "").trim();
+    if (!text || sceneAudience(scene?.text) || MACHINE_POST.test(text)) continue;
+    return { id: scene.id, text: clip(text, LAST_TIME_STORY) };
+  }
+  return null;
+}
+export function lastTime({ scenes = [], journal = null, chapter = null, place = null, now = Date.now() } = {}) {
+  const list = Array.isArray(scenes) ? scenes : [];
+  const newest = list.at(-1);
+  const at = Number(newest?.created) || 0;
+  if (!newest || !at || now - at < LAST_TIME_QUIET) return null;
+  const story = storyLeftOff(list);
+  const quests = Array.isArray(journal?.quests) ? journal.quests : [];
+  const npcs = Array.isArray(journal?.npcs) ? journal.npcs : [];
+  const open = [...quests].reverse().find(entry => entry?.title && entry.done !== true) ?? null;
+  // Who next: someone at the place the story is in, then someone the open
+  // quest names, then someone the last story post names, then the newest.
+  const here = place?.name ? npcs.find(npc => npc?.where && (mentions(npc.where, place.name) || mentions(place.name, npc.where))) : null;
+  const named = text => npcs.find(npc => mentions(text, npc?.name));
+  const npc = here ?? (open ? named(open.title + " " + (open.note ?? "")) : null) ?? (story ? named(story.text) : null) ?? npcs.at(-1) ?? null;
+  const where = chapter?.title ? "🎬 " + chapter.title + (place?.name ? " · " + place.name : "") : place?.name ? "📍 " + place.name : "";
+  const card = {
+    id: String(newest.id ?? ""),
+    since: at,
+    where,
+    story: story?.text ?? "",
+    quest: open ? { title: open.title, note: clip(open.note, 160) } : null,
+    npc: npc ? { name: npc.name, where: clip(npc.where, 80), note: clip(npc.note, 140) } : null
+  };
+  return card.where || card.story || card.quest || card.npc ? card : null;
+}
+// "3 days ago", "last night": how long the table has been quiet, in words.
+export function quietFor(since, now = Date.now()) {
+  const hours = Math.max(0, (now - Number(since)) / 3600000);
+  if (hours < 20) return "earlier today";
+  const days = Math.round(hours / 24);
+  if (days <= 1) return "yesterday";
+  if (days < 14) return days + " days ago";
+  const weeks = Math.round(days / 7);
+  return weeks < 9 ? weeks + " weeks ago" : "a while ago";
+}
+
+// The last-time card as lines for a picture to share (the group chat before
+// game night): the same shared story and journal lines, nothing more.
+export function recapLines(card, { title = "", party = [], when = "" } = {}) {
+  if (!card) return [];
+  const names = (Array.isArray(party) ? party : []).map(name => String(name ?? "").replace(/^The /, "").trim()).filter(Boolean);
+  return [
+    { kind: "kicker", text: "LAST TIME AT THE TABLE" + (when ? " · " + when.toUpperCase() : "") },
+    { kind: "title", text: String(title || "Our Campaign").trim() },
+    card.where ? { kind: "where", text: card.where } : null,
+    card.story ? { kind: "story", text: card.story } : null,
+    card.quest ? { kind: "item", text: "📜 Still open: " + card.quest.title + (card.quest.note ? ". " + card.quest.note : "") } : null,
+    card.npc ? { kind: "item", text: "🗣️ Talk to " + card.npc.name + (card.npc.where ? " (" + card.npc.where + ")" : "") } : null,
+    names.length ? { kind: "party", text: "The party: " + names.join(" · ") } : null
+  ].filter(Boolean);
+}
+
 // ── Right now: one line for a phone coming back to the table (a reload, the
 // connection back, or back from another app after a while). Whose turn it is
 // and what the table is waiting on, from the snapshot alone. Words only: it
@@ -1001,4 +1081,20 @@ export function rightNow({ fight = false, round = 0, turn = null, unrolled = [],
   const waits = rolls.length ? "Waiting on " + joinNames(rolls) + (more ? " and " + more + " more" : "") + "." : "";
   const calm = !fight && !rolls.length ? (me ? "No fight on, and nothing's waiting on you." : "No fight on, and no rolls are waiting.") : "";
   return [where, waits, calm].filter(Boolean).join(" ");
+}
+
+// ── First steps: a phone at its first table is walked through picking a
+// character, its first moves and how rolls work. `here` is the table's
+// presence list ({ character, seconds }, other phones seen in the last two
+// minutes); a character another phone is on reads as taken, never locked.
+export function seatsFor(party, here) {
+  const taken = new Set((Array.isArray(here) ? here : []).map(entry => Number(entry?.character)));
+  return (Array.isArray(party) ? party : []).map((member, index) => ({
+    index, name: String(member?.name ?? ""), role: String(member?.role ?? ""), taken: taken.has(index)
+  })).filter(seat => seat.name);
+}
+// Up to three ability names for "your first moves" ("Longbow — 1d8+3" → "Longbow").
+export function firstMoves(ready, max = 3) {
+  const names = (Array.isArray(ready) ? ready : []).map(move => String(move ?? "").split(" — ")[0].replace(/\s+/g, " ").trim()).filter(Boolean);
+  return [...new Set(names)].slice(0, max);
 }
