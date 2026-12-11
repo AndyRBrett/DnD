@@ -645,6 +645,9 @@
           <button type="button" class="chip" data-jump="dm-assistant">Assistant</button>
           <button type="button" class="chip" data-jump="host">Mic</button>
           <button type="button" class="chip" data-jump="roll-ask-tool">Roll request</button>
+          <button type="button" class="chip" data-jump="dm-show">Show the table</button>
+          <button type="button" class="chip" data-jump="dm-scene">Scenes</button>
+          <button type="button" class="chip" data-jump="dm-players">Players</button>
           <button type="button" class="chip" data-jump="party-hp">Party HP</button>
           <button type="button" class="chip" data-jump="encounter">Encounter</button>
           <button type="button" class="chip" data-jump="party-editor">Sheets</button>
@@ -770,188 +773,6 @@
           <button id="mic" class="cta" type="button">Start listening</button>
           <p id="mic-status" role="status">Set the phone or mic close to the DM. Keep this page open and in front while listening; the screen stays on.</p>
           <div id="scene-to-note" class="scene-to-note" role="status" hidden></div>
-          <details id="handout" class="fold">
-            <summary>🖼️ Show a picture</summary>
-            <form id="handout-form" class="handout-form">
-              <input id="handout-url" type="url" inputmode="url" placeholder="https:// link to an image (a map, a portrait, a letter)" aria-label="Image link" required>
-              <input id="handout-caption" maxlength="200" placeholder="Caption (optional)" aria-label="Caption">
-              <button type="submit" class="ghost">Show it to the table</button>
-              <p id="handout-status" class="fineprint" role="status">It shows on every phone and the TV board. Use an image link that starts with https://.</p>
-            </form>
-          </details>
-          <details id="recap" class="fold">
-            <summary>🎬 "Previously on…"</summary>
-            <p class="fineprint">Open the night with a recap of last time, written from the campaign history. Edit it, then post it: the TV board shows it as a title card and reads it aloud when its voice is on.</p>
-            <textarea id="recap-text" rows="5" maxlength="1400" aria-label="Previously on recap" placeholder="Tap Write it, or type what happened last time."></textarea>
-            <div class="controls"><button id="recap-write" class="ghost" type="button">Write it from the history</button><button id="recap-post" class="secondary" type="button">Show it to the table</button></div>
-            <p id="recap-status" class="fineprint" role="status"></p>
-          </details>
-          <details id="loot" class="fold">
-            <summary>🎁 Give loot</summary>
-            <p class="fineprint">It goes on the character's sheet, and the TV board opens it like a chest, with a glow for how rare it is.</p>
-            <form id="loot-form" class="handout-form">
-              <select id="loot-to" aria-label="Who gets it" required></select>
-              <input id="loot-item" maxlength="60" placeholder="Item (Flame Tongue, 38 gold pieces)" aria-label="Item" required>
-              <input id="loot-detail" maxlength="180" placeholder="What it does (optional)" aria-label="What it does">
-              <select id="loot-rarity" aria-label="How rare"></select>
-              <button type="submit" class="ghost">Give it</button>
-              <p id="loot-status" class="fineprint" role="status"></p>
-            </form>
-          </details>
-          <details id="whisper" class="fold">
-            <summary>🤫 Whisper to one player</summary>
-            <p class="fineprint">A private note or vision that only that player's phone shows. It never goes on the TV or in the story.</p>
-            <form id="whisper-form" class="handout-form">
-              <select id="whisper-to" aria-label="Who it's for" required></select>
-              <textarea id="whisper-text" rows="3" maxlength="600" placeholder="You notice the innkeeper slip a folded note under the bar…" aria-label="The whisper"></textarea>
-              <button type="button" id="whisper-draft" class="ghost" hidden>✨ Draft a vision with Claude</button>
-              <button type="submit" class="cta">Send secretly</button>
-              <p id="whisper-status" class="fineprint" role="status"></p>
-            </form>
-            <ul id="whisper-sent" class="feed" aria-label="Whispers sent"></ul>
-          </details>
-          <details id="cinematics" class="fold">
-            <summary>🎲 Natural 20s and 1s</summary>
-            <p class="fineprint">The TV board plays a big moment for every natural 20, critical hit and natural 1, with a line of narration.</p>
-            <label class="check"><input type="checkbox" id="flourish-on"> Claude writes the line (one short call each, up to 12 a table, counted with your DM tools)</label>
-            <p id="flourish-status" class="fineprint" role="status"></p>
-          </details>
-          <details id="boss" class="fold">
-            <summary>👑 Boss entrance</summary>
-            <p class="fineprint">A walkout for your big bad: the TV dims, a music sting plays, and their name slams in with a title. It's posted as an update, so every phone sees it and the TV reads it aloud.</p>
-            <form id="boss-form" class="handout-form">
-              <input id="boss-name" list="boss-names" maxlength="60" placeholder="Who (Vexra, the red dragon)" aria-label="The boss" required>
-              <datalist id="boss-names"></datalist>
-              <div class="boss-title-row"><input id="boss-title" maxlength="80" placeholder="Title (the Hollow Queen)" aria-label="Their title"><button type="button" id="boss-title-pick" class="ghost" aria-label="Pick a title">🎲 Title</button></div>
-              <textarea id="boss-line" rows="2" maxlength="600" placeholder="Their entrance (optional): the torches gutter as she steps through the smoke…" aria-label="Their entrance"></textarea>
-              <label class="check"><input type="checkbox" id="boss-auto" checked> When the AI DM brings in a boss, play this by itself</label>
-              <button type="submit" class="cta">👑 Play the entrance on the TV</button>
-              <p id="boss-status" class="fineprint" role="status"></p>
-            </form>
-          </details>
-          <details id="shop" class="fold">
-            <summary>🛒 Haggling merchant</summary>
-            <p class="fineprint">Open a stall and let the players haggle out loud. Each pitch is a Charisma roll (Persuasion, Deception or Intimidation): a good roll knocks the price down, a bad one pushes it up, and after three bad pitches the price is final. The merchant answers in their own voice, and the price tag shows on the TV.</p>
-            <form id="shop-form" class="handout-form">
-              <div class="boss-title-row"><input id="shop-name" maxlength="60" placeholder="Merchant (Grimble Featherwick)" aria-label="The merchant"><button type="button" id="shop-name-pick" class="ghost" aria-label="Pick a name">🎲 Name</button></div>
-              <select id="shop-mood" aria-label="The merchant's mood"></select>
-              <div class="boss-title-row"><input id="shop-item" maxlength="60" placeholder="Item (Flame Tongue)" aria-label="The item" required><input id="shop-price" type="number" min="1" max="1000000" inputmode="numeric" placeholder="List price (gp)" aria-label="List price in gold" required></div>
-              <button type="submit" class="cta">🛒 Open the stall</button>
-            </form>
-            <div id="shop-haggle" class="handout-form" hidden>
-              <p id="shop-deal" class="shop-deal"></p>
-              <select id="shop-who" aria-label="Who's haggling"></select>
-              <input id="shop-pitch" maxlength="200" placeholder="Their pitch (optional): we're heroes of the realm!" aria-label="Their pitch">
-              <div class="boss-title-row"><input id="shop-roll" type="number" min="-10" max="60" inputmode="numeric" placeholder="Roll total" aria-label="Their Charisma roll total"><input id="shop-nat" type="number" min="1" max="20" inputmode="numeric" placeholder="d20" aria-label="The d20 they rolled"></div>
-              <p class="fineprint">The roll fills in from their newest Persuasion, Deception or Intimidation roll.</p>
-              <div class="controls"><button id="shop-go" type="button" class="cta">💬 Haggle</button><button id="shop-sold" type="button" class="ghost">🤝 Deal</button><button id="shop-close" type="button" class="quiet">Close the stall</button></div>
-            </div>
-            <label class="check"><input type="checkbox" id="shop-ai" checked> Let Claude voice the merchant (built-in lines when off)</label>
-            <p id="shop-status" class="fineprint" role="status"></p>
-          </details>
-          <details id="npc" class="fold">
-            <summary>🗣️ Talk to an NPC</summary>
-            <p class="fineprint">A player talks to an NPC out loud and the NPC answers in character, in their own voice on the TV. Pick the NPC and who's talking, tap Talk and let them speak (or type what they say). The NPC remembers the last few lines of the talk.</p>
-            <form id="npc-form" class="handout-form">
-              <input id="npc-name" list="npc-known" maxlength="60" placeholder="NPC (Mira the innkeeper)" aria-label="The NPC" required autocomplete="off"><datalist id="npc-known"></datalist>
-              <input id="npc-who" maxlength="160" placeholder="Who they are (optional): nervous, hiding a smuggler in the cellar" aria-label="Who the NPC is">
-              <select id="npc-speaker" aria-label="Who's talking"></select>
-              <textarea id="npc-said" maxlength="300" rows="2" placeholder="What they say to the NPC" aria-label="What the player says"></textarea>
-              <div class="controls"><button type="button" id="npc-mic" class="ghost">🎙️ Talk</button><button type="submit" id="npc-go" class="cta">💬 Hear the answer</button><button type="button" id="npc-forget" class="quiet">Start over</button></div>
-            </form>
-            <p id="npc-status" class="fineprint" role="status"></p>
-          </details>
-          <details id="vote" class="fold">
-            <summary>⭐ Inspiration vote</summary>
-            <p class="fineprint">The table votes on their phones for who had the best moment. The most votes earn Inspiration (advantage on one roll of their choice); a tie means they all earn it. Ballots are secret, and Fan Favorite joins tonight's awards.</p>
-            <form id="vote-form" class="handout-form">
-              <input id="vote-question" maxlength="120" placeholder="Who had the best moment? (or ask your own)" aria-label="What the table votes on">
-              <div class="controls"><button type="submit" class="cta">⭐ Start the vote</button></div>
-            </form>
-            <div id="vote-live" class="handout-form" hidden>
-              <p id="vote-now" class="shop-deal"></p>
-              <div class="controls"><button id="vote-close" type="button" class="cta">⭐ Close the vote and award it</button></div>
-            </div>
-            <p id="vote-status" class="fineprint" role="status"></p>
-          </details>
-          <details id="tavern" class="fold">
-            <summary>🍺 Tavern games</summary>
-            <p class="fineprint">A quick game between scenes, played on everyone's phone: arm wrestling (Athletics), a drinking contest (Constitution save) or liar's dice (five dice only you see, and a bluff sold with Deception). The TV shows the pot and every score. At last call the winner takes the pot and the gold goes on the sheets.</p>
-            <form id="tavern-form" class="handout-form">
-              <select id="tavern-game" aria-label="Which game">
-                <option value="arm">💪 Arm wrestling</option>
-                <option value="drink">🍻 Drinking contest</option>
-                <option value="liar">🎲 Liar's dice</option>
-              </select>
-              <label class="fineprint" for="tavern-stake">Gold a head (0 to 50, 0 for bragging rights)</label>
-              <input id="tavern-stake" type="number" min="0" max="50" step="1" value="10" inputmode="numeric">
-              <div class="controls"><button type="submit" class="cta">🍺 Start the game</button></div>
-            </form>
-            <div id="tavern-live" class="handout-form" hidden>
-              <p id="tavern-now" class="shop-deal"></p>
-              <div class="controls"><button id="tavern-close" type="button" class="cta">🍺 Last call: pay the winner</button></div>
-            </div>
-            <p id="tavern-status" class="fineprint" role="status"></p>
-          </details>
-          <details id="riddle" class="fold">
-            <summary>🚪 Riddle door</summary>
-            <p class="fineprint">A riddle on the TV that fits the scene, with hints that drop on a timer and a countdown to the next one. Say "they solved it" and the door swings open.</p>
-            <form id="riddle-form" class="handout-form">
-              <input id="riddle-idea" maxlength="300" placeholder="What it guards (optional): a dwarven vault door, the answer should be 'forge'" aria-label="What the riddle is about">
-              <select id="riddle-every" aria-label="How often a hint comes">
-                <option value="1">A hint every minute</option>
-                <option value="2" selected>A hint every 2 minutes</option>
-                <option value="3">A hint every 3 minutes</option>
-                <option value="0">I'll give the hints</option>
-              </select>
-              <div class="controls"><button type="submit" class="cta">🚪 Make a riddle</button><button type="button" id="riddle-builtin" class="ghost">📜 Use a classic</button></div>
-            </form>
-            <div id="riddle-draft" class="handout-form" hidden>
-              <textarea id="riddle-text" rows="4" maxlength="500" aria-label="The riddle"></textarea>
-              <input id="riddle-answer" maxlength="60" aria-label="The answer (only on your phone)" placeholder="Answer">
-              <textarea id="riddle-hints" rows="3" maxlength="600" aria-label="Hints, one per line" placeholder="Hints, one per line"></textarea>
-              <button id="riddle-post" type="button" class="cta">🚪 Put it on the TV</button>
-            </div>
-            <div id="riddle-live" class="handout-form" hidden>
-              <p id="riddle-now" class="shop-deal"></p>
-              <div class="controls"><button id="riddle-hint" type="button" class="ghost">💡 Give a hint now</button><button id="riddle-solved" type="button" class="cta">🎉 They solved it</button><button id="riddle-reveal" type="button" class="quiet">Reveal the answer</button></div>
-            </div>
-            <p id="riddle-status" class="fineprint" role="status"></p>
-          </details>
-          <details id="chapter" class="fold">
-            <summary>🎬 Start a new chapter</summary>
-            <p class="fineprint">A title card on the TV, letterboxed like a film, and a divider in everyone's story. For when the party reaches somewhere new or the night moves on.</p>
-            <input id="chapter-title" maxlength="80" placeholder="Chapter title: The Drowned Bell" aria-label="Chapter title">
-            <input id="chapter-line" maxlength="160" placeholder="A line under it (optional): Three days north, where the fog never lifts" aria-label="A line under the title (optional)">
-            <div class="controls"><button id="chapter-post" type="button" class="cta">🎬 Roll the title card</button></div>
-            <p id="chapter-status" class="fineprint" role="status"></p>
-          </details>
-          <details id="ballad" class="fold">
-            <summary>🎶 The bard's ballad</summary>
-            <p class="fineprint">At the end of the night: a short song about the session's best moments, shown line by line on the TV and read aloud in the narrator's voice. Read it over and change anything before it plays.</p>
-            <input id="ballad-idea" maxlength="300" placeholder="Anything to sing about (optional): Mira's leap off the bridge" aria-label="What to sing about">
-            <div class="controls"><button id="ballad-write" type="button" class="cta">🎶 Write the ballad</button></div>
-            <div id="ballad-draft" class="handout-form" hidden>
-              <input id="ballad-title" maxlength="80" aria-label="The ballad's title">
-              <textarea id="ballad-lines" rows="10" maxlength="1400" aria-label="The ballad, one line per line"></textarea>
-              <button id="ballad-post" type="button" class="cta">🎶 Sing it on the TV</button>
-            </div>
-            <p id="ballad-status" class="fineprint" role="status"></p>
-          </details>
-          <details id="manual-controls" class="fold">
-            <summary>Transcript and manual updates</summary>
-            <label class="check"><input type="checkbox" id="auto" checked> Publish automatically</label>
-            <div id="scene-to" class="chips scene-to" role="group" aria-label="Who this update is for"></div>
-            <textarea id="draft" rows="3" maxlength="1500" aria-label="Scene update" placeholder="Live transcript or a quick scene update"></textarea>
-            <div class="controls"><button id="publish" class="ghost" type="button">Publish update</button><button id="cancel" class="quiet" type="button" hidden>Cancel edit</button></div>
-            <details id="speech-fixes" class="fold">
-              <summary>Speech fixes</summary>
-              <p class="fineprint">Names the mic keeps mishearing, fixed in each update before it posts. One per line: <em>heard → meant</em> (or <em>heard -&gt; meant</em>, or <em>heard = meant</em>). Whole words only, any case. Kept on this phone.</p>
-              <textarea id="speech-fixes-text" rows="6" aria-label="Speech fixes, one per line: heard → meant"></textarea>
-              <div class="controls"><button id="speech-fixes-reset" class="quiet" type="button">Reset to the defaults</button></div>
-              <p id="speech-fixes-status" class="fineprint" role="status"></p>
-            </details>
-          </details>
           <details id="narrate" class="fold" hidden>
             <summary>To narrate <span id="narrate-count" class="pill-label"></span></summary>
             <p class="fineprint">What the app resolved for you (hits applied, saves rolled). Tap a line to add it to your update.</p>
@@ -978,6 +799,197 @@
             <p class="fineprint">For players without a phone out: type what their character does and add it to the story.</p>
             <div id="party-action-rows"></div>
           </details>
+          <details id="manual-controls" class="fold">
+            <summary>Transcript and manual updates</summary>
+            <label class="check"><input type="checkbox" id="auto" checked> Publish automatically</label>
+            <div id="scene-to" class="chips scene-to" role="group" aria-label="Who this update is for"></div>
+            <textarea id="draft" rows="3" maxlength="1500" aria-label="Scene update" placeholder="Live transcript or a quick scene update"></textarea>
+            <div class="controls"><button id="publish" class="ghost" type="button">Publish update</button><button id="cancel" class="quiet" type="button" hidden>Cancel edit</button></div>
+            <details id="speech-fixes" class="fold">
+              <summary>Speech fixes</summary>
+              <p class="fineprint">Names the mic keeps mishearing, fixed in each update before it posts. One per line: <em>heard → meant</em> (or <em>heard -&gt; meant</em>, or <em>heard = meant</em>). Whole words only, any case. Kept on this phone.</p>
+              <textarea id="speech-fixes-text" rows="6" aria-label="Speech fixes, one per line: heard → meant"></textarea>
+              <div class="controls"><button id="speech-fixes-reset" class="quiet" type="button">Reset to the defaults</button></div>
+              <p id="speech-fixes-status" class="fineprint" role="status"></p>
+            </details>
+          </details>
+          <div id="dm-show" class="dm-group" role="group" aria-labelledby="dm-show-title">
+            <h3 id="dm-show-title" class="eyebrow gold dm-group-title">Show the table</h3>
+            <details id="handout" class="fold">
+              <summary>🖼️ Show a picture</summary>
+              <form id="handout-form" class="handout-form">
+                <input id="handout-url" type="url" inputmode="url" placeholder="https:// link to an image (a map, a portrait, a letter)" aria-label="Image link" required>
+                <input id="handout-caption" maxlength="200" placeholder="Caption (optional)" aria-label="Caption">
+                <button type="submit" class="ghost">Show it to the table</button>
+                <p id="handout-status" class="fineprint" role="status">It shows on every phone and the TV board. Use an image link that starts with https://.</p>
+              </form>
+            </details>
+            <details id="recap" class="fold">
+              <summary>🎬 "Previously on…"</summary>
+              <p class="fineprint">Open the night with a recap of last time, written from the campaign history. Edit it, then post it: the TV board shows it as a title card and reads it aloud when its voice is on.</p>
+              <textarea id="recap-text" rows="5" maxlength="1400" aria-label="Previously on recap" placeholder="Tap Write it, or type what happened last time."></textarea>
+              <div class="controls"><button id="recap-write" class="ghost" type="button">Write it from the history</button><button id="recap-post" class="secondary" type="button">Show it to the table</button></div>
+              <p id="recap-status" class="fineprint" role="status"></p>
+            </details>
+            <details id="cinematics" class="fold">
+              <summary>🎲 Natural 20s and 1s</summary>
+              <p class="fineprint">The TV board plays a big moment for every natural 20, critical hit and natural 1, with a line of narration.</p>
+              <label class="check"><input type="checkbox" id="flourish-on"> Claude writes the line (one short call each, up to 12 a table, counted with your DM tools)</label>
+              <p id="flourish-status" class="fineprint" role="status"></p>
+            </details>
+            <details id="boss" class="fold">
+              <summary>👑 Boss entrance</summary>
+              <p class="fineprint">A walkout for your big bad: the TV dims, a music sting plays, and their name slams in with a title. It's posted as an update, so every phone sees it and the TV reads it aloud.</p>
+              <form id="boss-form" class="handout-form">
+                <input id="boss-name" list="boss-names" maxlength="60" placeholder="Who (Vexra, the red dragon)" aria-label="The boss" required>
+                <datalist id="boss-names"></datalist>
+                <div class="boss-title-row"><input id="boss-title" maxlength="80" placeholder="Title (the Hollow Queen)" aria-label="Their title"><button type="button" id="boss-title-pick" class="ghost" aria-label="Pick a title">🎲 Title</button></div>
+                <textarea id="boss-line" rows="2" maxlength="600" placeholder="Their entrance (optional): the torches gutter as she steps through the smoke…" aria-label="Their entrance"></textarea>
+                <label class="check"><input type="checkbox" id="boss-auto" checked> When the AI DM brings in a boss, play this by itself</label>
+                <button type="submit" class="cta">👑 Play the entrance on the TV</button>
+                <p id="boss-status" class="fineprint" role="status"></p>
+              </form>
+            </details>
+            <details id="chapter" class="fold">
+              <summary>🎬 Start a new chapter</summary>
+              <p class="fineprint">A title card on the TV, letterboxed like a film, and a divider in everyone's story. For when the party reaches somewhere new or the night moves on.</p>
+              <input id="chapter-title" maxlength="80" placeholder="Chapter title: The Drowned Bell" aria-label="Chapter title">
+              <input id="chapter-line" maxlength="160" placeholder="A line under it (optional): Three days north, where the fog never lifts" aria-label="A line under the title (optional)">
+              <div class="controls"><button id="chapter-post" type="button" class="cta">🎬 Roll the title card</button></div>
+              <p id="chapter-status" class="fineprint" role="status"></p>
+            </details>
+            <details id="ballad" class="fold">
+              <summary>🎶 The bard's ballad</summary>
+              <p class="fineprint">At the end of the night: a short song about the session's best moments, shown line by line on the TV and read aloud in the narrator's voice. Read it over and change anything before it plays.</p>
+              <input id="ballad-idea" maxlength="300" placeholder="Anything to sing about (optional): Mira's leap off the bridge" aria-label="What to sing about">
+              <div class="controls"><button id="ballad-write" type="button" class="cta">🎶 Write the ballad</button></div>
+              <div id="ballad-draft" class="handout-form" hidden>
+                <input id="ballad-title" maxlength="80" aria-label="The ballad's title">
+                <textarea id="ballad-lines" rows="10" maxlength="1400" aria-label="The ballad, one line per line"></textarea>
+                <button id="ballad-post" type="button" class="cta">🎶 Sing it on the TV</button>
+              </div>
+              <p id="ballad-status" class="fineprint" role="status"></p>
+            </details>
+          </div>
+          <div id="dm-scene" class="dm-group" role="group" aria-labelledby="dm-scene-title">
+            <h3 id="dm-scene-title" class="eyebrow gold dm-group-title">Run a scene</h3>
+            <details id="npc" class="fold">
+              <summary>🗣️ Talk to an NPC</summary>
+              <p class="fineprint">A player talks to an NPC out loud and the NPC answers in character, in their own voice on the TV. Pick the NPC and who's talking, tap Talk and let them speak (or type what they say). The NPC remembers the last few lines of the talk.</p>
+              <form id="npc-form" class="handout-form">
+                <input id="npc-name" list="npc-known" maxlength="60" placeholder="NPC (Mira the innkeeper)" aria-label="The NPC" required autocomplete="off"><datalist id="npc-known"></datalist>
+                <input id="npc-who" maxlength="160" placeholder="Who they are (optional): nervous, hiding a smuggler in the cellar" aria-label="Who the NPC is">
+                <select id="npc-speaker" aria-label="Who's talking"></select>
+                <textarea id="npc-said" maxlength="300" rows="2" placeholder="What they say to the NPC" aria-label="What the player says"></textarea>
+                <div class="controls"><button type="button" id="npc-mic" class="ghost">🎙️ Talk</button><button type="submit" id="npc-go" class="cta">💬 Hear the answer</button><button type="button" id="npc-forget" class="quiet">Start over</button></div>
+              </form>
+              <p id="npc-status" class="fineprint" role="status"></p>
+            </details>
+            <details id="shop" class="fold">
+              <summary>🛒 Haggling merchant</summary>
+              <p class="fineprint">Open a stall and let the players haggle out loud. Each pitch is a Charisma roll (Persuasion, Deception or Intimidation): a good roll knocks the price down, a bad one pushes it up, and after three bad pitches the price is final. The merchant answers in their own voice, and the price tag shows on the TV.</p>
+              <form id="shop-form" class="handout-form">
+                <div class="boss-title-row"><input id="shop-name" maxlength="60" placeholder="Merchant (Grimble Featherwick)" aria-label="The merchant"><button type="button" id="shop-name-pick" class="ghost" aria-label="Pick a name">🎲 Name</button></div>
+                <select id="shop-mood" aria-label="The merchant's mood"></select>
+                <div class="boss-title-row"><input id="shop-item" maxlength="60" placeholder="Item (Flame Tongue)" aria-label="The item" required><input id="shop-price" type="number" min="1" max="1000000" inputmode="numeric" placeholder="List price (gp)" aria-label="List price in gold" required></div>
+                <button type="submit" class="cta">🛒 Open the stall</button>
+              </form>
+              <div id="shop-haggle" class="handout-form" hidden>
+                <p id="shop-deal" class="shop-deal"></p>
+                <select id="shop-who" aria-label="Who's haggling"></select>
+                <input id="shop-pitch" maxlength="200" placeholder="Their pitch (optional): we're heroes of the realm!" aria-label="Their pitch">
+                <div class="boss-title-row"><input id="shop-roll" type="number" min="-10" max="60" inputmode="numeric" placeholder="Roll total" aria-label="Their Charisma roll total"><input id="shop-nat" type="number" min="1" max="20" inputmode="numeric" placeholder="d20" aria-label="The d20 they rolled"></div>
+                <p class="fineprint">The roll fills in from their newest Persuasion, Deception or Intimidation roll.</p>
+                <div class="controls"><button id="shop-go" type="button" class="cta">💬 Haggle</button><button id="shop-sold" type="button" class="ghost">🤝 Deal</button><button id="shop-close" type="button" class="quiet">Close the stall</button></div>
+              </div>
+              <label class="check"><input type="checkbox" id="shop-ai" checked> Let Claude voice the merchant (built-in lines when off)</label>
+              <p id="shop-status" class="fineprint" role="status"></p>
+            </details>
+            <details id="riddle" class="fold">
+              <summary>🚪 Riddle door</summary>
+              <p class="fineprint">A riddle on the TV that fits the scene, with hints that drop on a timer and a countdown to the next one. Say "they solved it" and the door swings open.</p>
+              <form id="riddle-form" class="handout-form">
+                <input id="riddle-idea" maxlength="300" placeholder="What it guards (optional): a dwarven vault door, the answer should be 'forge'" aria-label="What the riddle is about">
+                <select id="riddle-every" aria-label="How often a hint comes">
+                  <option value="1">A hint every minute</option>
+                  <option value="2" selected>A hint every 2 minutes</option>
+                  <option value="3">A hint every 3 minutes</option>
+                  <option value="0">I'll give the hints</option>
+                </select>
+                <div class="controls"><button type="submit" class="cta">🚪 Make a riddle</button><button type="button" id="riddle-builtin" class="ghost">📜 Use a classic</button></div>
+              </form>
+              <div id="riddle-draft" class="handout-form" hidden>
+                <textarea id="riddle-text" rows="4" maxlength="500" aria-label="The riddle"></textarea>
+                <input id="riddle-answer" maxlength="60" aria-label="The answer (only on your phone)" placeholder="Answer">
+                <textarea id="riddle-hints" rows="3" maxlength="600" aria-label="Hints, one per line" placeholder="Hints, one per line"></textarea>
+                <button id="riddle-post" type="button" class="cta">🚪 Put it on the TV</button>
+              </div>
+              <div id="riddle-live" class="handout-form" hidden>
+                <p id="riddle-now" class="shop-deal"></p>
+                <div class="controls"><button id="riddle-hint" type="button" class="ghost">💡 Give a hint now</button><button id="riddle-solved" type="button" class="cta">🎉 They solved it</button><button id="riddle-reveal" type="button" class="quiet">Reveal the answer</button></div>
+              </div>
+              <p id="riddle-status" class="fineprint" role="status"></p>
+            </details>
+            <details id="tavern" class="fold">
+              <summary>🍺 Tavern games</summary>
+              <p class="fineprint">A quick game between scenes, played on everyone's phone: arm wrestling (Athletics), a drinking contest (Constitution save) or liar's dice (five dice only you see, and a bluff sold with Deception). The TV shows the pot and every score. At last call the winner takes the pot and the gold goes on the sheets.</p>
+              <form id="tavern-form" class="handout-form">
+                <select id="tavern-game" aria-label="Which game">
+                  <option value="arm">💪 Arm wrestling</option>
+                  <option value="drink">🍻 Drinking contest</option>
+                  <option value="liar">🎲 Liar's dice</option>
+                </select>
+                <label class="fineprint" for="tavern-stake">Gold a head (0 to 50, 0 for bragging rights)</label>
+                <input id="tavern-stake" type="number" min="0" max="50" step="1" value="10" inputmode="numeric">
+                <div class="controls"><button type="submit" class="cta">🍺 Start the game</button></div>
+              </form>
+              <div id="tavern-live" class="handout-form" hidden>
+                <p id="tavern-now" class="shop-deal"></p>
+                <div class="controls"><button id="tavern-close" type="button" class="cta">🍺 Last call: pay the winner</button></div>
+              </div>
+              <p id="tavern-status" class="fineprint" role="status"></p>
+            </details>
+          </div>
+          <div id="dm-players" class="dm-group" role="group" aria-labelledby="dm-players-title">
+            <h3 id="dm-players-title" class="eyebrow gold dm-group-title">For the players</h3>
+            <details id="loot" class="fold">
+              <summary>🎁 Give loot</summary>
+              <p class="fineprint">It goes on the character's sheet, and the TV board opens it like a chest, with a glow for how rare it is.</p>
+              <form id="loot-form" class="handout-form">
+                <select id="loot-to" aria-label="Who gets it" required></select>
+                <input id="loot-item" maxlength="60" placeholder="Item (Flame Tongue, 38 gold pieces)" aria-label="Item" required>
+                <input id="loot-detail" maxlength="180" placeholder="What it does (optional)" aria-label="What it does">
+                <select id="loot-rarity" aria-label="How rare"></select>
+                <button type="submit" class="ghost">Give it</button>
+                <p id="loot-status" class="fineprint" role="status"></p>
+              </form>
+            </details>
+            <details id="whisper" class="fold">
+              <summary>🤫 Whisper to one player</summary>
+              <p class="fineprint">A private note or vision that only that player's phone shows. It never goes on the TV or in the story.</p>
+              <form id="whisper-form" class="handout-form">
+                <select id="whisper-to" aria-label="Who it's for" required></select>
+                <textarea id="whisper-text" rows="3" maxlength="600" placeholder="You notice the innkeeper slip a folded note under the bar…" aria-label="The whisper"></textarea>
+                <button type="button" id="whisper-draft" class="ghost" hidden>✨ Draft a vision with Claude</button>
+                <button type="submit" class="cta">Send secretly</button>
+                <p id="whisper-status" class="fineprint" role="status"></p>
+              </form>
+              <ul id="whisper-sent" class="feed" aria-label="Whispers sent"></ul>
+            </details>
+            <details id="vote" class="fold">
+              <summary>⭐ Inspiration vote</summary>
+              <p class="fineprint">The table votes on their phones for who had the best moment. The most votes earn Inspiration (advantage on one roll of their choice); a tie means they all earn it. Ballots are secret, and Fan Favorite joins tonight's awards.</p>
+              <form id="vote-form" class="handout-form">
+                <input id="vote-question" maxlength="120" placeholder="Who had the best moment? (or ask your own)" aria-label="What the table votes on">
+                <div class="controls"><button type="submit" class="cta">⭐ Start the vote</button></div>
+              </form>
+              <div id="vote-live" class="handout-form" hidden>
+                <p id="vote-now" class="shop-deal"></p>
+                <div class="controls"><button id="vote-close" type="button" class="cta">⭐ Close the vote and award it</button></div>
+              </div>
+              <p id="vote-status" class="fineprint" role="status"></p>
+            </details>
+          </div>
         </section>
         <section id="party-hp" class="card" hidden aria-labelledby="party-hp-title">
           <p class="eyebrow red">EVERYONE SEES THIS</p>
