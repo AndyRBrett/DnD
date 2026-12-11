@@ -1062,6 +1062,16 @@ export function recapLines(card, { title = "", party = [], when = "" } = {}) {
   ].filter(Boolean);
 }
 
+// ── 📝 Next session note (Dot's idea): one private line a player keeps for
+// next time ("ask Mira about the map, buy rope"). It lives in this phone's
+// storage only, under the table's code: never in the journal, the story, the
+// recap picture or any Claude prompt, and it needs no database change.
+export const NEXT_NOTE_MAX = 300;
+export const nextNoteKey = room => "dnd-next-note:" + String(room ?? "").trim().toUpperCase();
+export function cleanNextNote(text) {
+  return String(text ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, NEXT_NOTE_MAX);
+}
+
 // ── Right now: one line for a phone coming back to the table (a reload, the
 // connection back, or back from another app after a while). Whose turn it is
 // and what the table is waiting on, from the snapshot alone. Words only: it

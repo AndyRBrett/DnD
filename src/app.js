@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -952,6 +952,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   // decides the split-party updates it heard.
   step(() => { if (!boardMode && !cached) catchUp(fresh); });
   step(() => { if (!boardMode && !cached) drawLastTime(); });
+  step(() => { if (!cached) drawNextNote(); });
   if (scenesChanged) {
     step(() => popMyAwards(previous, cached || previousCached));
     step(() => popMyInspiration(previous, cached || previousCached));
@@ -4938,6 +4939,7 @@ function fillLastTime(card = lastTimeNow()) {
   set("last-time-story", card.story);
   set("last-time-quest", card.quest ? "📜 Still open: " + card.quest.title + (card.quest.note ? ". " + card.quest.note : "") : "");
   set("last-time-npc", card.npc ? "🗣️ Talk to " + card.npc.name + (card.npc.where ? " (" + card.npc.where + ")" : "") + (card.npc.note ? ": " + card.npc.note : "") : "");
+  drawNextNote();
   $("last-time").hidden = false;
 }
 // 📸 The card as a picture (1080 × 1350, for a group chat): drawn on this
@@ -5012,6 +5014,28 @@ $("last-time-share").onclick = async () => {
     $("last-time-share").disabled = false;
   }
 };
+// 📝 The player's own note for next session: this phone's storage only. Both
+// boxes (the Where we left off card and the Sheet tab) edit the same note.
+const NOTE_BOXES = ["last-time-note", "sheet-next-note"];
+let noteTimer = 0;
+function drawNextNote() {
+  const card = $("next-note-card");
+  card.hidden = boardMode || !room || !state;
+  const note = room ? (storage.get(nextNoteKey(room)) || "") : "";
+  for (const id of NOTE_BOXES) if (document.activeElement !== $(id)) $(id).value = note;
+}
+function saveNextNote(from) {
+  if (!room) return;
+  const note = cleanNextNote($(from).value);
+  if (note) storage.set(nextNoteKey(room), note); else storage.remove(nextNoteKey(room));
+  for (const id of NOTE_BOXES) if (id !== from) $(id).value = note;
+  $("next-note-status").textContent = note ? "Saved on this phone." : "";
+}
+for (const id of NOTE_BOXES) {
+  $(id).maxLength = NEXT_NOTE_MAX;
+  $(id).addEventListener("input", () => { clearTimeout(noteTimer); noteTimer = setTimeout(() => saveNextNote(id), 300); });
+  $(id).addEventListener("blur", () => { clearTimeout(noteTimer); saveNextNote(id); });
+}
 $("last-time-done").onclick = () => {
   $("last-time").hidden = true;
   if (!lastTimeShown) return;

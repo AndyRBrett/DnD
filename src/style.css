@@ -925,6 +925,10 @@ body.in-combat .card-link{display:block}
 .last-time-story{margin:8px 0 0;line-height:1.5}
 .last-time-list{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:8px}
 .last-time-list li{line-height:1.45;padding:8px 12px;border-radius:10px;background:var(--gold-dim)}
+.next-note{margin:12px 0 10px;display:grid;gap:6px}
+.next-note label{font-weight:700;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.next-note-box{width:100%;box-sizing:border-box;resize:vertical;min-height:3.2em;font:inherit;line-height:1.45;padding:10px 12px;border-radius:10px;border:1px dashed var(--gold-border);background:var(--gold-dim);color:var(--text)}
+.next-note-card .next-note-box{margin-top:8px}
 .catch-up-now{margin:8px 0 0;padding:8px 12px;border-radius:10px;background:var(--gold-dim);color:var(--text);font-weight:600;line-height:1.4}
 .catch-up-list{margin:8px 0 0;padding-left:1.2em;display:grid;gap:8px}
 .catch-up-list li{line-height:1.45}
