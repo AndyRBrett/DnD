@@ -303,6 +303,10 @@
             <li id="last-time-quest" hidden></li>
             <li id="last-time-npc" hidden></li>
           </ul>
+          <div class="next-note">
+            <label for="last-time-note">📝 Your note for next session <span class="fineprint">only on this phone, never shared</span></label>
+            <textarea id="last-time-note" class="next-note-box" rows="2" maxlength="300" placeholder="Ask Mira about the map. Buy rope."></textarea>
+          </div>
           <button id="last-time-share" class="ghost" type="button">📸 Share as a picture</button>
           <p id="last-time-status" class="fineprint" role="status"></p>
         </section>
@@ -642,6 +646,12 @@
             <form id="inv-gold-form" class="action-row"><input id="inv-gold-amount" type="number" min="1" inputmode="numeric" placeholder="gp" aria-label="Gold amount"><button type="submit" class="ghost">Got gold</button><button id="inv-pay" type="button" class="ghost">Paid gold</button></form>
           </details>
           <p id="inv-status" class="fineprint" role="status"></p>
+        </section>
+        <section id="next-note-card" class="card next-note-card" hidden aria-labelledby="next-note-title">
+          <h2 id="next-note-title" class="display sm">📝 Note for next session</h2>
+          <p class="fineprint">Only on this phone, never shared. It shows on the Where we left off card next time.</p>
+          <textarea id="sheet-next-note" class="next-note-box" rows="3" maxlength="300" aria-labelledby="next-note-title" placeholder="Ask Mira about the map. Buy rope."></textarea>
+          <p id="next-note-status" class="fineprint" role="status"></p>
         </section>
         <section id="sidequest" class="card sidequest" hidden aria-labelledby="sq-title">
           <p class="eyebrow gold">BETWEEN GAME NIGHTS</p>
