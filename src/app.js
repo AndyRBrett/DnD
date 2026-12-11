@@ -10,6 +10,7 @@ import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_Q
 // opening line out of view.
 const PRACTICE_MARK = "PRACTICE TABLE";
 import { backend, storage } from "./backend.js";
+import { seatsFor, firstMoves } from "./gamenight.js";
 import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound } from "./autopilot.js";
 import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
@@ -54,6 +55,10 @@ let writing = false;
 let pendingSpeech = "";
 let lastFinal = 0;
 let ended = false;
+// A phone at its very first table (nothing it has ever picked or opened is
+// stored yet): the Scene tab walks it through picking a character.
+const FIRST_STEPS = "dnd-first-steps";
+const firstSteps = { active: storage.get(FIRST_STEPS) === null && storage.get("dnd-character") === null && storage.get("dnd-tab") === null, picked: false };
 
 function list(id, values) {
   $(id).replaceChildren(...values.map(value => {
@@ -535,13 +540,68 @@ function drawChips() {
     chip.dataset.index = String(index);
     chip.textContent = name.replace(/^The /, "");
     chip.onclick = () => {
+      firstSteps.picked = true;
       $("character").value = String(index);
       $("character").dispatchEvent(new Event("change"));
     };
     return chip;
   }));
   updateChips();
+  drawFirstSteps();
 }
+
+// ── First steps: a new player's first table. Pick who you play (a character
+// another phone is on says so, but isn't locked), see that character's first
+// moves, and how a turn and a roll work. Every seat taken: the DM adds a new
+// character in one tap (DM tab → AI DM → Add a character mid-game). No
+// Claude call, and this phone claims no seat until it picks.
+function drawFirstSteps() {
+  const show = firstSteps.active && !isHost && !boardMode && !ended && Boolean(state?.party?.length);
+  $("first-steps").hidden = !show;
+  if (!show) return;
+  const seats = seatsFor(state.party, state.here);
+  const mine = firstSteps.picked ? Number($("character").value) : -1;
+  const open = seats.filter(seat => !seat.taken);
+  $("first-step-pick-note").textContent = firstSteps.picked ? "You're " + partyName(mine).replace(/^The /, "") + ". Tap another to switch."
+    : open.length ? "Your DM may have one in mind for you." : "Every character has a player. Ask the DM to add you: it's one tap in their DM tab, under Add a character mid-game.";
+  // Redrawn only when a seat changes, so a focused button keeps its focus
+  // through the table's refreshes (Codex review).
+  const key = JSON.stringify([mine, seats]);
+  if ($("first-steps-seats").dataset.key !== key) {
+    $("first-steps-seats").dataset.key = key;
+    $("first-steps-seats").replaceChildren(...seats.map(seat => {
+      const pick = element("button", "first-seat" + (seat.index === mine ? " is-mine" : ""), "");
+      pick.type = "button";
+      pick.setAttribute("aria-pressed", String(seat.index === mine));
+      pick.append(element("strong", "", seat.name.replace(/^The /, "")), element("span", "", seat.role + (seat.taken && seat.index !== mine ? " · someone's playing" : "")));
+      pick.onclick = () => {
+        firstSteps.picked = true;
+        $("character").value = String(seat.index);
+        $("character").dispatchEvent(new Event("change"));
+      };
+      return pick;
+    }));
+  }
+  const character = firstSteps.picked ? selectedCharacter() : null;
+  const moves = character ? firstMoves(characterAbilities(character).ready) : [];
+  $("first-step-pick").classList.toggle("is-now", !character);
+  $("first-step-moves").classList.toggle("is-now", Boolean(character));
+  $("first-step-play").classList.toggle("is-now", Boolean(character));
+  $("first-step-moves-note").textContent = !character ? "Pick a character first."
+    : moves.length ? character.name.replace(/^The /, "") + " can use " + moves.join(", ") + ". The Moves tab suggests one for the scene."
+    : "The Moves tab lists what " + character.name.replace(/^The /, "") + " can do and suggests one for the scene.";
+  $("first-steps-moves").hidden = !character;
+  $("first-steps-done").hidden = !character;
+}
+function endFirstSteps() {
+  firstSteps.active = false;
+  storage.set(FIRST_STEPS, "done");
+  $("first-steps").hidden = true;
+  sayHere();
+}
+$("first-steps-skip").onclick = () => { firstSteps.picked = true; endFirstSteps(); };
+$("first-steps-done").onclick = endFirstSteps;
+$("first-steps-moves").onclick = () => showTab("moves");
 
 // ── Tabs ──
 const TAB_KEY = "dnd-tab";
@@ -867,6 +927,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   const playing = rosterChanged && previous ? previous.party?.[Number($("character").value)]?.name ?? null : null;
   step(() => { if (rosterChanged || hostChanged) drawRoster(playing); });
   step(() => { if (rosterChanged || hostChanged) drawJoin(); });
+  step(() => drawFirstSteps());
   // After drawRoster: it restores which character this phone plays, which
   // decides the split-party updates it heard.
   step(() => { if (!boardMode && !cached) catchUp(fresh); });
@@ -1169,7 +1230,7 @@ $("cancel").onclick = () => {
   $("cancel").hidden = true;
   $("publish").textContent = "Publish update";
 };
-$("character").onchange = () => { showOptions(); sayHere(); drawInventory(); drawSideQuest(); loadSideQuest(); if (state && !isHost) renderStory(); }; // a split party: each character has its own scene
+$("character").onchange = () => { showOptions(); sayHere(); drawFirstSteps(); drawInventory(); drawSideQuest(); loadSideQuest(); if (state && !isHost) renderStory(); }; // a split party: each character has its own scene
 $("ask-claude").onclick = () => askClaude();
 async function copyForChat(wholeParty) {
   const character = selectedCharacter();
@@ -6579,6 +6640,7 @@ async function setSittingOut(character, out, button) {
 const here = { at: 0, character: null, off: false };
 function sayHere() {
   if (isHost || boardMode || ended || here.off || !backend.here || !state?.party) return;
+  if (firstSteps.active && !firstSteps.picked) return; // a new player hasn't picked yet: claim no seat
   const me = Number($("character").value);
   if (!state.party[me] || (here.character === me && Date.now() - here.at < 20000)) return;
   Object.assign(here, { at: Date.now(), character: me });

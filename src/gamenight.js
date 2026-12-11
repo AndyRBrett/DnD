@@ -1027,3 +1027,19 @@ export function rightNow({ fight = false, round = 0, turn = null, unrolled = [],
   const calm = !fight && !rolls.length ? (me ? "No fight on, and nothing's waiting on you." : "No fight on, and no rolls are waiting.") : "";
   return [where, waits, calm].filter(Boolean).join(" ");
 }
+
+// ── First steps: a phone at its first table is walked through picking a
+// character, its first moves and how rolls work. `here` is the table's
+// presence list ({ character, seconds }, other phones seen in the last two
+// minutes); a character another phone is on reads as taken, never locked.
+export function seatsFor(party, here) {
+  const taken = new Set((Array.isArray(here) ? here : []).map(entry => Number(entry?.character)));
+  return (Array.isArray(party) ? party : []).map((member, index) => ({
+    index, name: String(member?.name ?? ""), role: String(member?.role ?? ""), taken: taken.has(index)
+  })).filter(seat => seat.name);
+}
+// Up to three ability names for "your first moves" ("Longbow — 1d8+3" → "Longbow").
+export function firstMoves(ready, max = 3) {
+  const names = (Array.isArray(ready) ? ready : []).map(move => String(move ?? "").split(" — ")[0].replace(/\s+/g, " ").trim()).filter(Boolean);
+  return [...new Set(names)].slice(0, max);
+}

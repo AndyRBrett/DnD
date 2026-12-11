@@ -259,6 +259,24 @@
 
       <!-- Scene -->
       <section class="tab-panel" data-panel="scene">
+        <section id="first-steps" class="card first-steps" hidden aria-labelledby="first-steps-title">
+          <p class="eyebrow gold">NEW HERE?</p>
+          <div class="title-row"><h2 id="first-steps-title" class="display sm">Three quick steps to play</h2><button id="first-steps-skip" class="edit-btn" type="button">Skip</button></div>
+          <ol class="first-steps-list">
+            <li id="first-step-pick" class="first-step is-now">
+              <p class="first-step-head"><strong>Pick who you play.</strong> <span id="first-step-pick-note"></span></p>
+              <div id="first-steps-seats" class="first-steps-seats" role="group" aria-label="Pick your character"></div>
+            </li>
+            <li id="first-step-moves" class="first-step">
+              <p class="first-step-head"><strong>Your first moves.</strong> <span id="first-step-moves-note">Pick a character first.</span></p>
+              <button id="first-steps-moves" class="ghost" type="button" hidden>See all my moves</button>
+            </li>
+            <li id="first-step-play" class="first-step">
+              <p class="first-step-head"><strong>Play your turn.</strong> Say what you do out loud, or type it in "What is your character doing?" on this tab. When the DM asks for a roll, a dice tray pops up: tap Roll.</p>
+              <button id="first-steps-done" class="cta" type="button" hidden>I'm ready</button>
+            </li>
+          </ol>
+        </section>
         <section class="card conc-save" hidden aria-live="polite"></section>
         <section id="roll-asks" class="card roll-asks" hidden aria-live="polite"></section>
         <section id="last-time" class="card last-time" hidden aria-labelledby="last-time-title">

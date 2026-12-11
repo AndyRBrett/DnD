@@ -1428,3 +1428,15 @@ body.board-dying-on .board-stage,body.board-dying-on .board-moments{filter:satur
 .story-chapter .story-chapter-line{margin:0;font:italic .95rem/1.35 Georgia,"Times New Roman",serif;color:var(--muted)}
 .story-chapter .story-chapter-place,.scene-place{margin:4px 0 0;font-size:.9rem;font-weight:600;color:var(--gold)}
 .story-chapter .edit-btn{position:absolute;right:4px;top:4px}
+.first-steps{border-color:var(--gold-border)}
+.first-steps-list{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:12px;counter-reset:step}
+.first-step{counter-increment:step;position:relative;padding:10px 12px 10px 44px;border-radius:12px;border:1px solid var(--border2);opacity:.7}
+.first-step::before{content:counter(step);position:absolute;left:12px;top:10px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:.85rem;background:var(--border2);color:var(--text)}
+.first-step.is-now{opacity:1;border-color:var(--gold-border)}
+.first-step.is-now::before{background:var(--gold);color:var(--bg)}
+.first-step-head{margin:0;line-height:1.45}
+.first-steps-seats{display:grid;gap:8px;margin-top:10px}
+.first-seat{display:grid;gap:2px;text-align:left;padding:10px 12px;border-radius:10px;border:1px solid var(--border2);background:transparent;color:var(--text);font:inherit;cursor:pointer;min-height:44px}
+.first-seat span{font-size:.85rem;color:var(--muted)}
+.first-seat.is-mine{border-color:var(--gold);background:var(--gold-dim)}
+.first-step .ghost,.first-step .cta{margin-top:10px}
