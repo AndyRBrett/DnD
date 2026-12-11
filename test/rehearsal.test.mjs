@@ -76,16 +76,17 @@ async function tvBoard(backend, room) {
   const elements = {};
   const board = { applied: [], cached: 0, ended: false };
   const context = vm.createContext({
-    Date, console, clearInterval() {},
+    Date, console, clearInterval() {}, document: { hidden: false }, navigator: { onLine: true },
     room, ended: false, boardMode: true, isHost: false, currentTab: "table", poll: undefined, syncing: false, backend,
     $: id => elements[id] ??= { id, hidden: false, textContent: "", classList: { remove() {}, add() {} } },
     applyRoom: fresh => { board.applied.push(fresh); elements.connection.textContent = "TV"; },
     cacheRoom: () => { board.cached++; }, aiDmTick() {}, apBeat() {}, drawDmJump() {}, stopMic() {}, showLobby() {}, drawBoard() {},
     rejoining: false, showRightNow() { board.rightNow = (board.rightNow ?? 0) + 1; }
   });
-  vm.runInContext("var syncing = false, ended = false;\n" + app.slice(start, end) + "\nthis.sync = sync;", context);
+  vm.runInContext("var syncing = false, ended = false;\n" + app.slice(start, end) + "\nthis.sync = sync;\nthis.pace = () => ({ fails: syncFails, next: syncNext });\nthis.waitOver = () => { syncNext = 0; };", context);
   elements.connection = { id: "connection", hidden: false, textContent: "TV", classList: { remove() {}, add() {} } };
   board.sync = force => context.sync(force);
+  board.context = context;
   board.connection = () => elements.connection.textContent;
   board.latest = () => board.applied.at(-1);
   return board;
@@ -239,4 +240,39 @@ test("sky check: a storm flashes lightning, but with Reduce Motion it reads as a
   // The falling rain stops too, and the TV's label still names the storm.
   assert.match(css, /prefers-reduced-motion:reduce\)\{\.board-sky i\{animation:none!important;display:none!important\}/);
   assert.match(skyLabel({ time: "night", weather: "storm" }), /Storm/);
+});
+
+test("game-night rehearsal: on weak wifi the TV's refresh eases off, and anything else still refreshes at once", async () => {
+  const host = await screen("host3");
+  const tv = await screen("tv3");
+  const code = await host.backend.createRoom();
+  await host.backend.postScene(code, "The bridge creaks underfoot.");
+  const board = await tvBoard(tv.backend, code);
+  await board.sync();
+  assert.equal(board.applied.length, 1);
+  // The network drops: the refresh fails, and the next ticks wait 3, 6, then 10 seconds.
+  tv.net.online = false;
+  await board.sync("tick"); // 1.5 seconds haven't passed since the last one: nothing sent
+  assert.equal(board.connection(), "TV");
+  await board.sync();
+  assert.equal(board.connection(), "RECONNECTING");
+  assert.equal(board.context.pace().fails, 1);
+  await board.sync("tick"); // inside the 3-second wait: skipped, so no second failure
+  assert.equal(board.context.pace().fails, 1, "a tick inside the wait sends nothing");
+  await board.sync(); // a post or a tap still refreshes at once
+  assert.equal(board.context.pace().fails, 2);
+  assert.ok(board.context.pace().next - Date.now() > 5000, "two failures in a row: the next tick waits about 6 seconds");
+  board.context.waitOver();
+  await board.sync("tick");
+  assert.equal(board.context.pace().fails, 3);
+  board.context.navigator.onLine = false;
+  await board.sync(true);
+  assert.equal(board.connection(), "OFFLINE", "no network at all says so");
+  // Back online: the first answer puts the tick back to every 1.5 seconds.
+  tv.net.online = true;
+  board.context.navigator.onLine = true;
+  await board.sync(true);
+  assert.equal(board.connection(), "TV");
+  assert.equal(board.context.pace().fails, 0);
+  assert.equal(board.applied.length, 2);
 });

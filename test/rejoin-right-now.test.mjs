@@ -27,7 +27,8 @@ test("the app says it once per rejoin and asks nothing again", async () => {
   const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
   assert.match(html, /<p id="catch-up-now"[^>]*role="status"[^>]*hidden><\/p>/);
   // Every way back in marks a rejoin: a stalled or failed refresh, and a minute away.
-  assert.equal(app.match(/"RECONNECTING"; \$\("connection"\)\.classList\.remove\("is-role"\);( |\n\s*)rejoining = true;/g)?.length, 2);
+  assert.equal(app.match(/textContent = offlineText\(\); \$\("connection"\)\.classList\.remove\("is-role"\);( |\n\s*)rejoining = true;/g)?.length, 2);
+  assert.match(app, /const offlineText = \(\) => navigator\.onLine === false \? "OFFLINE" : "RECONNECTING";/);
   assert.match(app, /Date\.now\(\) - hiddenSince >= REJOIN_AWAY\) rejoining = true/);
   assert.match(app, /let rejoining = true;/, "a reload is a rejoin");
   // The first fresh snapshot afterwards says where things stand, once.

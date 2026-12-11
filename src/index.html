@@ -16,6 +16,21 @@
   <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
+  <!-- Every module app.js imports, fetched alongside it instead of one after another (a slow connection waits one round trip, not three). -->
+  <link rel="modulepreload" href="backend.js">
+  <link rel="modulepreload" href="config.js">
+  <link rel="modulepreload" href="gamenight.js">
+  <link rel="modulepreload" href="encounter.js">
+  <link rel="modulepreload" href="campaign.js">
+  <link rel="modulepreload" href="scene-options.js">
+  <link rel="modulepreload" href="autopilot.js">
+  <link rel="modulepreload" href="rules-version.js">
+  <link rel="modulepreload" href="rules.js">
+  <link rel="modulepreload" href="dice.js">
+  <link rel="modulepreload" href="dice3d.js">
+  <link rel="modulepreload" href="cast.js">
+  <link rel="modulepreload" href="music.js">
+  <link rel="modulepreload" href="storybook.js">
 </head>
 <body>
   <header class="hdr">
@@ -135,7 +150,7 @@
         <p id="board-sky" class="board-sky-label" hidden></p>
         <p id="board-previously" class="board-previously" hidden></p>
         <div id="board-recap" class="board-recap" hidden><p class="board-recap-kicker">Previously on</p><p id="board-recap-title" class="board-recap-title"></p></div>
-        <img id="board-picture" class="board-picture" alt="" hidden referrerpolicy="no-referrer">
+        <img id="board-picture" class="board-picture" alt="" hidden decoding="async" referrerpolicy="no-referrer">
         <blockquote id="board-scene" class="board-scene" aria-live="polite">Waiting for the DM.</blockquote>
         <div id="board-pages" class="board-pages" aria-hidden="true"></div>
       </div>
@@ -283,7 +298,7 @@
             <button id="scene-listen" class="edit-btn" type="button" hidden aria-label="Read the current scene aloud">🔈 Listen</button>
             <button id="edit" class="edit-btn" type="button" hidden aria-label="Edit the current scene">✎ Edit</button>
           </div>
-          <div id="scene-current"><p id="scene">Waiting for an update.</p><p id="scene-place" class="scene-place" hidden></p><img id="scene-picture" class="scene-picture" alt="" hidden referrerpolicy="no-referrer"></div>
+          <div id="scene-current"><p id="scene">Waiting for an update.</p><p id="scene-place" class="scene-place" hidden></p><img id="scene-picture" class="scene-picture" alt="" hidden decoding="async" referrerpolicy="no-referrer"></div>
           <div id="since-wrap" hidden><p class="eyebrow">SINCE THEN · NEWEST FIRST</p><ul id="since-actions" class="feed"></ul></div>
           <div id="recent-wrap" hidden><p class="eyebrow">JUST BEFORE</p><ul id="recent-earlier" class="feed"></ul></div>
           <details class="fold"><summary>Earlier updates</summary><ol id="history" class="feed"></ol></details>
