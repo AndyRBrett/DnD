@@ -624,3 +624,13 @@ test("the autopilot's state is kept with the table (migration 0034): host only, 
   assert.match(app, /const apShared = \(\) => Boolean\(backend\.autopilotBeat\) && isHost && !apMissing;/);
   assert.match(app, /const apDrives = \(\) => !apShared\(\) \|\| apHeld;/);
 });
+
+test("the Moves tab leads with the instant ideas, and Claude's slower read sits under them", async () => {
+  const html = await read("src/index.html");
+  const panel = html.slice(html.indexOf('data-panel="moves"'), html.indexOf('data-panel="sheet"'));
+  assert.ok(panel.indexOf('class="card options-panel"') > 0);
+  assert.ok(panel.indexOf('class="card options-panel"') < panel.indexOf('id="claude"'));
+  assert.ok(panel.indexOf('id="claude"') < panel.indexOf('id="claude-answer"'));
+  // The answer lands below the fold, so it's brought into view when it arrives.
+  assert.match(await read("src/app.js"), /if \(currentTab === "moves"\) scrollToCard\(\$\("claude-answer"\)\);/);
+});
