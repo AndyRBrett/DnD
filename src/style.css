@@ -911,6 +911,11 @@ body.in-combat .card-link{display:block}
 
 /* While you were away: missed DM updates, oldest first. */
 .catch-up{border-color:var(--gold-border)}
+.last-time{border-color:var(--gold-border)}
+.last-time-where{margin:6px 0 0;font-weight:700;color:var(--text)}
+.last-time-story{margin:8px 0 0;line-height:1.5}
+.last-time-list{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:8px}
+.last-time-list li{line-height:1.45;padding:8px 12px;border-radius:10px;background:var(--gold-dim)}
 .catch-up-now{margin:8px 0 0;padding:8px 12px;border-radius:10px;background:var(--gold-dim);color:var(--text);font-weight:600;line-height:1.4}
 .catch-up-list{margin:8px 0 0;padding-left:1.2em;display:grid;gap:8px}
 .catch-up-list li{line-height:1.45}

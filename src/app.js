@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -870,6 +870,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   // After drawRoster: it restores which character this phone plays, which
   // decides the split-party updates it heard.
   step(() => { if (!boardMode && !cached) catchUp(fresh); });
+  step(() => { if (!boardMode && !cached) drawLastTime(); });
   if (scenesChanged) {
     step(() => popMyAwards(previous, cached || previousCached));
     step(() => popMyInspiration(previous, cached || previousCached));
@@ -4121,6 +4122,7 @@ async function saveJournal(next) {
 }
 function drawJournal() {
   drawChapterPlaces();
+  if (lastTimeShown?.room === room && !$("last-time").hidden) fillLastTime();
   const empty = !journal || (!journal.quests.length && !journal.npcs.length && !journal.nemesis && !journal.clocks?.length && !journal.factions?.length && !journal.places?.length && !journal.stronghold && !journal.hall && !journal.sky);
   $("journal").hidden = !journal || (empty && !isHost) || ended;
   if ($("journal").hidden) return;
@@ -4829,6 +4831,38 @@ function catchUp(fresh) {
   $("catch-up-list").replaceChildren(...missed.map(line));
   $("catch-up").hidden = false;
 }
+// Last time at the table: on the first look at a table that's been quiet
+// for hours (a new game night, or a player who missed one), where the story
+// left off, one open quest and who to talk to next. Shared story posts and
+// the journal only: never a "🔒 To:" line or the DM's own notes, and no
+// Claude call. Got it hides it until the table posts again.
+const LAST_TIME = () => "dnd-last-time:" + room;
+let lastTimeShown = null;
+function drawLastTime() {
+  if (boardMode || ended || !state?.scenes?.length) { $("last-time").hidden = true; return; }
+  if (lastTimeShown && lastTimeShown.room === room) { fillLastTime(); return; }
+  const card = lastTime({ scenes: state.scenes, journal, chapter: chapterNow(), place: chapterHere() });
+  if (!card || storage.get(LAST_TIME()) === card.id) { $("last-time").hidden = true; return; }
+  lastTimeShown = { room, id: card.id, since: card.since };
+  fillLastTime(card);
+}
+// The journal can land after the card first shows: its quest and NPC fill in then.
+// It keeps to the story as it stood when it opened, even once play resumes.
+const lastTimeNow = () => lastTime({ scenes: state.scenes.filter(scene => Number(scene.id) <= Number(lastTimeShown.id)), journal, chapter: chapterNow(), place: chapterHere(), now: Infinity });
+function fillLastTime(card = lastTimeNow()) {
+  if (!card) return;
+  const set = (id, text) => { $(id).hidden = !text; $(id).textContent = text || ""; };
+  $("last-time-title").textContent = "Where we left off · " + quietFor(lastTimeShown.since);
+  set("last-time-where", card.where);
+  set("last-time-story", card.story);
+  set("last-time-quest", card.quest ? "📜 Still open: " + card.quest.title + (card.quest.note ? ". " + card.quest.note : "") : "");
+  set("last-time-npc", card.npc ? "🗣️ Talk to " + card.npc.name + (card.npc.where ? " (" + card.npc.where + ")" : "") + (card.npc.note ? ": " + card.npc.note : "") : "");
+  $("last-time").hidden = false;
+}
+$("last-time-done").onclick = () => {
+  $("last-time").hidden = true;
+  if (lastTimeShown) storage.set(LAST_TIME(), lastTimeShown.id);
+};
 let catchUpCount = 0;
 let catchUpAway = false;
 document.addEventListener("visibilitychange", () => { if (document.hidden) catchUpAway = true; });

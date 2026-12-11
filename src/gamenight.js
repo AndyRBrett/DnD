@@ -1,7 +1,7 @@
 // Game-night moments for the TV board and the phones: crit and fumble
 // cinematics, loot reveals and the awards ceremony. Pure helpers (no DOM), so
 // tests can check them; app.js draws them.
-import { boardMoment, parseHitReport } from "./encounter.js";
+import { boardMoment, parseHitReport, sceneAudience } from "./encounter.js";
 
 const short = name => String(name ?? "").replace(/^The /, "").trim();
 // A small stable hash, so every screen picks the same line for the same roll.
@@ -925,6 +925,70 @@ const SKY_CARDS = { dawn: "Dawn breaks", day: "The sun is up", dusk: "Dusk falls
 export function skyChapter(before, after) {
   if (!before || !after || before === after || !SKY_CARDS[after]) return null;
   return { time: after, title: SKY_CARDS[after] };
+}
+
+// ── Last time at the table: a card for the first look at a table that has
+// been quiet for a while (a new game night, or a player who missed one).
+// Where the story left off, one quest still open and who to talk to next,
+// built only from what everyone already shares: the story posts every phone
+// sees and the journal. A "🔒 To:" update (a split party's private line) is
+// never read, and neither is anything only the DM keeps; no Claude call.
+export const LAST_TIME_QUIET = 6 * 60 * 60 * 1000; // ms since the newest post
+const LAST_TIME_STORY = 240;
+const MACHINE_POST = /^\p{Extended_Pictographic}/u; // boss, shop, vote, chapter and the like start with one
+const clip = (text, max) => {
+  const flat = String(text ?? "").replace(/\s+/g, " ").trim();
+  return flat.length > max ? flat.slice(0, max).replace(/\s+\S*$/, "") + "…" : flat;
+};
+const nameKey = name => String(name ?? "").toLowerCase().replace(/^the\s+/, "").replace(/\s+/g, " ").trim();
+const mentions = (text, name) => {
+  const key = nameKey(name);
+  if (key.length < 3) return false;
+  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp("(^|[^\\p{L}\\p{N}])" + escaped + "($|[^\\p{L}\\p{N}])", "u").test(String(text ?? "").toLowerCase().replace(/\s+/g, " "));
+};
+export function storyLeftOff(scenes) {
+  for (const scene of [...(Array.isArray(scenes) ? scenes : [])].reverse()) {
+    const text = String(scene?.text ?? "").replace(/^PRACTICE TABLE:[^\n]*\n+/, "").trim();
+    if (!text || sceneAudience(scene?.text) || MACHINE_POST.test(text)) continue;
+    return { id: scene.id, text: clip(text, LAST_TIME_STORY) };
+  }
+  return null;
+}
+export function lastTime({ scenes = [], journal = null, chapter = null, place = null, now = Date.now() } = {}) {
+  const list = Array.isArray(scenes) ? scenes : [];
+  const newest = list.at(-1);
+  const at = Number(newest?.created) || 0;
+  if (!newest || !at || now - at < LAST_TIME_QUIET) return null;
+  const story = storyLeftOff(list);
+  const quests = Array.isArray(journal?.quests) ? journal.quests : [];
+  const npcs = Array.isArray(journal?.npcs) ? journal.npcs : [];
+  const open = [...quests].reverse().find(entry => entry?.title && entry.done !== true) ?? null;
+  // Who next: someone at the place the story is in, then someone the open
+  // quest names, then someone the last story post names, then the newest.
+  const here = place?.name ? npcs.find(npc => npc?.where && (mentions(npc.where, place.name) || mentions(place.name, npc.where))) : null;
+  const named = text => npcs.find(npc => mentions(text, npc?.name));
+  const npc = here ?? (open ? named(open.title + " " + (open.note ?? "")) : null) ?? (story ? named(story.text) : null) ?? npcs.at(-1) ?? null;
+  const where = chapter?.title ? "🎬 " + chapter.title + (place?.name ? " · " + place.name : "") : place?.name ? "📍 " + place.name : "";
+  const card = {
+    id: String(newest.id ?? ""),
+    since: at,
+    where,
+    story: story?.text ?? "",
+    quest: open ? { title: open.title, note: clip(open.note, 160) } : null,
+    npc: npc ? { name: npc.name, where: clip(npc.where, 80), note: clip(npc.note, 140) } : null
+  };
+  return card.where || card.story || card.quest || card.npc ? card : null;
+}
+// "3 days ago", "last night": how long the table has been quiet, in words.
+export function quietFor(since, now = Date.now()) {
+  const hours = Math.max(0, (now - Number(since)) / 3600000);
+  if (hours < 20) return "earlier today";
+  const days = Math.round(hours / 24);
+  if (days <= 1) return "yesterday";
+  if (days < 14) return days + " days ago";
+  const weeks = Math.round(days / 7);
+  return weeks < 9 ? weeks + " weeks ago" : "a while ago";
 }
 
 // ── Right now: one line for a phone coming back to the table (a reload, the
