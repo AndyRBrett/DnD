@@ -301,6 +301,14 @@ test("on an AI DM table the DM tab opens on the AI DM, not under the mic card's 
   assert.deepEqual(order.slice(0, 3), ["ai-dm", "dm-assistant", "host"]);
 });
 
+test("the Sheet tab is in play order: HP, then what's left to spend, quick rolls and the sheet; Theme last", async () => {
+  const html = await read("src/index.html");
+  const panel = html.slice(html.indexOf('data-panel="sheet"'), html.indexOf("<!-- DM -->"));
+  const at = marker => { const i = panel.indexOf(marker); assert.ok(i > 0, marker); return i; };
+  const order = ['id="hp-sheet"', 'id="res-sheet"', 'id="quick-rolls"', 'id="character-library"', 'id="inventory"', 'id="sidequest"', 'id="rules-basics"', 'id="coach-controls"', 'id="theme-title"'].map(at);
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+});
+
 test("natural voice: only a live table's own DM updates, never private ones, capped, key only on the server", async () => {
   const edge = await read("supabase/functions/dnd-voice/index.ts");
   assert.match(edge, /Deno\.env\.get\("DND_OPENAI_API_KEY"\)/);
