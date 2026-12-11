@@ -308,6 +308,13 @@ test("the DM's jump row opens the TV board and lights the chip for the card bein
   assert.match(app, /function drawDmJump\(\) \{[\s\S]+?markDmHere\(\);\n\}/);
   assert.match(app, /chip\.classList\.toggle\("is-here", chip === here\);/);
   assert.match(app, /if \(currentTab !== "dm" \|\| dmHereFrame\) return;/);
+  // Swiping the row: it slides itself only when the lit chip changes, and
+  // never within a moment of the DM's own touch, so a swipe isn't undone.
+  assert.match(app, /const changed = here !== dmHereChip;/);
+  assert.match(app, /if \(here && changed && Date\.now\(\) - dmRowTouched > DM_ROW_HANDS_OFF\) \{/);
+  assert.match(app, /for \(const type of \["touchstart", "touchmove", "touchend", "pointerdown", "wheel"\]\) \{\n  \$\("dm-jump"\)\.addEventListener\(type, \(\) => \{ dmRowTouched = Date\.now\(\); \}, \{ passive: true \}\);/);
+  // Declared up top with currentTab, so an early showTab("dm") can't hit them before they exist.
+  assert.ok(app.indexOf("dmHereChip = null") < app.indexOf("function showTab("));
   assert.match(await read("src/style.css"), /\.dm-jump \.chip\.is-here\{/);
 });
 
