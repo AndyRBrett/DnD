@@ -279,6 +279,26 @@ test("the AI DM narrates each new round of a fight, and a requested roll closes 
   assert.equal(withMove("  ", move), move);
 });
 
+test("the DM's table tools sit in three groups, each with its own jump chip, under the mic's everyday tools", async () => {
+  const html = await read("src/index.html");
+  const host = html.slice(html.indexOf('<section id="host"'), html.indexOf('<section id="party-hp"'));
+  const groups = { "dm-show": ["handout", "recap", "cinematics", "boss", "chapter", "ballad"], "dm-scene": ["npc", "shop", "riddle", "tavern"], "dm-players": ["loot", "whisper", "vote"] };
+  const nav = html.slice(html.indexOf('<nav id="dm-jump"'), html.indexOf("</nav>", html.indexOf('<nav id="dm-jump"')));
+  let last = host.indexOf('id="manual-controls"');
+  assert.ok(host.indexOf('id="roll-ask-tool"') < last && last > 0);
+  for (const [group, tools] of Object.entries(groups)) {
+    const start = host.indexOf('<div id="' + group + '"');
+    assert.ok(start > last, group + " comes after the one before it");
+    const end = host.indexOf('<div id="dm-', start + 1) > 0 ? host.indexOf('<div id="dm-', start + 1) : host.length;
+    for (const tool of tools) {
+      const at = host.indexOf('<details id="' + tool + '"');
+      assert.ok(at > start && at < end, tool + " is in " + group);
+    }
+    assert.match(nav, new RegExp('data-jump="' + group + '"'));
+    last = start;
+  }
+});
+
 test("the DM tab has a shortcut row: a chip per card that's showing, which scrolls to it and opens it", async () => {
   const html = await read("src/index.html");
   const nav = html.slice(html.indexOf('<nav id="dm-jump"'), html.indexOf("</nav>", html.indexOf('<nav id="dm-jump"')));
