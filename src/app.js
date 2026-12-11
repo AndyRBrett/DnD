@@ -9489,8 +9489,11 @@ const templateFrom = value => {
 // from the journal or typed in, fights saved as an enemy and a count that
 // load into the encounter in one tap, and notes. No Claude call.
 const PLAN_KEY = "dnd-session-plan";
+let planNotesTimer = 0;
 const readPlan = () => cleanPlan(readJson(PLAN_KEY, {}));
-const savePlan = plan => { storage.set(PLAN_KEY, JSON.stringify(cleanPlan(plan))); drawPlanner(); };
+// Notes typed but not yet saved (the 400 ms wait) go along, so a tap on a
+// chip or Remove never brings back the old notes (Codex review).
+const savePlan = plan => { clearTimeout(planNotesTimer); storage.set(PLAN_KEY, JSON.stringify(cleanPlan({ ...plan, notes: $("plan-notes").value }))); drawPlanner(); };
 const planEnemy = fight => fight.custom ? savedTemplates().find(template => template.name === fight.enemy) : enemyTemplates.find(template => template.name === fight.enemy);
 function drawPlanner() {
   if (!isHost || $("planner").hidden) return;
@@ -9550,16 +9553,17 @@ $("plan-fight-form").onsubmit = event => {
   $("plan-fight-title").value = "";
   $("plan-status").textContent = "Saved. Load it into the encounter when the fight starts.";
 };
-let planNotesTimer = 0;
 $("plan-notes").oninput = () => {
   clearTimeout(planNotesTimer);
   planNotesTimer = setTimeout(() => { storage.set(PLAN_KEY, JSON.stringify(cleanPlan({ ...readPlan(), notes: $("plan-notes").value }))); $("plan-to-ai").hidden = $("ai-dm").hidden || planEmpty(readPlan()); }, 400);
 };
 $("plan-to-ai").onclick = () => {
   const plan = cleanPlan({ ...readPlan(), notes: $("plan-notes").value });
-  $("ai-dm-notes").value = withPlan($("ai-dm-notes").value, planBlock(plan, journal?.npcs));
+  const next = withPlan($("ai-dm-notes").value, planBlock(plan, journal?.npcs));
+  if (next === null) { $("plan-status").textContent = "The AI DM's notes are full. Trim them first: your notes there are never cut to fit the plan."; return; }
+  $("ai-dm-notes").value = next;
   $("ai-dm-notes").dispatchEvent(new Event("input"));
-  $("plan-status").textContent = "The AI DM will use this plan on its next turn. Players never see its notes.";
+  $("plan-status").textContent = "The AI DM will use this plan on its next turn. Players never see its notes." + (next.includes("…\n" + "── END OF PLAN ──") ? " It was cut short to fit." : "");
 };
 
 // One tap: the stock (or saved) stat block goes straight in, HP rolled for each.

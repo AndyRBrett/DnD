@@ -361,14 +361,19 @@ export function planBlock(plan, known = []) {
     String(plan.notes ?? "").trim() ? "Notes: " + String(plan.notes).trim() : "",
     PLAN_END].filter(Boolean).join("\n");
 }
+// The DM's own notes are never cut to make room: the plan's block is cut
+// instead (its end marker kept), and null means there's no room left at all.
 export function withPlan(notes, block, max = 3000) {
   const text = String(notes ?? "");
   const start = text.indexOf(PLAN_START);
   const end = start < 0 ? -1 : text.indexOf(PLAN_END, start);
   const rest = (start < 0 ? text : text.slice(0, start) + (end < 0 ? "" : text.slice(end + PLAN_END.length))).replace(/\n{3,}/g, "\n\n").trim();
-  if (!block) return rest.slice(0, max);
-  const room = Math.max(0, max - block.length - 2);
-  return (block + (rest ? "\n\n" + rest.slice(0, room) : "")).slice(0, max);
+  if (!block) return rest;
+  const room = max - (rest ? rest.length + 2 : 0);
+  if (room < PLAN_START.length + PLAN_END.length + 40) return null;
+  const fitted = block.length <= room ? block
+    : block.slice(0, room - PLAN_END.length - 2).replace(/\s+\S*$/, "") + "…\n" + PLAN_END;
+  return fitted + (rest ? "\n\n" + rest : "");
 }
 
 export const BOSS = "👑 BOSS: ";

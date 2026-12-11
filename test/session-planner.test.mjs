@@ -25,7 +25,14 @@ test("the plan goes into the AI DM's notes once, above the DM's own", () => {
   assert.equal(withPlan(once, block), once, "a second time replaces the first");
   assert.ok(once.endsWith("The villain is the mayor."));
   assert.equal(withPlan(once, ""), "The villain is the mayor.");
-  assert.ok(withPlan("y".repeat(3000), block).length <= 3000);
+  // The DM's own notes are never cut to fit (Codex review): the plan is, or there's no room.
+  assert.equal(withPlan("y".repeat(2990), block), null);
+  const long = planBlock(cleanPlan({ notes: "z ".repeat(1500) }), []);
+  const fitted = withPlan("My own notes.", long);
+  assert.ok(fitted.length <= 3000);
+  assert.ok(fitted.endsWith("My own notes."));
+  assert.ok(fitted.includes("…\n" + PLAN_END));
+  assert.equal(withPlan(fitted, block), block + "\n\nMy own notes.", "a later, shorter plan replaces the cut one");
   assert.equal(planBlock(cleanPlan({}), []), "");
 });
 
@@ -45,4 +52,7 @@ test("the planner is the DM's alone, posts nothing and makes no Claude call", as
   // The AI DM button only where Claude DMs, and it saves through the notes' own path.
   assert.match(code, /\$\("plan-to-ai"\)\.hidden = \$\("ai-dm"\)\.hidden \|\| planEmpty\(plan\);/);
   assert.match(code, /\$\("ai-dm-notes"\)\.dispatchEvent\(new Event\("input"\)\);/);
+  assert.match(code, /if \(next === null\) \{ \$\("plan-status"\)\.textContent = "The AI DM's notes are full\./);
+  // A chip or Remove keeps notes typed in the last 400 ms (Codex review).
+  assert.match(code, /const savePlan = plan => \{ clearTimeout\(planNotesTimer\); storage\.set\(PLAN_KEY, JSON\.stringify\(cleanPlan\(\{ \.\.\.plan, notes: \$\("plan-notes"\)\.value \}\)\)\); drawPlanner\(\); \};/);
 });
