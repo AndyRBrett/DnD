@@ -71,6 +71,9 @@ test("the Scene tab opens on the card, with no Claude call, and Got it keeps it 
   assert.doesNotMatch(draw, /backend\.|askClaude|claude\(|whisper|sessionLog/i);
   assert.match(draw, /storage\.get\(LAST_TIME\(\)\) === card\.id/);
   assert.match(draw, /storage\.set\(LAST_TIME\(\), lastTimeShown\.id\)/);
+  // Got it holds across the 1.5-second refreshes, not only across a reload (Codex review).
+  assert.match(draw, /if \(lastTimeShown && lastTimeShown\.room === room\) \{ if \(!lastTimeShown\.done\) fillLastTime\(\); return; \}/);
+  assert.match(draw, /lastTimeShown\.done = true;/);
   assert.match(app, /step\(\(\) => \{ if \(!boardMode && !cached\) drawLastTime\(\); \}\);/);
   assert.match(app, /function drawJournal\(\) \{\n  drawChapterPlaces\(\);\n  if \(lastTimeShown\?\.room === room/);
 });

@@ -4840,7 +4840,7 @@ const LAST_TIME = () => "dnd-last-time:" + room;
 let lastTimeShown = null;
 function drawLastTime() {
   if (boardMode || ended || !state?.scenes?.length) { $("last-time").hidden = true; return; }
-  if (lastTimeShown && lastTimeShown.room === room) { fillLastTime(); return; }
+  if (lastTimeShown && lastTimeShown.room === room) { if (!lastTimeShown.done) fillLastTime(); return; }
   const card = lastTime({ scenes: state.scenes, journal, chapter: chapterNow(), place: chapterHere() });
   if (!card || storage.get(LAST_TIME()) === card.id) { $("last-time").hidden = true; return; }
   lastTimeShown = { room, id: card.id, since: card.since };
@@ -4861,7 +4861,9 @@ function fillLastTime(card = lastTimeNow()) {
 }
 $("last-time-done").onclick = () => {
   $("last-time").hidden = true;
-  if (lastTimeShown) storage.set(LAST_TIME(), lastTimeShown.id);
+  if (!lastTimeShown) return;
+  lastTimeShown.done = true; // the next refresh leaves it shut
+  storage.set(LAST_TIME(), lastTimeShown.id);
 };
 let catchUpCount = 0;
 let catchUpAway = false;
