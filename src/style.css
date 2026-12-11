@@ -475,6 +475,8 @@ button.is-armed{background:var(--red-dim);border:1px solid var(--red-border);col
 .adv-notes,.char-moves{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:.9rem;margin:0}
 .char-new{margin-top:14px}
 .dm-jump .chip{flex:none;white-space:nowrap}
+.dm-jump a.chip{display:inline-flex;align-items:center;text-decoration:none}
+.dm-jump .chip.is-here{border-color:var(--gold);background:var(--gold-dim);color:var(--text)}
 [data-panel="dm"] > .card,[data-panel="dm"] .fold,.dm-group{scroll-margin-top:120px}
 .dm-group{margin-top:18px}
 .dm-group-title{margin:0}

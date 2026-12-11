@@ -10112,6 +10112,7 @@ function setHost(value) {
       + (backend.hosted ? "To play a character, sign in on this device with an email that isn't on the DM list." : "Players open the table link on their own phones.");
   }
   $("board-link").href = "?room=" + room + "&board=1";
+  $("dm-jump-tv").href = $("board-link").href;
   drawDmList();
   if (isHost) drawEncounter();
   drawNarration();
@@ -12853,7 +12854,38 @@ function drawDmJump() {
     const target = $(chip.dataset.jump);
     chip.hidden = !target || target.hidden;
   }
+  markDmHere();
 }
+// The chip for the card the DM is reading lights up: the showing target whose
+// top has passed under the sticky jump row last. Groups sit inside the mic
+// card, so the deepest one wins over the card around it.
+function markDmHere() {
+  if (currentTab !== "dm") return;
+  const line = $("dm-jump").getBoundingClientRect().bottom + 24;
+  let here = null, best = -Infinity;
+  for (const chip of $("dm-jump").querySelectorAll("[data-jump]")) {
+    const target = $(chip.dataset.jump);
+    if (chip.hidden || !target || target.hidden || target.offsetParent === null) continue;
+    const top = target.getBoundingClientRect().top;
+    if (top <= line && top > best) { best = top; here = chip; }
+  }
+  for (const chip of $("dm-jump").querySelectorAll("[data-jump]")) {
+    chip.classList.toggle("is-here", chip === here);
+    if (chip === here) chip.setAttribute("aria-current", "location");
+    else chip.removeAttribute("aria-current");
+  }
+  if (here) {
+    const nav = $("dm-jump");
+    const left = here.offsetLeft, right = left + here.offsetWidth; // the sticky row is the chips' offset parent
+    if (left < nav.scrollLeft) nav.scrollLeft = left - 16;
+    else if (right > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = right - nav.clientWidth + 16;
+  }
+}
+let dmHereFrame = 0;
+window.addEventListener("scroll", () => {
+  if (currentTab !== "dm" || dmHereFrame) return;
+  dmHereFrame = requestAnimationFrame(() => { dmHereFrame = 0; markDmHere(); });
+}, { passive: true });
 for (const chip of $("dm-jump").querySelectorAll("[data-jump]")) {
   chip.onclick = () => {
     const target = $(chip.dataset.jump);

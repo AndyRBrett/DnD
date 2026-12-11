@@ -299,6 +299,18 @@ test("the DM's table tools sit in three groups, each with its own jump chip, und
   }
 });
 
+test("the DM's jump row opens the TV board and lights the chip for the card being read", async () => {
+  const html = await read("src/index.html");
+  const nav = html.slice(html.indexOf('<nav id="dm-jump"'), html.indexOf("</nav>", html.indexOf('<nav id="dm-jump"')));
+  assert.match(nav, /<a id="dm-jump-tv" class="chip" target="_blank" rel="noopener">📺 TV<\/a>/);
+  const app = await read("src/app.js");
+  assert.match(app, /\$\("dm-jump-tv"\)\.href = \$\("board-link"\)\.href;/);
+  assert.match(app, /function drawDmJump\(\) \{[\s\S]+?markDmHere\(\);\n\}/);
+  assert.match(app, /chip\.classList\.toggle\("is-here", chip === here\);/);
+  assert.match(app, /if \(currentTab !== "dm" \|\| dmHereFrame\) return;/);
+  assert.match(await read("src/style.css"), /\.dm-jump \.chip\.is-here\{/);
+});
+
 test("the DM tab has a shortcut row: a chip per card that's showing, which scrolls to it and opens it", async () => {
   const html = await read("src/index.html");
   const nav = html.slice(html.indexOf('<nav id="dm-jump"'), html.indexOf("</nav>", html.indexOf('<nav id="dm-jump"')));
