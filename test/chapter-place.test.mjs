@@ -42,7 +42,7 @@ test("the TV card, the map pin and the phones' story carry the place", async () 
   assert.match(html, /<p id="board-chapter-place" class="chapter-place" hidden><\/p>/);
   assert.match(html, /<p id="scene-place" class="scene-place" hidden><\/p>/);
   assert.match(app, /boardShow\(\{ type: "chapter", kicker: "A new chapter", \.\.\.chapter, place: chapterPlace\(chapter, cleanPlaces\(journal\?\.places\)\) \}\)/);
-  assert.match(app, /\$\("board-chapter-place"\)\.textContent = item\.place \? placeReminder\(item\.place\) : "";/);
+  assert.match(app, /\$\("board-chapter-place"\)\.textContent = place \? placeReminder\(place\) : "";/);
   assert.match(app, /worldMapSvg\(laid, \{[^}]*here: here\?\.id \?\? ""/);
   assert.match(app, /const key = JSON\.stringify\(\[here\?\.id \?\? "",/, "a new chapter's place redraws the TV map");
   assert.match(app, /function drawJournal\(\) \{\n  drawChapterPlaces\(\);/, "dividers fill in once the journal loads");
@@ -78,4 +78,36 @@ test("the place holds after the chapter scrolls out of the 30-update room read",
   context.state = { scenes: filler.slice(0, 5) };
   assert.equal(context.chapterNow(), null);
   assert.equal(reads, 1);
+});
+
+test("phone links focus only a currently shown pin and never save it", async () => {
+  const { default: vm } = await import("node:vm");
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+  const code = app.slice(app.indexOf("let focusedChapterPin"), app.indexOf("const CHAPTER_ETCHINGS"));
+  const events = [];
+  const map = { focus: () => events.push("focus"), scrollIntoView: () => events.push("scroll") };
+  const journalBox = { hidden: false };
+  const button = { attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; } };
+  const shown = places[0], hidden = places[3];
+  const context = vm.createContext({
+    cleanPlaces, journal: { places }, room: "room-one", ended: false, boardMode: false,
+    drawPlaces: () => events.push("draw"), $: id => id === "journal-world" ? map : journalBox
+  });
+  vm.runInContext(code + "\nthis.link = setChapterMapLink; this.focus = focusChapterPin;", context);
+  context.link(button, shown);
+  assert.equal(button.hidden, false);
+  assert.equal(button.attrs["aria-label"], "Find Thornwick on world map");
+  button.onclick();
+  assert.deepEqual(events, ["draw", "focus", "scroll"]);
+  context.focus(hidden.id);
+  context.journal = { places: places.map(place => place.id === shown.id ? { ...place, shown: false } : place) };
+  button.onclick(); // stale link after the host hides the pin
+  assert.equal(events.length, 3);
+  context.link(button, hidden);
+  assert.equal(button.hidden, true);
+  assert.equal(button.onclick, null);
+  assert.deepEqual(button.attrs, {});
+  assert.doesNotMatch(code, /backend|saveJournal|postScene/);
+  assert.match(app, /const publicScenes = state\.scenes\.filter\(scene => !sceneAudience\(scene\.text\)\);\n  const latest = publicScenes\.at\(-1\);/);
+  assert.match(app, /const before = publicScenes\.at\(-2\);/);
 });

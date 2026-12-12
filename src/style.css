@@ -1436,7 +1436,24 @@ body.board-dying-on .board-stage,body.board-dying-on .board-moments{filter:satur
 @keyframes chapter-title{0%{opacity:0;letter-spacing:.3em;filter:blur(8px)}18%{opacity:1;letter-spacing:.02em;filter:none}80%{opacity:1}100%{opacity:0}}
 .chapter-place{margin:6px 0 0;max-width:60ch;padding:6px 16px;border:1px solid rgba(255,211,107,.45);border-radius:999px;font:600 clamp(15px,2.4vh,28px)/1.35 var(--font-body);color:#ffd36b;opacity:0;animation:chapter-fade 6.5s ease 2.6s forwards}
 @media (prefers-reduced-motion:reduce){.board-chapter,.chapter-bar,.chapter-kicker,.chapter-title,.chapter-line,.chapter-place{animation:none!important;opacity:1;filter:none}.chapter-bar{transform:none}}
-.story-chapter{display:grid;gap:2px;justify-items:center;text-align:center;padding:14px 8px;margin:6px 0;border-top:1px solid var(--border2);border-bottom:1px solid var(--border2);position:relative}
+.story-chapter,#scene-current.is-chapter{border:1px solid var(--gold-border);border-radius:12px;background:radial-gradient(ellipse at 50% 0,var(--gold-dim),transparent 66%),var(--card2);text-align:center}
+.story-chapter{display:grid;gap:4px;justify-items:center;padding:12px 22px 15px;margin:8px 0;position:relative}
+#scene-current.is-chapter{padding:10px 16px 15px}
+#scene-current.is-chapter #scene{margin:3px 0 0;color:var(--gold);font:700 clamp(1.22rem,5vw,2rem)/1.3 Georgia,"Times New Roman",serif}
+.chapter-folio{margin:0;font:700 .67rem/1.3 var(--font-display);letter-spacing:.25em;text-transform:uppercase;color:var(--muted2)}
+.chapter-plate{width:min(180px,80%);margin-inline:auto;color:var(--gold)}
+.chapter-plate svg{display:block;width:100%;height:auto;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+.chapter-etch-frame{opacity:.57;stroke-width:.8}
+.chapter-etch-land{stroke-width:1.45}
+.story-chapter .chapter-plate,#scene-current .chapter-plate{width:min(440px,100%);border-radius:8px;background:linear-gradient(90deg,#20160ed0,#20160e47,#20160ed0),url("art/chapter-etching.webp") center 58%/cover,#352517;color:#f6cf88}
+.story-chapter .chapter-plate svg,#scene-current .chapter-plate svg{width:min(178px,60%);margin-inline:auto}
+.board-chapter:not(.is-sky){background:radial-gradient(ellipse at 50% 43%,#1e150cc9,#170f09f5),url("art/chapter-etching.webp") center 55%/cover,#24170e}
+.board-chapter .chapter-plate{width:min(220px,24vh);color:#f6cf88}
+.chapter-map-link{margin:5px 0 0;padding:8px 14px;min-height:44px;border:1px solid var(--gold-border);border-radius:999px;background:var(--card);color:var(--gold)}
+#journal-world:focus{outline:2px solid var(--gold);outline-offset:4px}
+.chapter-map-caption{margin:4px 0 10px;font-weight:700;color:var(--gold)}
+.wm-chapter-focus{fill:none;stroke:#722e1c;stroke-width:1.25}
+.place.is-chapter-focus{border-left:3px solid var(--gold);padding-left:9px}
 .story-chapter .story-chapter-title{margin:0;font:700 1.25rem/1.15 Georgia,"Times New Roman",serif;color:var(--gold)}
 .story-chapter .story-chapter-line{margin:0;font:italic .95rem/1.35 Georgia,"Times New Roman",serif;color:var(--muted)}
 .story-chapter .story-chapter-place,.scene-place{margin:4px 0 0;font-size:.9rem;font-weight:600;color:var(--gold)}

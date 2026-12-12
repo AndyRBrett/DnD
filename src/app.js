@@ -915,7 +915,8 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   step(() => { if (!previousCached && playsHere()) checkOpportunities(fresh); });
   step(() => { if (!previousCached && playsHere()) checkReactionAsks(fresh); });
   step(() => { if (!boardMode) popStatusChanges(fresh, cached); });
-  step(() => { if (!cached && (!previous || scenesChanged)) loadJournal(); });
+  // A cached scene can render before the journal; fetch it on the first live poll.
+  step(() => { if (!cached && (!journalLoaded || !previous || scenesChanged)) loadJournal(); });
   step(() => { if (!cached) { rememberEffects(fresh); catchUpEffects(); } });
   step(() => { if (!cached && fresh.combat) loadMap(); else if (!fresh.combat && Object.keys(mapTokens).length) { mapTokens = {}; mapPick = null; } });
   step(() => { if (!cached && asHost) applyInventoryRequests(fresh).then(() => drawInventory()); });
@@ -2145,6 +2146,7 @@ function renderStory(force = false) {
   const placeNow = chapterNow ? chapterPlace(chapterNow, cleanPlaces(journal?.places)) : null;
   $("scene-place").hidden = !placeNow;
   $("scene-place").textContent = placeNow ? placeReminder(placeNow) : "";
+  drawSceneChapterAtlas(chapterNow, placeNow);
   $("scene-picture").hidden = !picture;
   if (picture && $("scene-picture").src !== picture.url) { $("scene-picture").src = picture.url; $("scene-picture").alt = picture.caption || "Handout"; }
   $("edit").hidden = !isHost || ended || !state.scenes.length;
@@ -2169,13 +2171,18 @@ function storyItem(entry) {
   if (chapter) {
     item.className = "story-chapter";
     item.dataset.chapter = JSON.stringify({ title: chapter.title, line: chapter.line });
-    const mark = element("p", "story-chapter-title", "🎬 " + chapter.title);
-    item.append(mark);
+    const plate = element("div", "chapter-plate");
+    plate.setAttribute("aria-hidden", "true");
+    item.append(plate, element("p", "chapter-folio", "A new chapter"), element("p", "story-chapter-title", chapter.title));
     if (chapter.line) item.append(element("p", "story-chapter-line", chapter.line));
     const place = chapterPlace(chapter, cleanPlaces(journal?.places));
     const where = element("p", "story-chapter-place", place ? placeReminder(place) : "");
     where.hidden = !place;
-    item.append(where);
+    const jump = element("button", "chapter-map-link", "Find on world map");
+    jump.type = "button";
+    item.append(where, jump);
+    paintChapterPlate(plate, place);
+    setChapterMapLink(jump, place);
     if (canEditStory(entry)) {
       const button = element("button", "edit-btn", "✎");
       button.type = "button";
@@ -4190,6 +4197,7 @@ async function loadJournal() {
   } catch { /* keep what this phone has */ }
   drawJournal();
   if (boardMode) { drawBoardClocks(); drawBoardFactions(); drawBoardWorld(); drawBoardStronghold(); drawBoardHall(); drawBoardSky(); }
+  if (boardMode && board.show?.type === "chapter") drawBoardChapterAtlas(board.show);
 }
 // The TV reads the journal too, for the clocks (every 15 seconds while shown).
 setInterval(() => { if (!document.hidden && state && (boardMode || Date.now() - journalAt >= 30000)) loadJournal(); }, 15000);
@@ -4483,7 +4491,7 @@ const svgNode = (tag, attrs = {}, text) => {
 };
 // The map itself: { places (laid out), newest (id to pulse), faded (ids drawn
 // faint: hidden pins on the host's own copy) }. 160 × 100 units.
-function worldMapSvg(places, { newest = "", faded = new Set(), label = "World map", here = "" } = {}) {
+function worldMapSvg(places, { newest = "", faded = new Set(), label = "World map", here = "", focused = "" } = {}) {
   const at = place => ({ x: place.x * 1.6, y: place.y });
   const map = svgNode("svg", { viewBox: "0 0 160 100", class: "world-map", role: "img", "aria-label": label });
   const rough = "wm-rough-" + Math.random().toString(36).slice(2, 8);
@@ -4514,7 +4522,11 @@ function worldMapSvg(places, { newest = "", faded = new Set(), label = "World ma
     const { x, y } = at(place);
     const pin = svgNode("g", { class: "wm-pin" + (place.id === newest ? " is-new" : "") + (faded.has(place.id) ? " is-hidden" : "") + (place.id === here ? " is-here" : "") });
     if (place.id === here) pin.append(svgNode("circle", { cx: x, cy: y, r: 7.5, class: "wm-here" }));
-    pin.append(svgNode("title", {}, (place.id === here ? "You are here: " : "") + place.name + (place.line ? ": " + place.line : "")),
+    if (place.id === focused) {
+      pin.classList.add("is-chapter-focus");
+      pin.append(svgNode("circle", { cx: x, cy: y, r: 7.5, class: "wm-chapter-focus" }));
+    }
+    pin.append(svgNode("title", {}, (place.id === here ? "You are here: " : place.id === focused ? "Chapter location: " : "") + place.name + (place.line ? ": " + place.line : "")),
       svgNode("circle", { cx: x, cy: y, r: 4.6, class: "wm-dot" }),
       svgNode("text", { x, y: y + 1.7, class: "wm-icon" }, placeIcon(place.kind)),
       svgNode("text", { x, y: y + 9.5, class: "wm-name" }, place.name.length > 24 ? place.name.slice(0, 23) + "…" : place.name));
@@ -4532,8 +4544,12 @@ function drawPlaces() {
   const preview = $("journal-world");
   preview.hidden = !visible.length;
   const visibleIds = new Set(visible.map(place => place.id));
+  const focused = focusedChapterPin?.room === room ? visible.find(place => place.shown && place.id === focusedChapterPin.id) : null;
+  if (!focused) focusedChapterPin = null;
   preview.replaceChildren(...(visible.length ? [worldMapSvg(placeLayout(places).filter(place => visibleIds.has(place.id)),
-    { faded: new Set(places.filter(place => !place.shown).map(place => place.id)) })] : []));
+    { faded: new Set(places.filter(place => !place.shown).map(place => place.id)), focused: focused?.id,
+      label: focused ? "World map. Chapter location: " + focused.name : "World map" })] : []));
+  if (focused) preview.append(element("p", "chapter-map-caption", "Chapter location: " + focused.name + (focused.line ? " · " + focused.line : "")));
   if (!visible.length) {
     $("journal-places").replaceChildren(element("li", "fineprint", isHost ? "No places yet. The AI DM pins a place when the party gets somewhere that matters, and you choose when it shows on the TV." : "No places on the map yet."));
     return;
@@ -4554,6 +4570,7 @@ function drawPlaces() {
       remove.onclick = event => { if (confirmTap(event.currentTarget, "Remove?")) save(cleanPlaces(journal.places).filter(each => each.id !== place.id)); };
       head.append(toggle, remove);
     }
+    item.classList.toggle("is-chapter-focus", focused?.id === place.id);
     item.append(head);
     if (place.line) item.append(element("p", "fineprint", place.line));
     return item;
@@ -4584,6 +4601,54 @@ $("journal-place-suggest").onclick = async () => {
 // chapter's title or line (chapterPlace). The newest chapter's place is where
 // the table is now. The pin's own journal line is the reminder; no Claude call.
 const placeReminder = place => "📍 " + placeIcon(place.kind) + " " + place.name + (place.line ? ": " + place.line : "");
+let focusedChapterPin = null;
+function focusChapterPin(id) {
+  // Recheck the live journal at activation, even if a host has a private map
+  // entry or an old button is still on screen. A jump never changes the map.
+  const place = cleanPlaces(journal?.places).find(each => each.shown && each.id === id);
+  if (!place || ended || boardMode || $("journal").hidden) return;
+  focusedChapterPin = { room, id: place.id };
+  drawPlaces();
+  const map = $("journal-world");
+  map.focus({ preventScroll: true });
+  map.scrollIntoView({ block: "center", behavior: "auto" });
+}
+function setChapterMapLink(button, place) {
+  button.hidden = !place?.shown || ended || boardMode;
+  if (button.hidden) {
+    button.removeAttribute("aria-label");
+    button.onclick = null;
+    return;
+  }
+  button.setAttribute("aria-label", "Find " + place.name + " on world map");
+  button.onclick = () => focusChapterPin(place.id);
+}
+const CHAPTER_ETCHINGS = {
+  town: "M41 47V32l9-8 9 8v15m4 0V26l14-10 14 10v21m4 0V34l9-8 9 8v13M73 47V34h8v13",
+  castle: "M54 48V25h7v6h6v-6h7v8h10v-8h7v6h6v-6h7v23M75 48v-9q5-7 10 0v9",
+  dungeon: "M48 48l14-19 9-2 10-13 28 34M65 48l7-13 11-5 10 18M74 48v-7q5-8 10 0v7",
+  ruin: "M46 48V34h12v-6h12v8h13v-17h9v10h12v9h10v10M66 48v-8m27 8v-9M50 34h8m26-5h8",
+  wild: "M60 48V34m-12 7 12-21 12 21zM82 48V29m-15 8 15-26 15 26zM104 48V35m-10 6 10-18 10 18z",
+  water: "M43 47q8-6 16 0t16 0 16 0 16 0M57 39l12 6 23-1 11-8H57m21 0V15l-16 19h16m3-7 11 7H81",
+  atlas: "M46 46l18-21 9 10 15-17 24 28M58 32l6 4 5-3m11-6 8 3 7-3"
+};
+function paintChapterPlate(plate, place) {
+  const style = place?.shown && Object.hasOwn(CHAPTER_ETCHINGS, place.kind) ? place.kind : "atlas";
+  if (plate.dataset.etching === style) return;
+  plate.dataset.etching = style;
+  const svg = svgNode("svg", { viewBox: "0 0 160 62", "aria-hidden": "true", focusable: "false" });
+  svg.append(svgNode("path", { class: "chapter-etch-frame", d: "M7 30h21m104 0h21M15 26v8m130-8v8M28 50h104M38 54h84M80 5a24 24 0 1 0 0 48 24 24 0 0 0 0-48z" }),
+    svgNode("path", { class: "chapter-etch-land", d: CHAPTER_ETCHINGS[style] }),
+    svgNode("path", { class: "chapter-etch-frame", d: "m33 30 3-3 3 3-3 3zM121 30l3-3 3 3-3 3z" }));
+  plate.replaceChildren(svg);
+}
+function drawSceneChapterAtlas(chapter, place) {
+  const plate = $("scene-chapter-plate");
+  plate.hidden = !chapter || boardMode || ended;
+  $("scene-current").classList.toggle("is-chapter", !plate.hidden);
+  if (!plate.hidden) paintChapterPlate(plate, place);
+  setChapterMapLink($("scene-place-link"), place);
+}
 // The room read keeps only the newest 30 updates (worker.js, migration 0003),
 // so once the chapter has scrolled out of it, the newest chapter comes from
 // the whole session instead: read once a visit, while the live read has none.
@@ -4614,11 +4679,14 @@ function drawChapterPlaces() {
     if (!line) continue;
     line.hidden = !place;
     line.textContent = place ? placeReminder(place) : "";
+    paintChapterPlate(item.querySelector(".chapter-plate"), place);
+    setChapterMapLink(item.querySelector(".chapter-map-link"), place);
   }
   const now = state ? parseChapter(myScene()?.text) : null;
   const place = now ? chapterPlace(now, places) : null;
   $("scene-place").hidden = !place || boardMode;
   $("scene-place").textContent = place ? placeReminder(place) : "";
+  drawSceneChapterAtlas(now, place);
 }
 // The TV: the map of shown pins, out of a fight; a pin that just appeared pulses.
 let boardWorldSeen = null;
@@ -10682,16 +10750,23 @@ const SHOW_MS = { cine: 7500, loot: 8500, boss: 9000, death: 7500, door: 7000, t
 // A chapter card: the screen letterboxes like a film and the title fades up.
 function showChapter(item) {
   $("board-chapter").className = "board-chapter" + (item.sky ? " is-sky" : "");
+  drawBoardChapterAtlas(item);
   $("board-chapter-kicker").textContent = item.kicker;
   $("board-chapter-title").textContent = item.title;
   $("board-chapter-line").textContent = item.line ?? "";
   $("board-chapter-line").hidden = !item.line;
-  // Set at a place already on the map: its pin and its journal line, so the
-  // table remembers what happened there last time.
-  $("board-chapter-place").hidden = !item.place;
-  $("board-chapter-place").textContent = item.place ? placeReminder(item.place) : "";
   if (boardSoundOn()) boom();
   setTimeout(() => { if (board.show === item) showSay(item.title + (item.line ? ". " + item.line : "")); }, 1200);
+}
+// Re-resolve shown places when the overlay opens or the journal refreshes.
+// A queued card must not display a pin the host just hid.
+function drawBoardChapterAtlas(item) {
+  const plate = $("board-chapter-plate");
+  plate.hidden = Boolean(item.sky);
+  const place = !plate.hidden ? chapterPlace(item, cleanPlaces(journal?.places)) : null;
+  if (!plate.hidden) paintChapterPlate(plate, place);
+  $("board-chapter-place").hidden = !place;
+  $("board-chapter-place").textContent = place ? placeReminder(place) : "";
 }
 // The dice tray: a 3D die tumbles across the felt and lands on its face, then
 // the total (and the DM's call) stamps beside it.
@@ -11241,7 +11316,9 @@ function drawBoard() {
   if (!boardMode || !state) return;
   const first = board.seen === null;
   board.seen ??= new Set();
-  const latest = state.scenes.at(-1);
+  // The TV is shared even when opened from a signed-in host browser.
+  const publicScenes = state.scenes.filter(scene => !sceneAudience(scene.text));
+  const latest = publicScenes.at(-1);
   const sceneKey = ended ? "ended" : latest ? latest.id + ":" + latest.text : "none";
   document.body.dataset.mood = sceneMood(latest ? sceneText(latest) : "", Boolean(state.combat) && !ended);
   updateMusic(ended ? null : document.body.dataset.mood);
@@ -11281,7 +11358,7 @@ function drawBoard() {
   drawRiddleBoard(latest);
   drawVoteBoard();
   drawTavernBoard();
-  const before = state.scenes.at(-2);
+  const before = publicScenes.at(-2);
   $("board-previously").hidden = !before;
   const beforeText = before ? sceneText(before) : "";
   $("board-previously").textContent = before ? "Before this — " + (beforeText.length > 170 ? beforeText.slice(0, 170).replace(/\s+\S*$/, "") + "…" : beforeText) : "";
