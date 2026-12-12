@@ -200,6 +200,7 @@
       </div>
       <div id="board-chapter" class="board-chapter" hidden aria-live="assertive">
         <span class="chapter-bar is-top" aria-hidden="true"></span>
+        <div id="board-chapter-plate" class="chapter-plate" aria-hidden="true" hidden></div>
         <p id="board-chapter-kicker" class="chapter-kicker"></p>
         <p id="board-chapter-title" class="chapter-title"></p>
         <p id="board-chapter-line" class="chapter-line"></p>
@@ -348,7 +349,7 @@
             <button id="scene-listen" class="edit-btn" type="button" hidden aria-label="Read the current scene aloud">🔈 Listen</button>
             <button id="edit" class="edit-btn" type="button" hidden aria-label="Edit the current scene">✎ Edit</button>
           </div>
-          <div id="scene-current"><p id="scene">Waiting for an update.</p><p id="scene-place" class="scene-place" hidden></p><img id="scene-picture" class="scene-picture" alt="" hidden decoding="async" referrerpolicy="no-referrer"></div>
+          <div id="scene-current"><div id="scene-chapter-plate" class="chapter-plate" aria-hidden="true" hidden></div><p id="scene">Waiting for an update.</p><p id="scene-place" class="scene-place" hidden></p><button id="scene-place-link" class="chapter-map-link" type="button" hidden>Find on world map</button><img id="scene-picture" class="scene-picture" alt="" hidden decoding="async" referrerpolicy="no-referrer"></div>
           <div id="since-wrap" hidden><p class="eyebrow">SINCE THEN · NEWEST FIRST</p><ul id="since-actions" class="feed"></ul></div>
           <div id="recent-wrap" hidden><p class="eyebrow">JUST BEFORE</p><ul id="recent-earlier" class="feed"></ul></div>
           <details class="fold"><summary>Earlier updates</summary><ol id="history" class="feed"></ol></details>
@@ -441,9 +442,9 @@
             </form>
           </div>
           <div id="journal-places-box" hidden>
-            <h3 class="journal-head">🗺️ World map</h3>
+            <h3 id="journal-world-title" class="journal-head">🗺️ World map</h3>
             <p class="fineprint">Where the party has been. It fills in on the TV as you travel.</p>
-            <div id="journal-world" class="journal-world" hidden></div>
+            <div id="journal-world" class="journal-world" tabindex="-1" role="region" aria-labelledby="journal-world-title" hidden></div>
             <ul id="journal-places" class="journal-places"></ul>
             <button id="journal-place-suggest" class="secondary" type="button" hidden>📍 Pin places from people you met</button>
             <form id="journal-place-form" class="journal-form" hidden>

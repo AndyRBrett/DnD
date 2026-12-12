@@ -597,7 +597,7 @@ export default {
       const name = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
       if (Object.hasOwn(fonts, name)) {
         return new Response(Uint8Array.from(atob(fonts[name]), char => char.charCodeAt(0)), { headers: {
-          "Content-Type": name.endsWith(".png") ? "image/png" : "font/woff2",
+          "Content-Type": name.endsWith(".png") ? "image/png" : name.endsWith(".webp") ? "image/webp" : "font/woff2",
           "Cache-Control": "public, max-age=604800",
           "X-Content-Type-Options": "nosniff"
         } });

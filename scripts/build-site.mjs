@@ -21,6 +21,7 @@ await mkdir("site", { recursive: true });
 await Promise.all(files.map(async name => writeFile("site/" + name, stamp(await readFile("src/" + name, "utf8")))));
 await cp("src/fonts", "site/fonts", { recursive: true });
 await cp("src/icons", "site/icons", { recursive: true });
+await cp("src/art", "site/art", { recursive: true });
 await writeFile("site/manifest.json", await readFile("src/manifest.json", "utf8"));
 // The service worker's cache is named after the release, so each deploy
 // replaces the saved copy.
