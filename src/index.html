@@ -61,10 +61,36 @@
   <main>
     <!-- ── Lobby ── -->
     <section id="lobby">
-      <div class="card hero">
-        <p class="eyebrow red">THE ONYX JEWEL</p>
-        <h1 class="display">One table.<br>Five adventurers.</h1>
-        <p class="sub">The DM narrates once. Every player sees the scene, their character, and what they could do next.</p>
+      <div class="card hero fieldbook">
+        <div class="fieldbook-cover">
+          <p class="fieldbook-kicker">Campaign fieldbook</p>
+          <h1 class="fieldbook-title">The table<br>is set.</h1>
+          <p class="fieldbook-intro">Join your party, follow the story, and keep your character close at hand.</p>
+          <svg class="fieldbook-art" viewBox="0 0 248 248" aria-hidden="true" focusable="false">
+            <defs>
+              <radialGradient id="fieldbook-glow"><stop stop-color="#e8ab55" stop-opacity=".21"/><stop offset="1" stop-color="#e8ab55" stop-opacity="0"/></radialGradient>
+              <linearGradient id="fieldbook-gem" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#947149"/><stop offset=".55" stop-color="#38302b"/><stop offset="1" stop-color="#1a191b"/></linearGradient>
+            </defs>
+            <circle cx="124" cy="124" r="104" fill="url(#fieldbook-glow)"/>
+            <g fill="none" stroke="currentColor">
+              <circle cx="124" cy="124" r="102" opacity=".27"/>
+              <circle cx="124" cy="124" r="91" opacity=".44"/>
+              <circle cx="124" cy="124" r="83" opacity=".6" stroke-dasharray="1 5"/>
+              <circle cx="124" cy="124" r="70" opacity=".18"/>
+              <path d="M124 14v46m0 128v46M14 124h46m128 0h46M51 51l31 31m84 84 31 31m0-146-31 31m-84 84-31 31" opacity=".39"/>
+              <path d="m124 20 6 13-6-3-6 3zM124 228l-6-13 6 3 6-3zM20 124l13-6-3 6 3 6zM228 124l-13 6 3-6-3-6z" fill="currentColor" opacity=".76"/>
+              <path d="M66 153c14-20 28-27 41-17s17 32 34 34c15 3 22-7 40-2m-119-5c17-14 28-15 38-6s16 26 39 29c12 2 22-6 34-6M75 90c14-5 24-19 40-21s25 7 39 9c8 2 15 0 22-4m-90 6c11-8 18-15 30-17s21 4 32 6" opacity=".24"/>
+              <path d="M67 112c22-19 40-15 54 1s24 40 53 22" stroke-dasharray="3 4" opacity=".43"/>
+              <path d="m124 72 44 25v50l-44 26-44-26V97z" fill="url(#fieldbook-gem)" stroke-width="1.5"/>
+              <path d="m124 72 24 44-24 57-24-57zM80 97l20 19-20 31m88-50-20 19 20 31m-68-31h48m-68 31 44 26 44-26" opacity=".8"/>
+              <path d="m124 72-24 44h48z" fill="#f0c886" opacity=".3"/>
+              <path d="m124 72 44 25-20 19zM100 116l24 57-44-26z" fill="#e4b76e" opacity=".13"/>
+              <path d="M124 104v24m-12-12h24" opacity=".31"/>
+            </g>
+            <g fill="currentColor"><circle cx="66" cy="111" r="2.6"/><circle cx="174" cy="135" r="2.6"/><circle cx="68" cy="154" r="1.7" opacity=".68"/><circle cx="178" cy="75" r="1.7" opacity=".68"/></g>
+          </svg>
+          <p class="fieldbook-imprint"><span aria-hidden="true">✦</span> The Onyx Jewel</p>
+        </div>
         <div id="signin" hidden>
           <form id="email-form" class="stack">
             <p id="joining-note" class="callout gold" hidden>You're joining a table. Sign in once with your email, and you'll go straight to it.</p>
@@ -93,13 +119,13 @@
       </div>
       <div id="account-cards" hidden>
         <form id="join-form" class="card stack">
-          <p class="eyebrow">PLAYING?</p>
+          <p class="fieldbook-tab"><span aria-hidden="true">01</span> Player desk</p>
           <label for="join-link">Open the link your DM shares, or paste it here</label>
           <input id="join-link" autocomplete="off" placeholder="https://andyrbrett.github.io/DnD/?room=…">
           <button type="submit" class="ghost">Join table</button>
         </form>
         <div id="dm-card" class="card stack">
-          <p class="eyebrow">RUNNING THE GAME?</p>
+          <p class="fieldbook-tab"><span aria-hidden="true">02</span> DM desk</p>
           <p id="not-dm" class="fineprint" hidden>Only your group's DMs can start a table. To play, open the link your DM shares. Want to run games too? Ask your DM to add you from their DM tab.</p>
           <div id="my-rooms" hidden>
             <p class="label">Your open tables</p>

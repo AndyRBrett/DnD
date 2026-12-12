@@ -112,6 +112,41 @@ code{font-size:.88em;background:var(--card2);border-radius:5px;padding:1px 5px}
 /* ── Cards ── */
 .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:18px;margin:0 0 14px}
 .hero{margin-top:8px;padding:22px 20px}
+/* The fieldbook is a lobby skin only; table, TV and gameplay palettes are unchanged. */
+#lobby .fieldbook{padding:0;background:var(--card);border-color:var(--gold-border);border-radius:16px;overflow:hidden}
+.fieldbook-cover{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) minmax(108px,34%);align-items:center;column-gap:8px;padding:clamp(18px,4.5vw,35px);color:#f5e8d0;border-radius:15px 15px 0 0;background:radial-gradient(ellipse at 86% 52%,#433025 0,transparent 58%),repeating-linear-gradient(109deg,#ffeecc06 0 1px,transparent 1px 6px),#201a17}
+.fieldbook-cover::after{content:"";position:absolute;inset:8px;border:1px solid #dbb4764f;border-radius:9px 9px 1px 1px;pointer-events:none;z-index:-1}
+.fieldbook-kicker,.fieldbook-imprint,.fieldbook-tab{font:700 .82rem/1.3 var(--font-display);letter-spacing:.16em;text-transform:uppercase}
+.fieldbook-kicker{grid-column:1;grid-row:1;margin:0 0 10px;color:#e4bb79}
+.fieldbook-title{grid-column:1;grid-row:2;margin:0;color:#faeed8;font:700 clamp(2.55rem,8.3vw,5.65rem)/.9 Georgia,"Times New Roman",serif;letter-spacing:-.075em;overflow-wrap:normal}
+.fieldbook-intro{grid-column:1/-1;grid-row:3;margin:16px 0 0;color:#e4d2b9;font-weight:500;line-height:1.44;max-width:35ch}
+.fieldbook-art{grid-column:2;grid-row:1/3;width:110%;max-width:240px;justify-self:center;color:#d7ad6d;overflow:visible;pointer-events:none}
+.fieldbook-imprint{grid-column:1/-1;grid-row:4;margin:18px 0 0;padding:12px 0 0;border-top:1px solid #dbb47663;color:#efd0a1}
+.fieldbook-imprint span{margin-right:6px}
+#lobby .fieldbook > :is(#signin,#account,#lobby-status){margin:0;padding:18px clamp(18px,4.5vw,35px)}
+#lobby .fieldbook > :is(#signin,#account){border-top:1px solid var(--gold-border)}
+#lobby .fieldbook > #account:not(:has(> :not([hidden]))){display:none}
+#lobby .fieldbook > :is(#signin,#account):has(+ #lobby-status:not(:empty)){padding-bottom:0}
+#lobby #account-cards > :is(#join-form,#dm-card){border-top-color:var(--gold);border-radius:12px 12px var(--radius) var(--radius)}
+@media (max-width:370px){#lobby .theme-picker.compact{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#lobby button.cta{border-color:#e5c795;background:linear-gradient(180deg,#efd6aa,#dcb782);color:#291b13;box-shadow:inset 0 1px #fff6,0 6px 15px #170c0a28}
+#lobby #join-form button.ghost{border-color:var(--gold-border)}
+#lobby .fieldbook-tab{display:flex;align-items:center;gap:9px;margin:0 0 3px;color:var(--gold)}
+.fieldbook-tab span{display:inline-grid;place-items:center;min-width:29px;min-height:25px;padding:1px 4px;border:1px solid var(--gold-border);border-radius:4px;background:var(--gold-dim);letter-spacing:.08em}
+@media (min-width:540px){
+  .fieldbook-cover{grid-template-columns:minmax(0,1fr) minmax(170px,40%)}
+  .fieldbook-title{font-size:clamp(4rem,9.5vw,5.65rem)}
+  .fieldbook-intro{grid-column:1;align-self:start}
+  .fieldbook-art{grid-row:1/4;width:100%}
+  #lobby #account-cards{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  #lobby #account-cards > .card{margin:0;min-width:0}
+  #lobby :is(.theme-picker,#account-line){grid-column:1/-1}
+}
+@media (max-width:350px){
+  .fieldbook-cover{grid-template-columns:minmax(0,1fr) minmax(85px,31%);column-gap:3px}
+  .fieldbook-title{font-size:2.35rem}
+}
+
 .stack{display:flex;flex-direction:column;gap:10px}
 .stack-gap>*{margin-bottom:14px}
 .table-head{margin:4px 2px 10px}
