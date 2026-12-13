@@ -1153,8 +1153,45 @@ export const aiDmSchema = {
   }
 };
 
+// Strictly constrain narration, audience and rolls. The larger game-update
+// payload is checked locally, not compiled into Claude's grammar (a 400 can
+// otherwise stop both the manual DM and autoplay before a turn is produced).
+const dmCoreFields = ["narration", "to", "rolls", "host_note"];
+const dmUpdateFields = Object.keys(aiDmSchema.properties).filter(key => !dmCoreFields.includes(key));
+const dmWireSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: [...dmCoreFields, "updates_json"],
+  properties: {
+    ...Object.fromEntries(dmCoreFields.map(key => [key, aiDmSchema.properties[key]])),
+    updates_json: { type: "string" }
+  }
+};
+
+function dmUpdateShape(value, schema) {
+  if (schema.enum && !schema.enum.includes(value)) return false;
+  if (schema.type === "array") return Array.isArray(value) && value.every(item => dmUpdateShape(item, schema.items));
+  if (schema.type === "object") {
+    return !!value && typeof value === "object" && !Array.isArray(value)
+      && Object.entries(value).every(([key, field]) => Object.hasOwn(schema.properties, key) && dmUpdateShape(field, schema.properties[key]));
+  }
+  return schema.type === "integer" ? Number.isInteger(value) : typeof value === schema.type;
+}
+
+function readDmUpdates(raw) {
+  const invalid = () => new AdviceError("The DM's game updates were unreadable. No turn was posted.");
+  if (typeof raw !== "string" || raw.length > 40000) throw invalid();
+  let updates;
+  try { updates = JSON.parse(raw); } catch { throw invalid(); }
+  if (!dmUpdateShape(updates, { type: "object", properties: Object.fromEntries(dmUpdateFields.map(key => [key, aiDmSchema.properties[key]])) })) {
+    throw invalid();
+  }
+  return updates;
+}
+
 export const aiDmSystem = [
   "You are the Dungeon Master of an in-person Dungeons & Dragons 5th edition game. The players sit together with their phones: they post what their characters do and roll dice when you ask. You take one DM turn at a time: when the host taps \"DM, go\", or when the app sees everyone has acted.",
+  'Return narration, to, rolls and host_note in the outer turn. Put combat, loot, milestone, journal_quests, journal_npcs, nemesis, clocks, factions and places in updates_json: a string containing one JSON object, without markdown. Omit unchanged fields; use "{}" for no updates. Use boolean true/false and numbers as JSON values, not strings, except enemy hp and dice expressions as specified. Keep narration, audience and host notes out of updates_json.',
   "Read everything first: the campaign history, the ADVENTURE NOTES (the host's secret plan for this game), the party's sheets, the story so far, and especially the player actions and rolls since your last update. Keep the story consistent with all of it.",
   "On your turn: resolve what the characters declared since your last update. When the outcome is uncertain and matters, ask for a roll in rolls and wait: don't narrate the result yet. When the roll is already posted (a line like \"🎲 Perception: 17\"), compare it with the DC you set and narrate what happens. Then move the scene forward and end on a clear invitation to act.",
   "You decide outcomes, NPCs, and the world. Never decide what a player character does, says, thinks, or feels, and never spend their resources or roll for them. Reveal the adventure's secrets through play (clues, NPC words, discoveries), never by announcing them.",
@@ -1214,7 +1251,7 @@ export function aiDmRequest(apiKey, { scenes = [], history = "", actions = [], p
       model: CLAUDE_MODEL,
       max_tokens: 8000,
       fallbacks: "default",
-      output_config: { effort: "low", format: { type: "json_schema", schema: aiDmSchema } }, // low: a DM turn has to come back fast at the table
+      output_config: { effort: "low", format: { type: "json_schema", schema: dmWireSchema } }, // low: a DM turn has to come back fast at the table
       system: aiDmSystem,
       messages: [{ role: "user", content }]
     })
@@ -1224,12 +1261,19 @@ export function aiDmRequest(apiKey, { scenes = [], history = "", actions = [], p
 // Returns { narration, to: [names], rolls: [{ character, roll, dc }], hostNote },
 // keeping only real party names and sensible numbers.
 export async function readAiDm(response, party = [], onUsage) {
-  const answer = await readJsonAnswer(response, onUsage);
+  const wire = await readJsonAnswer(response, onUsage);
+  const compact = Object.hasOwn(wire ?? {}, "updates_json");
+  // Keep accepting older fixture/turn shapes; the live request always uses
+  // the compact wire. Game updates never control who can read narration.
+  const answer = compact ? { ...readDmUpdates(wire.updates_json), ...Object.fromEntries(dmCoreFields.map(key => [key, wire[key]])) } : wire;
   const names = party.map(member => String(member.name ?? ""));
   const named = value => names.find(name => name.toLowerCase() === String(value ?? "").trim().toLowerCase()) ?? null;
   const narration = String(answer.narration ?? "").trim().slice(0, 1300);
   if (!narration) throw new AdviceError("The AI DM had nothing to say. Try again.");
   const to = [...new Set((Array.isArray(answer.to) ? answer.to : []).map(named).filter(Boolean))];
+  if (compact && (!Array.isArray(answer.to) || (answer.to.length && !to.length))) {
+    throw new AdviceError("The DM's intended recipients could not be matched. No turn was posted.");
+  }
   const seen = new Set();
   const rolls = (Array.isArray(answer.rolls) ? answer.rolls : []).map(roll => ({
     character: named(roll.character),
