@@ -328,6 +328,21 @@ export function whisperFromAnswer(answer) {
 export const PLAN_NPCS = 12;
 export const PLAN_FIGHTS = 8;
 export const PLAN_NOTES = 3000;
+// One-shot pacing is a suggestion for the host, never an autopilot rule.
+export const ONE_SHOT_BEATS = Object.freeze([
+  { title: "Hook & dialogue", minutes: 15, guide: "Give the party an urgent choice and an NPC worth talking to." },
+  { title: "Puzzle", minutes: 30, guide: "Offer more than one approach. If play stalls, reveal a clue with a cost instead of blocking the story." },
+  { title: "Twist & choice", minutes: 15, guide: "Reveal a fact that changes the party’s goal. Let their choice set up the finale." },
+  { title: "Combat", minutes: 30, guide: "Give the fight a clear objective beyond defeating enemies, and a way to end it decisively." }
+].map(Object.freeze));
+export const ONE_SHOT_MINUTES = ONE_SHOT_BEATS.reduce((sum, beat) => sum + beat.minutes, 0);
+export function oneShotProgress(started, now = Date.now()) {
+  if (!Number.isFinite(started) || started <= 0 || !Number.isFinite(now)) return null;
+  const elapsed = Math.max(0, Math.floor((now - started) / 1000));
+  let end = 0;
+  const index = ONE_SHOT_BEATS.findIndex(beat => elapsed < (end += beat.minutes * 60));
+  return { index, left: index < 0 ? 0 : end - elapsed, elapsed };
+}
 const planText = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max).trim();
 export function cleanPlan(data) {
   const npcs = [...new Set((Array.isArray(data?.npcs) ? data.npcs : []).map(name => planText(name, 60)).filter(Boolean))].slice(-PLAN_NPCS);
@@ -338,9 +353,9 @@ export function cleanPlan(data) {
     count: Math.max(1, Math.min(30, Math.round(Number(fight?.count) || 1)))
   })).filter(fight => fight.enemy).slice(-PLAN_FIGHTS);
   const notes = String(data?.notes ?? "").slice(0, PLAN_NOTES);
-  return { npcs, fights, notes };
+  return { npcs, fights, notes, oneShot: data?.oneShot === true };
 }
-export const planEmpty = plan => !plan || (!plan.npcs?.length && !plan.fights?.length && !String(plan.notes ?? "").trim());
+export const planEmpty = plan => !plan || (!plan.oneShot && !plan.npcs?.length && !plan.fights?.length && !String(plan.notes ?? "").trim());
 export const fightLabel = fight => (fight.title ? fight.title + ": " : "") + fight.count + " × " + fight.enemy;
 // The plan as a block for the AI DM's adventure notes, between markers so a
 // newer plan replaces the older one and the DM's own notes stay as they are.
@@ -356,6 +371,7 @@ export function planBlock(plan, known = []) {
     return name + (more ? " (" + more + ")" : "");
   };
   return [PLAN_START,
+    plan.oneShot ? "90-minute one-shot (host sets the pace, not a time limit): " + ONE_SHOT_BEATS.map(beat => beat.minutes + " min " + beat.title + ". " + beat.guide).join(" ") + " Keep the finale brief and leave time for an epilogue. Follow the party’s choices; never skip a player decision or resolve a fight just to hit a time." : "",
     plan.npcs.length ? "NPCs to feature: " + plan.npcs.map(npc).join("; ") : "",
     plan.fights.length ? "Fights ready: " + plan.fights.map(fightLabel).join("; ") : "",
     String(plan.notes ?? "").trim() ? "Notes: " + String(plan.notes).trim() : "",

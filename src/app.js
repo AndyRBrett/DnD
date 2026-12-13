@@ -10,7 +10,7 @@ import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_Q
 // opening line out of view.
 const PRACTICE_MARK = "PRACTICE TABLE";
 import { backend, storage } from "./backend.js";
-import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan } from "./gamenight.js";
+import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan, ONE_SHOT_BEATS, oneShotProgress } from "./gamenight.js";
 import { seatsFor, firstMoves } from "./gamenight.js";
 import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound } from "./autopilot.js";
 import { RULES } from "./rules-version.js";
@@ -9812,10 +9812,64 @@ const readPlan = () => cleanPlan(readJson(PLAN_KEY, {}));
 // Notes typed but not yet saved (the 400 ms wait) go along, so a tap on a
 // chip or Remove never brings back the old notes (Codex review).
 const savePlan = plan => { clearTimeout(planNotesTimer); storage.set(PLAN_KEY, JSON.stringify(cleanPlan({ ...plan, notes: $("plan-notes").value }))); drawPlanner(); };
+const oneShotClockKey = () => "dnd-one-shot-clock:" + room;
+let oneShotTicker = 0;
+let oneShotStarted = 0;
+const oneShotRows = ONE_SHOT_BEATS.map(beat => {
+  const row = element("li", "", "");
+  row.append(element("span", "label", beat.minutes + " MIN"), element("strong", "", beat.title), element("small", "", beat.guide));
+  return row;
+});
+$("one-shot-beats").replaceChildren(...oneShotRows);
+function drawOneShotClock() {
+  if (!isHost || boardMode || !room || $("planner").hidden || currentTab !== "dm" || !$("plan-one-shot").open) {
+    clearInterval(oneShotTicker);
+    oneShotTicker = 0;
+    return;
+  }
+  const progress = oneShotProgress(oneShotStarted);
+  for (const [i, row] of oneShotRows.entries()) {
+    if (progress?.index === i) row.setAttribute("aria-current", "step");
+    else row.removeAttribute("aria-current");
+  }
+  $("one-shot-start").hidden = Boolean(progress);
+  $("one-shot-clear").hidden = !progress;
+  const format = seconds => Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  $("one-shot-time").textContent = !progress ? "Optional, on this device only. It never advances the game."
+    : progress.index < 0 ? "90 minutes reached. Take the time you need to finish."
+    : ONE_SHOT_BEATS[progress.index].title + " · " + format(progress.left) + " suggested remaining";
+  if (progress?.index >= 0 && !oneShotTicker) oneShotTicker = setInterval(drawOneShotClock, 1000);
+  if ((!progress || progress.index < 0) && oneShotTicker) {
+    clearInterval(oneShotTicker);
+    oneShotTicker = 0;
+  }
+}
+$("plan-one-shot").ontoggle = drawOneShotClock;
+$("plan-one-shot-use").onchange = () => {
+  if (!isHost || boardMode) return;
+  savePlan({ ...readPlan(), oneShot: $("plan-one-shot-use").checked });
+};
+$("one-shot-start").onclick = () => {
+  if (!isHost || boardMode || !room) return;
+  oneShotStarted = Date.now();
+  storage.set(oneShotClockKey(), String(oneShotStarted));
+  drawOneShotClock();
+  $("one-shot-clear").focus();
+};
+$("one-shot-clear").onclick = () => {
+  if (!isHost || boardMode || !room) return;
+  oneShotStarted = 0;
+  storage.set(oneShotClockKey(), "0");
+  drawOneShotClock();
+  $("one-shot-start").focus();
+};
 const planEnemy = fight => fight.custom ? savedTemplates().find(template => template.name === fight.enemy) : enemyTemplates.find(template => template.name === fight.enemy);
 function drawPlanner() {
   if (!isHost || $("planner").hidden) return;
   const plan = readPlan();
+  $("plan-one-shot-use").checked = plan.oneShot;
+  oneShotStarted = room ? Number(storage.get(oneShotClockKey())) || 0 : 0;
+  drawOneShotClock();
   const known = (journal?.npcs ?? []).map(npc => npc.name);
   const names = [...new Set([...known, ...plan.npcs])];
   $("plan-npcs").replaceChildren(...names.map(name => {

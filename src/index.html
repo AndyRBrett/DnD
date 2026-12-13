@@ -1104,6 +1104,17 @@
           <p class="eyebrow gold">NEXT SESSION · ONLY YOU SEE THIS</p>
           <h2 id="planner-title" class="display xs">Session planner</h2>
           <p class="fineprint">Prep between game nights: who to bring on, fights ready to drop in, and your notes. Kept on this phone for any table you run. Nothing here posts.</p>
+          <details id="plan-one-shot" class="fold one-shot">
+            <summary>90-minute one-shot</summary>
+            <p class="fineprint">30 min puzzle · 30 min combat · 30 min plot, dialogue and twist. Leave another 15–20 minutes for breaks and the epilogue.</p>
+            <ol id="one-shot-beats" class="one-shot-beats" aria-label="One-shot beats"></ol>
+            <label class="check"><input id="plan-one-shot-use" type="checkbox"> Include this preset in the session plan</label>
+            <div class="controls">
+              <button id="one-shot-start" class="ghost" type="button">Start pacing clock</button>
+              <button id="one-shot-clear" class="quiet" type="button" hidden>Clear clock</button>
+            </div>
+            <p id="one-shot-time" class="fineprint one-shot-time">Optional, on this device only. It never advances the game.</p>
+          </details>
           <p class="label">NPCs to feature</p>
           <div id="plan-npcs" class="pick-list" role="group" aria-label="NPCs to feature"></div>
           <form id="plan-npc-form" class="plan-row">
