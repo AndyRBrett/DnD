@@ -328,6 +328,74 @@ export function whisperFromAnswer(answer) {
 export const PLAN_NPCS = 12;
 export const PLAN_FIGHTS = 8;
 export const PLAN_NOTES = 3000;
+// The Picked Fight monthly calendar, translated into optional adventure
+// seeds. This is private DM prep, not an instruction to start or rewrite a game.
+const SEASONAL_STORIES = [
+  ["New Year", "The Thirteenth Chime", "At midnight, the city clock repeats its final hour and only the party remembers.",
+    "Compare three promises made in the repeated hour to find the one the clock cannot keep.",
+    "The clockkeeper is buying time for someone who won't survive the first sunrise.",
+    "Hold off the clockwork bailiffs long enough to choose which promise to break."],
+  ["Love Hurts", "Letters from the Other House", "Two feuding houses receive identical love letters, each signed by a person officially dead.",
+    "Match wax seals, handwriting and delivery routes to reconstruct the letters’ real order.",
+    "The dead courier staged the feud to keep both houses from honoring a dangerous wedding oath.",
+    "Protect both rivals as they sign a new pact while the old oath's guardians try to separate them."],
+  ["The Luck", "The Borrowed Clover", "A tavern patron wins every throw after buying a four-leaf charm. The rest of the village starts losing things.",
+    "Spot the shared pattern in three unlikely accidents and bargain with the charm-maker.",
+    "The charm borrows luck from tomorrow, and tomorrow is market day on a crowded bridge.",
+    "Guard the bridge's support ropes while returning the borrowed luck to its owners."],
+  ["April Showers", "Rain on the Wrong Roof", "Rain falls upward over one lane and leaves coded puddles on the rooftops.",
+    "Use the puddle map to route water through the old floodgates.",
+    "The rain is carrying a warning from a drown-prone district, not causing its danger.",
+    "Hold the gate controls while flood elementals surge in, or guide them to a safe channel."],
+  ["Cinco", "The Festival of Five Bells", "Five neighborhoods bring their bells to the spring festival, but the smallest bell refuses to ring.",
+    "Learn a different verse from each bellkeeper and fit the verses together.",
+    "The fifth bell is silent because its absent keeper is protecting a secret refuge.",
+    "Keep time with four bells while escorting the fifth keeper through the festival crowd."],
+  ["High Summer", "The City at Low Tide", "The year's lowest tide exposes a submerged promenade for a single afternoon.",
+    "Read the route from barnacle lines and tide clocks before the causeway floods.",
+    "The treasure shown on the old map is a set of evacuation records the current rulers suppressed.",
+    "Load records and stranded explorers onto a ferry while reef creatures close in."],
+  ["July 4th", "Sparks of the Free City", "The city marks its founding with lantern fireworks; someone has replaced the finale with a silent signal.",
+    "Reconstruct a safe signal from the launch sequence in three guild ledgers.",
+    "The forbidden signal is an appeal from a district left out of the city's founding pact.",
+    "Hold the launch tower long enough to send the party's chosen message without endangering the crowd."],
+  ["Dog Days", "The Last Cold Well", "During a relentless heat wave, the town's last cold well starts demanding riddles for water.",
+    "Follow shade marks and old irrigation plans to find who can answer the well honestly.",
+    "The well's guardian is conserving water for people trapped in tunnels under the market.",
+    "Move sealed water casks through the tunnels while defending the route, rather than attacking the guardian."],
+  ["Kickoff", "The Griffon Cup", "At the opening match of the autumn tournament, the enchanted game ball vanishes out of the arena.",
+    "Rebuild the match from referee marks and witness accounts to locate a hidden passage.",
+    "The apparent theft is a protest by a team that discovered the pitch is built over its hatchery.",
+    "Protect the hatchery without letting the crowd spill onto the field; win by evacuating the stands."],
+  ["Halloween", "The House That Answers Back", "During the lantern walk, a shuttered manor answers every knock in the voice of the person who knocked.",
+    "Match masks to the shadows they cast to find a doorway that is not a reflection.",
+    "The ghost blamed for the haunt is keeping a mirror creature from impersonating the town.",
+    "Hold the true doorway while someone turns the mirrors to let the trapped guests out."],
+  ["Thanksgiving", "An Empty Place at the Feast", "At the harvest feast, one place setting keeps moving to a different chair.",
+    "Compare family recipes and the seating chart to recover a name erased from the guest list.",
+    "The missing guest was banished for taking the blame for the host's mistake.",
+    "Keep the banquet safe while the party gets the host and the returning guest to the same table."],
+  ["Christmas", "The Bell Before Dawn", "On the eve of the winter gift feast, the town bell vanishes and wrapped gifts start walking out into the snow.",
+    "Match three gift tags to the people who gave them to uncover the old bell's hidden melody.",
+    "The supposedly greedy bell thief hid it because the carol would wake a frost giant. The town needs a different tune, not a culprit.",
+    "Keep the lanterns lit and shield the bell-ringer from animated toy soldiers until the new carol is finished."]
+].map(([theme, title, hook, puzzle, twist, combat]) => Object.freeze({ theme, title, hook, puzzle, twist, combat }));
+
+export function seasonalStory(date = new Date()) {
+  return SEASONAL_STORIES[date.getMonth()] ?? null;
+}
+
+// Add only on request. Never truncate the host's existing prep to fit a seed.
+export function withSeasonalStory(notes, seed) {
+  const current = String(notes ?? "");
+  if (!seed) return current;
+  const title = "Seasonal seed · " + seed.theme + ": " + seed.title;
+  if (current.split("\n").includes(title)) return current;
+  const block = [title, "Hook: " + seed.hook, "Puzzle: " + seed.puzzle, "Twist: " + seed.twist,
+    "Combat objective: " + seed.combat, "Adapt to the established world and the players’ choices. Reveal the twist only through play."].join("\n");
+  const next = current.trim() ? current.trimEnd() + "\n\n" + block : block;
+  return next.length <= PLAN_NOTES ? next : null;
+}
 const planText = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max).trim();
 export function cleanPlan(data) {
   const npcs = [...new Set((Array.isArray(data?.npcs) ? data.npcs : []).map(name => planText(name, 60)).filter(Boolean))].slice(-PLAN_NPCS);

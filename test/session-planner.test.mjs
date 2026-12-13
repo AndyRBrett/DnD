@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan, PLAN_START, PLAN_END } from "../src/gamenight.js";
+import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan, PLAN_START, PLAN_END, seasonalStory, withSeasonalStory } from "../src/gamenight.js";
 
 test("a plan keeps its NPCs, fights and notes tidy", () => {
   const plan = cleanPlan({ npcs: ["Vela", "Vela", "  Brann  ", ""], fights: [{ title: " Bridge ambush ", enemy: "Bandit", count: "4" }, { enemy: "" }, { enemy: "Ogre", count: 99, custom: true }], notes: "The bell is a trap." });
@@ -55,4 +55,29 @@ test("the planner is the DM's alone, posts nothing and makes no Claude call", as
   assert.match(code, /if \(next === null\) \{ \$\("plan-status"\)\.textContent = "The AI DM's notes are full\./);
   // A chip or Remove keeps notes typed in the last 400 ms (Codex review).
   assert.match(code, /const savePlan = plan => \{ clearTimeout\(planNotesTimer\); storage\.set\(PLAN_KEY, JSON\.stringify\(cleanPlan\(\{ \.\.\.plan, notes: \$\("plan-notes"\)\.value \}\)\)\); drawPlanner\(\); \};/);
+});
+
+test("all 12 Picked Fight titles have their own complete D&D adventure, based on the local month", () => {
+  const themes = ["New Year", "Love Hurts", "The Luck", "April Showers", "Cinco", "High Summer",
+    "July 4th", "Dog Days", "Kickoff", "Halloween", "Thanksgiving", "Christmas"];
+  const stories = themes.map((_, month) => seasonalStory(new Date(2026, month, 15, 12)));
+  assert.deepEqual(stories.map(seed => seed.theme), themes);
+  for (const field of ["title", "hook", "puzzle", "twist", "combat"]) {
+    assert.equal(new Set(stories.map(seed => seed[field])).size, 12);
+    assert.ok(stories.every(seed => seed[field].length > 10));
+  }
+  assert.equal(seasonalStory(new Date(2026, 11, 31, 23, 59)).title, "The Bell Before Dawn");
+  assert.equal(seasonalStory(new Date(2027, 0, 1, 0, 0)).title, "The Thirteenth Chime");
+  assert.equal(seasonalStory(new Date(NaN)), null);
+});
+
+test("seasonal inspiration never overwrites existing notes, duplicates, or silently truncates", () => {
+  const seed = seasonalStory(new Date(2026, 11, 13));
+  const notes = withSeasonalStory("My existing prep.", seed);
+  assert.ok(notes.startsWith("My existing prep.\n\n"));
+  assert.match(notes, /Christmas: The Bell Before Dawn/);
+  assert.match(notes, /Combat objective:/);
+  assert.equal(withSeasonalStory(notes, seed), notes);
+  assert.equal(withSeasonalStory("x".repeat(2999), seed), null);
+  assert.equal(withSeasonalStory("Retain these notes.", null), "Retain these notes.");
 });

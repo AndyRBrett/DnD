@@ -10,7 +10,7 @@ import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_Q
 // opening line out of view.
 const PRACTICE_MARK = "PRACTICE TABLE";
 import { backend, storage } from "./backend.js";
-import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan } from "./gamenight.js";
+import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan, seasonalStory, withSeasonalStory } from "./gamenight.js";
 import { seatsFor, firstMoves } from "./gamenight.js";
 import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound } from "./autopilot.js";
 import { RULES } from "./rules-version.js";
@@ -9812,10 +9812,44 @@ const readPlan = () => cleanPlan(readJson(PLAN_KEY, {}));
 // Notes typed but not yet saved (the 400 ms wait) go along, so a tap on a
 // chip or Remove never brings back the old notes (Codex review).
 const savePlan = plan => { clearTimeout(planNotesTimer); storage.set(PLAN_KEY, JSON.stringify(cleanPlan({ ...plan, notes: $("plan-notes").value }))); drawPlanner(); };
+function drawSeasonalStory() {
+  const seed = seasonalStory();
+  if (!isHost || boardMode || !seed) return;
+  if ($("plan-season-title").textContent === seed.title) return;
+  $("plan-season-summary").textContent = "Seasonal story seed · " + seed.theme;
+  $("plan-season-title").textContent = seed.title;
+  $("plan-season-beats").replaceChildren(...[
+    ["Hook", seed.hook], ["Puzzle", seed.puzzle], ["Twist", seed.twist], ["Combat objective", seed.combat]
+  ].map(([label, line]) => {
+    const item = element("p", "fineprint", "");
+    item.append(element("strong", "", label + ": "), document.createTextNode(line));
+    return item;
+  }));
+}
+$("plan-season").ontoggle = () => {
+  if ($("plan-season").open) drawSeasonalStory();
+};
+$("plan-season-add").onclick = () => {
+  if (!isHost || boardMode || $("planner").hidden) return;
+  const notes = $("plan-notes");
+  const next = withSeasonalStory(notes.value, seasonalStory());
+  if (next === null) {
+    $("plan-status").textContent = "Your planner notes are too full to add the seed. Nothing was changed.";
+    return;
+  }
+  if (next === notes.value) {
+    $("plan-status").textContent = "This seed is already in your notes.";
+    return;
+  }
+  notes.value = next;
+  savePlan(readPlan());
+  $("plan-status").textContent = "Added to your planner notes. Nothing was posted or sent to AI.";
+};
 const planEnemy = fight => fight.custom ? savedTemplates().find(template => template.name === fight.enemy) : enemyTemplates.find(template => template.name === fight.enemy);
 function drawPlanner() {
   if (!isHost || $("planner").hidden) return;
   const plan = readPlan();
+  drawSeasonalStory();
   const known = (journal?.npcs ?? []).map(npc => npc.name);
   const names = [...new Set([...known, ...plan.npcs])];
   $("plan-npcs").replaceChildren(...names.map(name => {
