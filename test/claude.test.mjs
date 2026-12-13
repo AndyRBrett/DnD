@@ -410,8 +410,10 @@ test("an AI DM turn carries the sheets and secret notes (cached), the newest rol
   const blocks = body.messages[0].content;
   assert.equal(body.system, aiDmSystem);
   assert.equal(body.output_config.effort, "low"); // a DM turn has to come back fast
-  assert.equal(body.output_config.format.schema.required.join(), "narration,to,rolls,combat,loot,milestone,journal_quests,journal_npcs,nemesis,clocks,factions,places,host_note");
-  assert.deepEqual(body.output_config.format.schema.properties.combat.required, ["start", "end", "enemies", "map"]);
+  assert.deepEqual(body.output_config.format.schema.required, ["narration", "to", "rolls", "host_note", "updates_json"]);
+  assert.deepEqual(body.output_config.format.schema.properties.updates_json, { type: "string" });
+  assert.ok(JSON.stringify(body.output_config.format.schema).length < 1000);
+  assert.match(body.system, /Put combat, loot, milestone/);
   assert.match(blocks[0].text, /^CAMPAIGN HISTORY/);
   assert.match(blocks[1].text, /^ADVENTURE NOTES \(secret; from the host\):\nThe mage is behind the mirror\./);
   assert.match(blocks[1].text, /Character: Arcturus \(Level 10\)/);
@@ -421,6 +423,26 @@ test("an AI DM turn carries the sheets and secret notes (cached), the newest rol
   assert.ok(blocks.filter(block => block.cache_control).length <= 4);
   assert.match(aiDmSystem, /You decide outcomes/);
   assert.match(aiDmSystem, /Never decide what a player character does/);
+});
+
+test("compact DM turns keep combat maps and journal updates, and fail closed on bad updates or private recipients", async () => {
+  const { readAiDm } = await import("../src/advice.js");
+  const reply = (updates_json, to = ["Arcturus"]) => Response.json({
+    content: [{ type: "text", text: JSON.stringify({ narration: "A bell tolls.", to, rolls: [], host_note: "", updates_json }) }]
+  });
+  const turn = await readAiDm(reply(JSON.stringify({
+    combat: {start: true, enemies: [{ name: "Sentinel", count: 1, ac: 12, hp: "2d8", attacks: [{ name: "Claw", hit: 3, damage: "1d6" }] }], map: {walls: [{x: 3, y: 2}]}},
+    journal_quests: [{title: "The bell", note: "Find the tower.", done: false}]
+  })), sheetsFor);
+  assert.deepEqual(turn.to, ["Arcturus"]);
+  assert.equal(turn.combat.enemies[0].name, "Sentinel");
+  assert.deepEqual(turn.combat.map.walls, [[3, 2]]);
+  assert.equal(turn.journal.quests[0].title, "The bell");
+  assert.deepEqual((await readAiDm(reply("{}", []), sheetsFor)).to, []);
+  await assert.rejects(readAiDm(reply('{"to": []}'), sheetsFor), /No turn was posted/);
+  await assert.rejects(readAiDm(reply('{"combat":{"enemies":[null]}}'), sheetsFor), /No turn was posted/);
+  await assert.rejects(readAiDm(reply("{truncated"), sheetsFor), /No turn was posted/);
+  await assert.rejects(readAiDm(reply("{}", ["Not a character"]), sheetsFor), /intended recipients/);
 });
 
 test("an AI DM turn keeps only real names, one roll each, and sensible DCs", async () => {
@@ -446,7 +468,7 @@ test("local server: the AI DM is host-only, works at any table, and has its own 
     return { status: response.status, body: await response.json() };
   };
   const ask = (code, headers = {}, mode = "run") => call("/api/rooms/" + code + "/advise", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ mode, prompt: mode === "run" ? "" : "A twist?", notes: "Secret: the mirror." }) });
-  reply = () => ({ model: "claude-sonnet-5-5", stop_reason: "end_turn", usage: {}, content: [{ type: "text", text: JSON.stringify({ narration: "The vault hums.", to: [], rolls: [{ character: "Arcturus", roll: "Perception", dc: 15 }], combat: { start: false, end: false, enemies: [] }, host_note: "", answer: "Yes.", ideas: [] }) }] });
+  reply = () => ({ model: "claude-sonnet-5-5", stop_reason: "end_turn", usage: {}, content: [{ type: "text", text: JSON.stringify({ narration: "The vault hums.", to: [], rolls: [{ character: "Arcturus", roll: "Perception", dc: 15 }], updates_json: "{}", host_note: "", answer: "Yes.", ideas: [] }) }] });
   const campaign = (await call("/api/rooms", { method: "POST", headers: { "x-table-action": "create" } })).body;
   const practice = (await call("/api/rooms", { method: "POST", headers: { "x-table-action": "create", "x-table-practice": "1" } })).body;
   // The room says whether it's a practice table, whatever its first update was.
