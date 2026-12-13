@@ -516,6 +516,11 @@ button.is-armed{background:var(--red-dim);border:1px solid var(--red-border);col
 .dm-group{margin-top:18px}
 .planner .pick-list{display:flex;flex-wrap:wrap;gap:8px}
 .planner .chip.is-on{border-color:var(--gold);background:var(--gold-dim);color:var(--text)}
+.one-shot-beats{list-style:none;padding:0;margin:10px 0;display:grid;gap:8px}
+.one-shot-beats li{display:grid;grid-template-columns:4.5rem minmax(0,1fr);gap:4px 10px;padding:9px 10px;border:1px solid var(--border2);border-radius:9px}
+.one-shot-beats li[aria-current="step"]{border-color:var(--gold);background:var(--gold-dim)}
+.one-shot-beats small{color:var(--muted2);grid-column:2}
+.one-shot-time{font-variant-numeric:tabular-nums}
 .plan-row,.plan-fight-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .plan-row input,.plan-fight-form input:first-child{flex:1 1 180px}
 .plan-fight-form select{flex:1 1 160px}

@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan, PLAN_START, PLAN_END } from "../src/gamenight.js";
+import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan, PLAN_START, PLAN_END, ONE_SHOT_BEATS, ONE_SHOT_MINUTES, oneShotProgress } from "../src/gamenight.js";
 
 test("a plan keeps its NPCs, fights and notes tidy", () => {
   const plan = cleanPlan({ npcs: ["Vela", "Vela", "  Brann  ", ""], fights: [{ title: " Bridge ambush ", enemy: "Bandit", count: "4" }, { enemy: "" }, { enemy: "Ogre", count: 99, custom: true }], notes: "The bell is a trap." });
@@ -55,4 +55,33 @@ test("the planner is the DM's alone, posts nothing and makes no Claude call", as
   assert.match(code, /if \(next === null\) \{ \$\("plan-status"\)\.textContent = "The AI DM's notes are full\./);
   // A chip or Remove keeps notes typed in the last 400 ms (Codex review).
   assert.match(code, /const savePlan = plan => \{ clearTimeout\(planNotesTimer\); storage\.set\(PLAN_KEY, JSON\.stringify\(cleanPlan\(\{ \.\.\.plan, notes: \$\("plan-notes"\)\.value \}\)\)\); drawPlanner\(\); \};/);
+});
+
+test("the one-shot keeps an opt-in 30/30/30 mix without changing normal plans", () => {
+  assert.deepEqual(ONE_SHOT_BEATS.map(beat => [beat.title, beat.minutes]), [
+    ["Hook & dialogue", 15], ["Puzzle", 30], ["Twist & choice", 15], ["Combat", 30]
+  ]);
+  assert.equal(ONE_SHOT_MINUTES, 90);
+  assert.equal(cleanPlan({ oneShot: "true" }).oneShot, false);
+  assert.equal(planBlock(cleanPlan({ oneShot: false })), "");
+  const plan = cleanPlan({ oneShot: true, notes: "The bridge can be saved." });
+  assert.equal(planEmpty(cleanPlan({ oneShot: true })), false);
+  const notes = withPlan("Private premise.", planBlock(plan));
+  assert.match(notes, /90-minute one-shot.*15 min Hook & dialogue.*30 min Puzzle.*15 min Twist & choice.*30 min Combat/);
+  assert.match(notes, /never skip a player decision/);
+  assert.match(notes, /The bridge can be saved/);
+  assert.ok(notes.endsWith("Private premise."));
+  assert.equal(withPlan(notes, planBlock(plan)), notes);
+});
+
+test("the one-shot clock suggests beats by elapsed time, never runs a turn, and ends at 90 minutes", () => {
+  const start = 1000;
+  const at = seconds => oneShotProgress(start, start + seconds * 1000);
+  assert.equal(oneShotProgress(0, start), null);
+  assert.deepEqual(at(-10), { index: 0, left: 900, elapsed: 0 });
+  assert.deepEqual(at(899), { index: 0, left: 1, elapsed: 899 });
+  assert.deepEqual(at(900), { index: 1, left: 1800, elapsed: 900 });
+  assert.equal(at(45 * 60).index, 2);
+  assert.equal(at(60 * 60).index, 3);
+  assert.deepEqual(at(90 * 60), { index: -1, left: 0, elapsed: 5400 });
 });
