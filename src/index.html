@@ -266,6 +266,9 @@
         <p id="board-report-mvp" class="report-mvp"></p>
         <ul id="board-report-lines" class="report-lines"></ul>
       </div>
+      <div id="board-credits" class="board-credits" hidden>
+        <div id="board-credits-roll" class="credits-roll"></div>
+      </div>
       <div id="board-ballad" class="board-ballad" hidden aria-live="polite">
         <p class="ballad-kicker">🎶 The bard sings</p>
         <p id="board-ballad-title" class="ballad-title"></p>
@@ -953,6 +956,13 @@
               <input id="chapter-line" maxlength="160" placeholder="A line under it (optional): Three days north, where the fog never lifts" aria-label="A line under the title (optional)">
               <div class="controls"><button id="chapter-post" type="button" class="cta">🎬 Roll the title card</button></div>
               <p id="chapter-status" class="fineprint" role="status"></p>
+            </details>
+            <details id="credits" class="fold">
+              <summary>🎞️ Roll the credits</summary>
+              <p class="fineprint">The last word of the night: film credits roll up the TV from tonight's story. The cast, the top performers, the guest stars and places the story named, what the party found and the dice, then "To be continued…". No AI call.</p>
+              <input id="credits-title" maxlength="80" placeholder="Episode title (optional): The Drowned Bell" aria-label="Episode title (optional)">
+              <div class="controls"><button id="credits-post" type="button" class="cta">🎞️ Roll the credits</button></div>
+              <p id="credits-status" class="fineprint" role="status"></p>
             </details>
             <details id="ballad" class="fold">
               <summary>🎶 The bard's ballad</summary>

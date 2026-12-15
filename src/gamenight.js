@@ -1,7 +1,7 @@
 // Game-night moments for the TV board and the phones: crit and fumble
 // cinematics, loot reveals and the awards ceremony. Pure helpers (no DOM), so
 // tests can check them; app.js draws them.
-import { boardMoment, parseHitReport, sceneAudience, cleanHall, HALL_BADGES, sessionStats } from "./encounter.js";
+import { boardMoment, parseHitReport, sceneAudience, cleanHall, HALL_BADGES, sessionStats, isTwistPost } from "./encounter.js";
 
 const short = name => String(name ?? "").replace(/^The /, "").trim();
 // A small stable hash, so every screen picks the same line for the same roll.
@@ -1251,4 +1251,62 @@ export function fightRecap(actions = [], names = [], { rounds = 0, won = true } 
     lines: lines.slice(0, 4),
     say: (won ? "Victory! " : "The fight is over. ") + (mvp ? "Fight MVP: " + short(mvp.name) + "." : "")
   };
+}
+
+// ── 🎞️ End credits: the DM's last word of the night ─────────────────────
+// The DM tools' "Roll the credits" posts "🎞️ Roll credits" (an episode title
+// on the next line, optional). The TV rolls film credits built from the
+// table's own story: the cast and their roles, the night's top performers
+// (scored like the fight MVP), guest stars (journal NPCs the story named),
+// locations (pins the TV shows that the story named), the finds, the dice,
+// and "To be continued…". A "🔒 To:" update (a split party's private line)
+// and a player's secret twist are never read. No storage of its own and no Claude call.
+export const CREDITS = "🎞️ Roll credits";
+export const CREDITS_TITLE_MAX = 80;
+export function creditsPost(title = "") {
+  const name = tidy(title, CREDITS_TITLE_MAX);
+  return CREDITS + (name ? "\n" + name : "");
+}
+export function parseCredits(text) {
+  const raw = String(text ?? "");
+  if (raw !== CREDITS && !raw.startsWith(CREDITS + "\n")) return null;
+  return { title: raw.slice(CREDITS.length).replace(/\s+/g, " ").trim() };
+}
+const CREDITS_LIST = 6;
+const said = (text, name) => {
+  const key = String(name ?? "").replace(/^the\s+/i, "").replace(/\s+/g, " ").trim().toLowerCase();
+  if (key.length < 3) return false;
+  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp("(^|[^\\p{L}\\p{N}])" + escaped + "($|[^\\p{L}\\p{N}])", "u").test(text);
+};
+export function creditsRoll({ title = "", party = [], actions = [], scenes = [], journal = null } = {}) {
+  const cast = (Array.isArray(party) ? party : []).map(member => ({ name: String(member?.name ?? "").trim(), role: String(member?.role ?? "").replace(/\s+/g, " ").trim().slice(0, 60) })).filter(member => member.name);
+  if (!cast.length) return null;
+  // A player's secret twist is for the DM alone, never the TV.
+  const posts = (Array.isArray(actions) ? actions : []).filter(action => !isTwistPost(action?.text))
+    .map(action => ({ name: action?.name, text: inspireShown(tavernShown(String(action?.text ?? ""))) }));
+  const story = (Array.isArray(scenes) ? scenes : []).map(scene => String(scene?.text ?? "")).filter(text => !sceneAudience(text) && !parseCredits(text));
+  const all = " " + [...story, ...posts.map(post => post.text)].join(" \n ").toLowerCase().replace(/\s+/g, " ") + " ";
+  const { rows } = sessionStats(posts, cast.map(member => member.name));
+  const score = row => row.dealt + row.healed + Math.round(row.taken / 2) + 5 * row.crits + 5 * row.nat20;
+  const stars = rows.filter(row => score(row) > 0).sort((a, b) => score(b) - score(a)).slice(0, 3)
+    .map(row => ({ name: short(row.name), why: [row.dealt && row.dealt + " damage", row.healed && row.healed + " healed", row.crits && row.crits + " crit" + (row.crits > 1 ? "s" : ""), row.nat20 && row.nat20 + " natural 20" + (row.nat20 > 1 ? "s" : "")].filter(Boolean).join(" · ") }));
+  const npcs = (Array.isArray(journal?.npcs) ? journal.npcs : []).filter(npc => npc?.name && said(all, npc.name))
+    .slice(-CREDITS_LIST).map(npc => ({ name: String(npc.name), note: String(npc.note ?? "").split(/(?<=[.!?])\s/)[0].slice(0, 60) }));
+  const places = (Array.isArray(journal?.places) ? journal.places : []).filter(place => place?.shown === true && place?.name && said(all, place.name))
+    .slice(-CREDITS_LIST).map(place => String(place.name));
+  const finds = [];
+  for (const post of posts) {
+    const loot = lootFound(post.text);
+    if (loot && cast.some(member => member.name === post.name)) finds.push({ item: loot.item, who: short(post.name) });
+  }
+  const dice = rows.reduce((sum, row) => ({ rolls: sum.rolls + (row.rolls || 0), nat20: sum.nat20 + row.nat20, nat1: sum.nat1 + row.nat1 }), { rolls: 0, nat20: 0, nat1: 0 });
+  const sections = [{ head: "Starring", lines: cast.map(member => ({ name: member.name, note: member.role })) }];
+  if (stars.length) sections.push({ head: "Tonight's top performers", lines: stars.map(star => ({ name: star.name, note: star.why })) });
+  if (npcs.length) sections.push({ head: "Guest stars", lines: npcs.map(npc => ({ name: npc.name, note: npc.note })) });
+  if (places.length) sections.push({ head: "Filmed on location", lines: places.map(name => ({ name, note: "" })) });
+  if (finds.length) sections.push({ head: "Props department", lines: finds.slice(-CREDITS_LIST).map(find => ({ name: find.item, note: "carried by " + find.who })) });
+  if (dice.rolls) sections.push({ head: "Dice", lines: [{ name: dice.rolls + " d20" + (dice.rolls === 1 ? "" : "s") + " rolled", note: [dice.nat20 && dice.nat20 + " natural 20" + (dice.nat20 > 1 ? "s" : ""), dice.nat1 && dice.nat1 + " natural 1" + (dice.nat1 > 1 ? "s" : "")].filter(Boolean).join(" · ") }] });
+  const lines = sections.reduce((sum, section) => sum + 1 + section.lines.length, 0);
+  return { title: String(title ?? "").replace(/\s+/g, " ").trim() || "Tonight's episode", sections, end: "To be continued…", ms: Math.min(60000, 9000 + lines * 1400) };
 }

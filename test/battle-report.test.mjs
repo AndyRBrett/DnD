@@ -55,7 +55,7 @@ test("the TV plays it once per fight it saw begin, after the VICTORY flash, text
   assert.match(app, /if \(board\.fightFrom != null && board\.fightLog\) keepFightPosts\(state\.actions\);/);
   assert.match(app, /setTimeout\(\(\) => boardShow\(\{ type: "report", \.\.\.report \}\), won \? 3000 : 0\)/);
   assert.match(app, /if \(!combat\) \{ board\.fightFrom = null; board\.fightLog = null; \}/);
-  assert.match(app, /report: "board-report" \}\[item\.type\]/);
+  assert.match(app, /report: "board-report"[,} ]/);
   const show = app.slice(app.indexOf("function showReport("), app.indexOf("function showChapter("));
   assert.ok(show.length > 100 && !/innerHTML/.test(show));
   assert.match(html, /id="board-report" class="board-report" hidden/);
