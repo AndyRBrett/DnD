@@ -1804,8 +1804,9 @@ export function favorLines(actions = [], scenes = [], journal = null, names = []
 // the TV fills in as the story goes. A pin is { id, name, kind, line, shown }:
 // kind picks its icon, line is one sentence on what happened there, and shown
 // says whether the TV shows it yet. The AI DM adds a place when the party
-// arrives somewhere that matters, as a hidden pin; the host reveals each one
-// on the TV when it fits (no spoilers for a place the party only heard of).
+// arrives somewhere that matters (never one it only heard of), shown on the
+// TV at once (Dec 13: hidden pins never reached a table the AI DM ran); the
+// host can hide any of them.
 // The host can also add pins, take suggestions from where the journal's NPCs
 // were met, hide and remove them. At most PLACES_MAX, in the order the party
 // first went there, so every pin keeps its spot as the map fills in. ──
@@ -1843,7 +1844,7 @@ export function cleanPlaces(list) {
   }).slice(0, PLACES_MAX);
 }
 // What a DM turn's places do: [{ name, kind, line }]. A new name becomes a
-// hidden pin (only while there's room); a known name gets the turn's line,
+// shown pin unless the entry says shown: false (only while there's room); a known name gets the turn's line,
 // the newest thing that happened there. A pin the host revealed or hid stays
 // that way. Returns { places, changes }.
 export function mergePlaces(current, turn = []) {
@@ -1856,8 +1857,8 @@ export function mergePlaces(current, turn = []) {
     const found = places.find(place => sameName(place.name, name));
     if (!found) {
       if (places.length >= PLACES_MAX) continue;
-      places.push(cleanPlace({ name, kind: entry?.kind, line, shown: entry?.shown === true }));
-      changes.push("New place for the map: " + name + (entry?.shown === true ? "" : " (show it on the TV from the journal)"));
+      places.push(cleanPlace({ name, kind: entry?.kind, line, shown: entry?.shown !== false }));
+      changes.push("New place for the map: " + name + (entry?.shown === false ? " (show it on the TV from the journal)" : ""));
       continue;
     }
     if (line && line !== found.line) {

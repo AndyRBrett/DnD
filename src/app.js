@@ -4573,7 +4573,7 @@ function drawPlaces() {
       label: focused ? "World map. Chapter location: " + focused.name : "World map" })] : []));
   if (focused) preview.append(element("p", "chapter-map-caption", "Chapter location: " + focused.name + (focused.line ? " · " + focused.line : "")));
   if (!visible.length) {
-    $("journal-places").replaceChildren(element("li", "fineprint", isHost ? "No places yet. The AI DM pins a place when the party gets somewhere that matters, and you choose when it shows on the TV." : "No places on the map yet."));
+    $("journal-places").replaceChildren(element("li", "fineprint", isHost ? "No places yet. The AI DM pins a place when the party gets somewhere that matters, and it shows on the TV at once (hide any pin here)." : "No places on the map yet."));
     return;
   }
   const save = next => saveJournal({ ...journal, places: next });
@@ -4611,7 +4611,7 @@ $("journal-place-form").onsubmit = event => {
 };
 $("journal-place-suggest").onclick = async () => {
   if (placesBusy || !journal) return;
-  const found = suggestPlaces(journal);
+  const found = suggestPlaces(journal).map(place => ({ ...place, shown: false }));
   if (!found.length) return;
   placesBusy = true;
   try {
