@@ -1,0 +1,56 @@
+// The battle report on the TV when a fight ends (`fightRecap` in
+// src/gamenight.js, `showReport` and the fight marks in src/app.js).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fightRecap } from "../src/gamenight.js";
+
+const A = (name, text) => ({ name, text });
+const party = ["Roan", "The White Wizard", "Theo"];
+
+test("the report: bars by damage dealt, the fight's MVP and its biggest moments", () => {
+  const report = fightRecap([
+    A("Roan", "🎯 hit Ogre for 12 damage (Longsword)"),
+    A("The White Wizard", "🎯 hit Ogre for 24 damage, critical (Fireball)"),
+    A("The White Wizard", "💚 heals Roan for 7 HP (Cure Wounds)"),
+    A("Roan", "🩸 takes 9 damage"),
+    A("Roan", "🎯 hit Goblin for 5 damage (Longsword)")
+  ], party, { rounds: 3 });
+  assert.equal(report.title, "Victory");
+  assert.equal(report.kicker, "⚔️ Battle report · 3 rounds");
+  assert.equal(report.total, 41);
+  assert.deepEqual(report.bars.map(bar => [bar.name, bar.dealt, bar.share, bar.mvp]), [["White Wizard", 24, 100, true], ["Roan", 17, 71, false]]);
+  assert.deepEqual(report.mvp, { name: "White Wizard", why: "24 dealt · 7 healed · 1 crit" });
+  assert.deepEqual(report.lines, ["💥 Biggest hit: White Wizard (24)", "🎯 Crits: White Wizard ×1", "🩹 Healing: White Wizard (7 HP)", "🛡️ Took the most: Roan (9)"]);
+  assert.equal(report.say, "Victory! Fight MVP: White Wizard.");
+});
+
+test("a fight that ends without every enemy down, one round, ties to party order", () => {
+  const report = fightRecap([A("Theo", "🎯 hit Bandit for 6 damage"), A("Roan", "🎯 hit Bandit for 6 damage")], party, { rounds: 1, won: false });
+  assert.equal(report.title, "The fight is over");
+  assert.equal(report.kicker, "⚔️ Battle report · 1 round");
+  assert.equal(report.mvp.name, "Roan");
+  assert.deepEqual(report.bars.map(bar => bar.name), ["Roan", "Theo"]);
+});
+
+test("no hits and no healing: no report; someone off the party list never counts", () => {
+  assert.equal(fightRecap([], party), null);
+  assert.equal(fightRecap([A("Roan", "🩸 takes 4 damage"), A("Roan", "🎲 Athletics: 14 (d20: 9 + 5)")], party), null);
+  assert.equal(fightRecap([A("Stranger", "🎯 hit Ogre for 40 damage")], party), null);
+  const report = fightRecap([A("Roan", "🎯 hit Ogre for 3 damage")], party);
+  assert.equal(report.kicker, "⚔️ Battle report");
+  assert.deepEqual(report.lines, ["💥 Biggest hit: Roan (3)"]);
+});
+
+test("the TV plays it once per fight it saw begin, after the VICTORY flash, text only", () => {
+  const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../src/index.html", import.meta.url), "utf8");
+  assert.match(app, /if \(combat && !board\.combat\) board\.fightFrom = first \? null : Math\.max\(0, \.\.\.\(state\.actions \?\? \[\]\)\.map/);
+  assert.match(app, /filter\(action => \(Number\(action\.id\) \|\| 0\) > from\)/);
+  assert.match(app, /setTimeout\(\(\) => boardShow\(\{ type: "report", \.\.\.report \}\), allDown \? 3000 : 0\)/);
+  assert.match(app, /if \(!combat\) board\.fightFrom = null;/);
+  assert.match(app, /report: "board-report" \}\[item\.type\]/);
+  const show = app.slice(app.indexOf("function showReport("), app.indexOf("function showChapter("));
+  assert.ok(show.length > 100 && !/innerHTML/.test(show));
+  assert.match(html, /id="board-report" class="board-report" hidden/);
+});

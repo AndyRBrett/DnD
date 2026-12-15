@@ -1,7 +1,7 @@
 // Game-night moments for the TV board and the phones: crit and fumble
 // cinematics, loot reveals and the awards ceremony. Pure helpers (no DOM), so
 // tests can check them; app.js draws them.
-import { boardMoment, parseHitReport, sceneAudience, cleanHall, HALL_BADGES } from "./encounter.js";
+import { boardMoment, parseHitReport, sceneAudience, cleanHall, HALL_BADGES, sessionStats } from "./encounter.js";
 
 const short = name => String(name ?? "").replace(/^The /, "").trim();
 // A small stable hash, so every screen picks the same line for the same roll.
@@ -1213,4 +1213,42 @@ export function seatsFor(party, here) {
 export function firstMoves(ready, max = 3) {
   const names = (Array.isArray(ready) ? ready : []).map(move => String(move ?? "").split(" — ")[0].replace(/\s+/g, " ").trim()).filter(Boolean);
   return [...new Set(names)].slice(0, max);
+}
+
+// The battle report on the TV when a fight ends: how many rounds it took,
+// each hero's damage dealt as a bar, the fight's MVP (scored like the
+// awards' MVP: damage and healing in full, damage soaked at half, 5 a crit
+// or natural 20) and its biggest moments, read from this fight's own posts
+// only. Ties go to the first in party order. null when nobody hit or healed.
+export function fightRecap(actions = [], names = [], { rounds = 0, won = true } = {}) {
+  const { rows } = sessionStats(actions, names);
+  const busy = rows.filter(row => row.dealt || row.healed || row.taken || row.crits);
+  if (!busy.some(row => row.dealt || row.healed)) return null;
+  const top = (score, list = busy) => list.reduce((best, row) => (score(row) > (best ? score(best) : 0) ? row : best), null);
+  const mvpScore = row => row.dealt + row.healed + Math.round(row.taken / 2) + 5 * row.crits + 5 * row.nat20;
+  const mvp = top(mvpScore);
+  const why = row => [row.dealt && row.dealt + " dealt", row.healed && row.healed + " healed", row.crits && row.crits + " crit" + (row.crits > 1 ? "s" : "")].filter(Boolean).join(" · ");
+  const most = Math.max(1, ...busy.map(row => row.dealt));
+  const bars = busy.filter(row => row.dealt).sort((a, b) => b.dealt - a.dealt).slice(0, 6)
+    .map(row => ({ name: short(row.name), dealt: row.dealt, crits: row.crits, share: Math.max(4, Math.round(row.dealt / most * 100)), mvp: row === mvp }));
+  const lines = [];
+  const big = top(row => row.biggest);
+  if (big) lines.push("💥 Biggest hit: " + short(big.name) + " (" + big.biggest + ")");
+  const crit = top(row => row.crits);
+  if (crit) lines.push("🎯 Crits: " + short(crit.name) + " ×" + crit.crits);
+  const medic = top(row => row.healed);
+  if (medic) lines.push("🩹 Healing: " + short(medic.name) + " (" + medic.healed + " HP)");
+  const wall = top(row => row.taken);
+  if (wall) lines.push("🛡️ Took the most: " + short(wall.name) + " (" + wall.taken + ")");
+  const turns = Math.max(0, Math.floor(Number(rounds) || 0));
+  const total = busy.reduce((sum, row) => sum + row.dealt, 0);
+  return {
+    title: won ? "Victory" : "The fight is over",
+    kicker: "⚔️ Battle report" + (turns ? " · " + turns + (turns === 1 ? " round" : " rounds") : ""),
+    total,
+    bars,
+    mvp: mvp ? { name: short(mvp.name), why: why(mvp) } : null,
+    lines: lines.slice(0, 4),
+    say: (won ? "Victory! " : "The fight is over. ") + (mvp ? "Fight MVP: " + short(mvp.name) + "." : "")
+  };
 }
