@@ -1804,8 +1804,9 @@ export function favorLines(actions = [], scenes = [], journal = null, names = []
 // the TV fills in as the story goes. A pin is { id, name, kind, line, shown }:
 // kind picks its icon, line is one sentence on what happened there, and shown
 // says whether the TV shows it yet. The AI DM adds a place when the party
-// arrives somewhere that matters, as a hidden pin; the host reveals each one
-// on the TV when it fits (no spoilers for a place the party only heard of).
+// arrives somewhere that matters (never one it only heard of), shown on the
+// TV at once (Dec 13: hidden pins never reached a table the AI DM ran); the
+// host can hide any of them.
 // The host can also add pins, take suggestions from where the journal's NPCs
 // were met, hide and remove them. At most PLACES_MAX, in the order the party
 // first went there, so every pin keeps its spot as the map fills in. ──
@@ -1843,7 +1844,7 @@ export function cleanPlaces(list) {
   }).slice(0, PLACES_MAX);
 }
 // What a DM turn's places do: [{ name, kind, line }]. A new name becomes a
-// hidden pin (only while there's room); a known name gets the turn's line,
+// shown pin unless the entry says shown: false (only while there's room); a known name gets the turn's line,
 // the newest thing that happened there. A pin the host revealed or hid stays
 // that way. Returns { places, changes }.
 export function mergePlaces(current, turn = []) {
@@ -1856,8 +1857,8 @@ export function mergePlaces(current, turn = []) {
     const found = places.find(place => sameName(place.name, name));
     if (!found) {
       if (places.length >= PLACES_MAX) continue;
-      places.push(cleanPlace({ name, kind: entry?.kind, line, shown: entry?.shown === true }));
-      changes.push("New place for the map: " + name + (entry?.shown === true ? "" : " (show it on the TV from the journal)"));
+      places.push(cleanPlace({ name, kind: entry?.kind, line, shown: entry?.shown !== false }));
+      changes.push("New place for the map: " + name + (entry?.shown === false ? " (show it on the TV from the journal)" : ""));
       continue;
     }
     if (line && line !== found.line) {
@@ -2950,6 +2951,158 @@ export function reachable(start, feet, { walls = [], difficult = [], blocked = [
   best.delete(spotKey(...start));
   for (const key of taken) best.delete(key);
   return best;
+}
+// ── The living battle map: the AI DM reads the grid, enemies move on their
+// turns, and the AI DM can move enemies or change the ground mid-fight. No
+// Claude call of its own: it rides on the DM turns and enemy turns. ──
+// Squares as the table says them: columns A–L left to right, rows 1–8 top
+// to bottom ("C4").
+export const squareName = ([x, y]) => String.fromCharCode(65 + x) + (y + 1);
+export function parseSquare(text) {
+  const match = String(text ?? "").trim().toUpperCase().match(/^([A-L])\s*([1-8])$/);
+  return match ? [match[1].charCodeAt(0) - 65, Number(match[2]) - 1] : null;
+}
+// An enemy that fights from afar: its usual attack is a bow, a thrown
+// weapon, a ray or a spell (it keeps its distance instead of closing in).
+const RANGED = /(bow|sling|dart|javelin|rock|shot|\bray|bolt|blast|spit|hurl|throw|missile|beam|spell|eldritch)/i;
+export function enemyRanged(enemy) {
+  const first = enemyRoutine(enemy)[0]?.[0];
+  if (!first) return false;
+  const [label, hit, , rider] = first;
+  return RANGED.test(String(label)) || (Number(hit) === 0 && Boolean(rider?.save));
+}
+// Walking distance (feet) from every square to goal, around walls, through
+// difficult terrain at double cost.
+function pathFeet(goal, walls, difficult) {
+  const map = reachable(goal, 9999, { walls, difficult });
+  map.set(spotKey(...goal), 0);
+  return map;
+}
+// Where an enemy moves on its turn toward its target: a melee enemy to a
+// square next to the target (or as close as its speed allows), a ranged one
+// only until it can see the target, ideally 15 ft or more away. It can't pass
+// a character's square, can pass its allies' but not stop on them. Returns
+// { to: [x, y], feet } or null when it stays put.
+export function enemyStep({ tokens = {}, terrain = {}, key, target, speed = 30, ranged = false } = {}) {
+  const start = tokens[key];
+  const goal = tokens[target];
+  if (!start || !goal) return null;
+  const walls = terrain.walls ?? [];
+  const difficult = terrain.difficult ?? [];
+  const pcs = Object.entries(tokens).filter(([other]) => other.startsWith("pc:")).map(([, spot]) => spot);
+  const allies = Object.entries(tokens).filter(([other]) => other !== key && other.startsWith("en:")).map(([, spot]) => spot);
+  const options = reachable(start, Math.max(0, Number(speed) || 30), { walls, difficult, blocked: pcs, occupied: allies });
+  const wall = new Set(walls.map(([x, y]) => spotKey(x, y)));
+  const squares = [...options].map(([at, feet]) => ({ spot: at.split(",").map(Number), feet }));
+  if (ranged) {
+    const sees = spot => lineOfSight(spot, goal, wall);
+    const good = spot => sees(spot) && mapFeet(spot, goal) >= 15;
+    if (good(start)) return null;
+    const pick = squares.filter(entry => good(entry.spot)).sort((a, b) => a.feet - b.feet)[0]
+      ?? squares.filter(entry => sees(entry.spot) && mapFeet(entry.spot, goal) > 5).sort((a, b) => a.feet - b.feet)[0];
+    if (pick) return { to: pick.spot, feet: pick.feet };
+    // No clear shot this turn (a wall in the way): work around it toward the
+    // target, so a later turn finds one.
+  } else {
+    if (mapFeet(start, goal) <= 5) return null;
+    const next = squares.filter(entry => mapFeet(entry.spot, goal) <= 5).sort((a, b) => a.feet - b.feet)[0];
+    if (next) return { to: next.spot, feet: next.feet };
+  }
+  // Can't get there this turn: as far along the way as it can go.
+  const away = pathFeet(goal, walls, difficult);
+  const here = away.get(spotKey(...start)) ?? Infinity;
+  const closer = squares.map(entry => ({ ...entry, left: away.get(spotKey(...entry.spot)) ?? Infinity }))
+    .filter(entry => entry.left < here).sort((a, b) => a.left - b.left || a.feet - b.feet)[0];
+  return closer ? { to: closer.spot, feet: closer.feet } : null;
+}
+// The map as the AI DM reads it in TABLE STATE: a small grid (# wall, ~
+// difficult, digits the party, letters the enemies) and who is where, with
+// each enemy's distance to the nearest character and whether it can see them.
+// pieces: [{ key, name, down }]. "" when nobody is on the map.
+export function mapLines({ tokens = {}, terrain = {}, pieces = [] } = {}) {
+  const shown = pieces.filter(piece => tokens[piece.key]);
+  if (!shown.length) return "";
+  const wall = new Set((terrain.walls ?? []).map(([x, y]) => spotKey(x, y)));
+  const slow = new Set((terrain.difficult ?? []).map(([x, y]) => spotKey(x, y)));
+  const marks = new Map();
+  let pc = 0, en = 0;
+  for (const piece of shown) {
+    const mark = piece.key.startsWith("pc:") ? String(++pc % 10) : String.fromCharCode(97 + (en++ % 26));
+    marks.set(piece.key, mark);
+  }
+  const at = new Map(shown.map(piece => [spotKey(...tokens[piece.key]), marks.get(piece.key)]));
+  const rows = ["   " + Array.from({ length: MAP_COLS }, (_, x) => String.fromCharCode(65 + x)).join("")];
+  for (let y = 0; y < MAP_ROWS; y++) {
+    let line = String(y + 1).padStart(2) + " ";
+    for (let x = 0; x < MAP_COLS; x++) line += at.get(spotKey(x, y)) ?? (wall.has(spotKey(x, y)) ? "#" : slow.has(spotKey(x, y)) ? "~" : ".");
+    rows.push(line);
+  }
+  const party = shown.filter(piece => piece.key.startsWith("pc:") && !piece.down);
+  const who = shown.map(piece => {
+    const spot = tokens[piece.key];
+    let line = marks.get(piece.key) + " " + piece.name + " " + squareName(spot) + (piece.down ? " (down)" : "");
+    if (piece.key.startsWith("en:") && !piece.down && party.length) {
+      const near = party.map(other => ({ other, feet: mapFeet(spot, tokens[other.key]) })).sort((a, b) => a.feet - b.feet)[0];
+      line += ": " + near.feet + " ft from " + String(near.other.name).replace(/^The /, "") + (lineOfSight(spot, tokens[near.other.key], wall) ? "" : ", no line of sight");
+    }
+    return line;
+  });
+  return ["BATTLE MAP (5-ft squares; columns A-L, rows 1-8; # wall, ~ difficult; digits the party, letters enemies):", ...rows, ...who].join("\n");
+}
+// The AI DM's map changes, one short line in its updates: "move Goblin 1 to
+// C4; wall F2 F3; difficult D5; clear E4". Anything it can't read is left
+// out. Returns { moves: [{ name, to }], walls, difficult, clear }.
+export function readMapChanges(text) {
+  const out = { moves: [], walls: [], difficult: [], clear: [] };
+  for (const part of String(text ?? "").split(/[;\n]/).slice(0, 20)) {
+    const line = part.trim();
+    const move = line.match(/^move\s+(.{1,60}?)\s+to\s+([A-La-l]\s*[1-8])$/i);
+    if (move) {
+      const to = parseSquare(move[2]);
+      if (to && out.moves.length < 8) out.moves.push({ name: move[1].trim(), to });
+      continue;
+    }
+    const paint = line.match(/^(wall|walls|difficult|clear)\s+(.+)$/i);
+    if (!paint) continue;
+    const kind = paint[1].toLowerCase().startsWith("wall") ? "walls" : paint[1].toLowerCase();
+    for (const word of paint[2].split(/[\s,]+/)) {
+      const spot = parseSquare(word);
+      if (spot && out[kind].length < 12) out[kind].push(spot);
+    }
+  }
+  return out;
+}
+export const mapChangesEmpty = changes => !changes || (!changes.moves?.length && !changes.walls?.length && !changes.difficult?.length && !changes.clear?.length);
+// What the DM's changes do on this map: enemy moves only (never a character,
+// never into a wall or onto someone), and new ground only over an empty map or
+// one the AI drew (never a layout the host painted). Squares with someone on
+// them never become walls. enemies: [{ id, name }] standing in the fight.
+// Returns { moves: [[key, x, y]], terrain: next terrain or null }.
+export function mapChangePlan({ tokens = {}, terrain = {}, enemies = [] } = {}, changes) {
+  const now = cleanTerrain(terrain);
+  const placed = { ...tokens };
+  const moves = [];
+  const wallAt = (x, y, list) => list.some(spot => spot[0] === x && spot[1] === y);
+  let next = null;
+  const paint = changes && (changes.walls?.length || changes.difficult?.length || changes.clear?.length);
+  if (paint && (now.ai || (!now.walls.length && !now.difficult.length))) {
+    const clear = changes.clear ?? [];
+    const keep = list => list.filter(([x, y]) => !wallAt(x, y, clear));
+    const free = ([x, y]) => !tokenAt(placed, x, y);
+    const walls = [...keep(now.walls), ...(changes.walls ?? []).filter(free)];
+    const difficult = [...keep(now.difficult).filter(([x, y]) => !wallAt(x, y, walls)), ...(changes.difficult ?? []).filter(([x, y]) => !wallAt(x, y, walls))];
+    next = cleanTerrain({ ...now, walls, difficult, ai: true });
+    if (JSON.stringify(next) === JSON.stringify(now)) next = null;
+  }
+  const walls = (next ?? now).walls;
+  for (const { name, to } of changes?.moves ?? []) {
+    const foe = enemies.find(enemy => String(enemy.name).toLowerCase() === String(name).toLowerCase())
+      ?? enemies.find(enemy => layoutName(enemy.name) === layoutName(name) && !moves.some(([key]) => key === "en:" + enemy.id));
+    if (!foe || !placed["en:" + foe.id] || wallAt(to[0], to[1], walls) || tokenAt(placed, to[0], to[1])) continue;
+    placed["en:" + foe.id] = to;
+    moves.push(["en:" + foe.id, to[0], to[1]]);
+  }
+  return { moves, terrain: next };
 }
 // Areas of effect on the grid, measured from square centres: a radius
 // around a point (Fireball), a cone from the caster towards a square (as

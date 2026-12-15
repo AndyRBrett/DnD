@@ -31,14 +31,16 @@ test("places: names don't repeat, kinds are known or guessed, at most twelve in 
   assert.equal(placeIcon("castle"), "🏰");
 });
 
-test("places: a DM turn adds a hidden pin, updates a known one's line, and leaves the host's choice alone", () => {
+test("places: a DM turn adds a shown pin, updates a known one's line, and leaves the host's choice alone", () => {
   let { places, changes } = mergePlaces([], [{ name: "Saltmarsh Harbor", kind: "water", line: "The party arrived by barge" }]);
   assert.equal(places.length, 1);
-  assert.equal(places[0].shown, false, "a new pin waits for the host");
-  assert.match(changes[0], /New place for the map: Saltmarsh Harbor/);
-  places[0].shown = true;
+  assert.equal(places[0].shown, true, "a new pin shows on the TV at once (Dec 13: hidden pins never reached the TV)");
+  assert.match(changes[0], /New place for the map: Saltmarsh Harbor$/);
+  assert.equal(mergePlaces([], [{ name: "Ash Vale", shown: false }]).places[0].shown, false, "a pin asked for hidden stays hidden");
+  places[0].shown = false;
   ({ places, changes } = mergePlaces(places, [{ name: "saltmarsh harbor", kind: "town", line: "The harbor burned" }]));
-  assert.equal(places[0].shown, true, "a revealed pin stays revealed");
+  assert.equal(places[0].shown, false, "a pin the host hid stays hidden");
+  places[0].shown = true;
   assert.equal(places[0].kind, "water", "a pin keeps its kind");
   assert.equal(places[0].line, "The harbor burned");
   ({ changes } = mergePlaces(places, [{ name: "Saltmarsh Harbor", line: "" }]));

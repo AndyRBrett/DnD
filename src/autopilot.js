@@ -3,7 +3,7 @@
 // the database has it. Pure functions only (no network, no storage), so the
 // app's tests run them and supabase/functions/dnd-advise/autopilot.js is a
 // copy (npm test checks).
-import { twistLines, favorLines, FAVOR_MARK, strongholdUseLines, STRONGHOLD_MARK, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
+import { mapLines, zoneFromMap, withZone, enemyStep, enemyRanged, readMapChanges, mapChangePlan, mapChangesEmpty, cleanMap, squareName, twistLines, favorLines, FAVOR_MARK, strongholdUseLines, STRONGHOLD_MARK, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
   mergeJournal, addressScene, tidyModelText, coinAmount, setGold, readInventory, createEnemies, rollInitiative,
   publicEnemies, combatOrder, isSittingOut, parseAttackAsk, attackVerdictText, parseHitReport, hitHandledText,
   applyHp, enemySave, planTurn, isSaveSpell, swingCount, enemyAttackMode, storyConditions, attackOutcome, acRange,
@@ -79,7 +79,7 @@ export function downNow(room, enemies = []) {
 
 // TABLE STATE for a DM turn, as the host's screen builds it: the difficulty,
 // who has been quiet (out of a fight), the fight, everyone's HP, the journal.
-export function tableText({ room, difficulty = "medium", journal = null, enemies = [], mark = null }) {
+export function tableText({ room, difficulty = "medium", journal = null, enemies = [], map = null, mark = null }) {
   const combat = room?.combat ?? null;
   const party = room?.party ?? [];
   const lines = [];
@@ -107,8 +107,62 @@ export function tableText({ room, difficulty = "medium", journal = null, enemies
   const twists = twistLines(room?.actions ?? [], room?.scenes ?? [], party.map(member => member.name));
   const favors = favorLines(room?.actions ?? [], room?.scenes ?? [], journal, party.map(member => member.name), mark?.after);
   const holds = strongholdUseLines(room?.actions ?? [], room?.scenes ?? [], journal, party.map(member => member.name), mark?.after);
-  return [AI_DM_DIFFICULTIES[difficulty] ?? AI_DM_DIFFICULTIES.medium, spotlight, state, twists, favors, holds, journal ? journalLines(journal, 1500, nemesisTauntReady(journal, room?.scenes, combat)) : ""]
+  // In a fight the battle map comes right after the fight (the journal gets less room).
+  const grid = combat && map ? mapLines({ tokens: cleanMap(map.tokens ?? map), terrain: map.terrain ?? {}, pieces: mapPiecesOf(room, enemies) }) : "";
+  return [AI_DM_DIFFICULTIES[difficulty] ?? AI_DM_DIFFICULTIES.medium, spotlight, state, grid, twists, favors, holds, journal ? journalLines(journal, grid ? 800 : 1500, nemesisTauntReady(journal, room?.scenes, combat)) : ""]
     .filter(Boolean).join("\n").slice(0, 3000);
+}
+
+// ── The living battle map (src/encounter.js mapLines / enemyStep /
+// mapChangePlan), the same on the host's screen and the server ──
+// Who can stand on the map: the party (not those sitting out) and the
+// enemies in the fight, with who is down.
+export function mapPiecesOf(room, enemies = []) {
+  const combat = room?.combat ?? null;
+  if (!combat) return [];
+  const party = (room?.party ?? []).map((member, index) => ({ member, index })).filter(({ index }) => !isSittingOut(combat, index))
+    .map(({ member }) => ({ key: "pc:" + member.name, name: member.name, down: (room?.hp?.[member.name]?.hp ?? 1) <= 0 }));
+  const foes = (enemies ?? []).map(enemy => ({ key: "en:" + enemy.id, name: enemy.name, down: (enemy.hp ?? 1) <= 0 }));
+  return [...party, ...foes];
+}
+// After enemies moved on the map: each enemy's Melee / Near / Far from where
+// it stands now, as the host screen's zonesFromMap does. moved: ids of the
+// enemies that just moved; one of them leaving melee (still standing) calls
+// for opportunity attacks. { enemies, left: [names], changed }.
+export function mapZones(tokens = {}, room, enemies = [], moved = []) {
+  const party = mapPiecesOf(room, enemies).filter(piece => piece.key.startsWith("pc:") && !piece.down && tokens[piece.key]).map(piece => tokens[piece.key]);
+  const movedIds = new Set(moved.map(String));
+  const left = [];
+  let changed = false;
+  const next = (enemies ?? []).map(enemy => {
+    const zone = zoneFromMap(tokens["en:" + enemy.id], party);
+    if (!zone || zone === zoneOf(enemy)) return enemy;
+    if (movedIds.has(String(enemy.id)) && zoneOf(enemy) === "Melee" && (enemy.hp ?? 1) > 0) left.push(enemy.name);
+    changed = true;
+    return { ...enemy, conditions: withZone(enemy.conditions, zone) };
+  });
+  return { enemies: next, left, changed };
+}
+// Where an enemy steps on its own turn before it strikes the character at
+// index: { key, to, feet, note } or null (no map, already there, no path).
+// Only standing tokens count: a character who is down doesn't block a square.
+export function enemyMove({ tokens = {}, terrain = {} } = {}, room, enemies, enemy, index) {
+  const target = room?.party?.[index];
+  if (!enemy || !target) return null;
+  const standing = mapPiecesOf(room, enemies).filter(piece => !piece.down || piece.key === "en:" + enemy.id).map(piece => piece.key);
+  const shown = Object.fromEntries(Object.entries(cleanMap(tokens)).filter(([key]) => standing.includes(key) || key === "pc:" + target.name));
+  const step = enemyStep({ tokens: shown, terrain, key: "en:" + enemy.id, target: "pc:" + target.name, speed: Number(enemy.speed) || 30, ranged: enemyRanged(enemy) });
+  if (!step) return null;
+  return { key: "en:" + enemy.id, to: step.to, feet: step.feet,
+    note: "🗺️ moved " + step.feet + " ft to " + squareName(step.to) };
+}
+// The AI DM's battlemap line on this map: { moves: [[key, x, y]], terrain }
+// or null when it changes nothing.
+export function turnMapPlan({ tokens = {}, terrain = {} } = {}, enemies = [], battlemap = "") {
+  const changes = readMapChanges(battlemap);
+  if (mapChangesEmpty(changes)) return null;
+  const plan = mapChangePlan({ tokens: cleanMap(tokens), terrain, enemies: (enemies ?? []).filter(enemy => (enemy.hp ?? 1) > 0) }, changes);
+  return plan.moves.length || plan.terrain ? plan : null;
 }
 
 // What a DM turn posts: the update (addressed to some characters, or all),
