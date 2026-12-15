@@ -78,3 +78,30 @@ test("the report reads every post of the fight, past the room's newest 40", asyn
   await api.showFightReport(10, board.fightLog, 3, true);
   assert.deepEqual(shown, [{ type: "report", total: 60 }]);
 });
+
+test("a missed batch mid-fight reads the log, so the biggest hit isn't lost", async () => {
+  const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  const keep = app.slice(app.indexOf("function keepFightPosts("), app.indexOf("async function showFightReport("));
+  const show = app.slice(app.indexOf("async function showFightReport("), app.indexOf("function nextShow("));
+  const shown = [];
+  const run = new Function("board", "backend", "isPractice", "room", "state", "inspireShown", "fightRecap", "boardShow", "setTimeout",
+    keep + show + "; return { keepFightPosts, showFightReport };");
+  const all = Array.from({ length: 100 }, (_, i) => ({ id: i + 11, name: "Roan", text: "🎯 hit Ogre for " + (i === 50 ? 40 : 1) + " damage" }));
+  const board = { fightFrom: 10, fightLog: new Map(), fightGap: false };
+  const api = run(board, { sessionLog: async () => ({ actions: all }) }, () => false, "ROOM", { party: [{ name: "Roan" }] }, text => text,
+    (actions) => ({ total: actions.length, top: Math.max(...actions.map(a => Number(a.text.match(/for (\d+)/)[1]))) }), item => shown.push(item), fn => fn());
+  // The first read had the fight's start; the TV then lost its connection
+  // while the 40-damage hit (id 61) and others went by.
+  api.keepFightPosts(all.slice(0, 40));
+  assert.equal(board.fightGap, false);
+  api.keepFightPosts(all.slice(60));
+  assert.equal(board.fightGap, true);
+  await api.showFightReport(10, board.fightLog, 5, true, board.fightGap);
+  assert.deepEqual(shown, [{ type: "report", total: 100, top: 40 }]);
+  // Overlapping reads never count as a gap.
+  const b2 = { fightFrom: 10, fightLog: new Map(), fightGap: false };
+  const api2 = run(b2, {}, () => false, "ROOM", {}, t => t, () => null, () => {}, fn => fn());
+  api2.keepFightPosts(all.slice(0, 40));
+  api2.keepFightPosts(all.slice(30, 70));
+  assert.equal(b2.fightGap, false);
+});
