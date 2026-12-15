@@ -12,12 +12,12 @@ const PRACTICE_MARK = "PRACTICE TABLE";
 import { backend, storage } from "./backend.js";
 import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan, seasonalStory, withSeasonalStory } from "./gamenight.js";
 import { seatsFor, firstMoves } from "./gamenight.js";
-import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound, mapPiecesOf, enemyMove, turnMapPlan } from "./autopilot.js";
+import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound, mapPiecesOf, enemyMove, turnMapPlan, inReach } from "./autopilot.js";
 import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, mapLines, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, mapLines, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hazardAt, hazardIcon, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -3919,6 +3919,14 @@ function mapCells(pieces, interactive) {
     if (fog && !fog.now.has(spotKey)) cell.classList.add(!hiding ? "is-fog-dm" : fog.seen.has(spotKey) ? "is-remembered" : "is-fog");
     if (walls.has(spotKey)) cell.classList.add("is-wall");
     else if (rough.has(spotKey)) cell.classList.add("is-difficult");
+    const hazard = !walls.has(spotKey) && !(hiding && !fog.now.has(spotKey) && !fog.seen.has(spotKey)) ? hazardAt(mapTerrain.hazards, x, y) : "";
+    if (hazard) {
+      cell.classList.add("is-hazard", "is-hazard-" + hazard);
+      const mark = element("span", "map-hazard", hazardIcon(hazard));
+      mark.setAttribute("aria-hidden", "true");
+      cell.append(mark);
+      cell.title = hazard[0].toUpperCase() + hazard.slice(1);
+    }
     if (interactive && hit.has(spotKey)) cell.classList.add("is-area");
     if (interactive && mapArea.origin && mapArea.origin[0] === x && mapArea.origin[1] === y && area?.shape !== "radius") cell.classList.add("is-origin");
     const key = tokenAt(shown, x, y);
@@ -3926,7 +3934,7 @@ function mapCells(pieces, interactive) {
     if (piece) {
       const mine = interactive && piece.kind === "pc" && piece.index === myIndex();
       const token = element("span", "map-token is-" + piece.kind + " is-" + piece.status + (mine ? " is-mine" : "") + (key === mapPick ? " is-picked" : ""), tokenLabel(piece.name));
-      cell.title = piece.name + (piece.status === "down" ? " (down)" : piece.status === "bloodied" ? " (bloodied)" : "");
+      cell.title = piece.name + (piece.status === "down" ? " (down)" : piece.status === "bloodied" ? " (bloodied)" : "") + (hazard ? ", standing in " + hazard : "");
       cell.append(token);
       if (picked && key !== mapPick) cell.append(element("span", "map-feet", String(mapFeet(picked, [x, y]))));
     } else if (reach?.walk.has(spotKey)) cell.classList.add("is-reach");
@@ -3978,7 +3986,7 @@ function drawMap() {
   const area = AREAS.find(entry => entry.id === mapArea.id);
   const caught = areaCaught();
   $("map-area-tell").hidden = !caught.length;
-  if (isHost && $("map-brush").value) setText("map-status", "Painting " + { wall: "walls", difficult: "difficult terrain", erase: "nothing (erasing)" }[$("map-brush").value] + ": tap squares. Turn the brush off to move tokens.");
+  if (isHost && $("map-brush").value) setText("map-status", "Painting " + { wall: "walls", difficult: "difficult terrain", erase: "nothing (erasing)", "hazard-fire": "fire (tap again to put it out)", "hazard-acid": "acid (tap again to clear it)", "hazard-poison": "poison (tap again to clear it)", "hazard-spikes": "spikes (tap again to clear them)" }[$("map-brush").value] + ": tap squares. Turn the brush off to move tokens.");
   else if (area) setText("map-status", !mapArea.target
     ? (area.shape === "radius" ? "📐 " + area.label + ": tap where it's centred." : mapArea.origin ? "📐 " + area.label + ": now tap the direction it points." : "📐 " + area.label + ": tap where it starts (the caster), then the direction. Or pick a token first.")
     : "📐 " + area.label + (caught.length ? " catches " + caught.join(", ") + "." : " catches nobody.") + " Tap again to move it.");
@@ -4000,10 +4008,22 @@ function drawBoardMap() {
     renderInto($("board-map"), mapCells(mapPieces(), false));
     mapImage($("board-map"));
     if (boardTokensSeen && !reduceMotion()) {
+      const trails = [];
       for (const [key, [x, y]] of Object.entries(mapTokens)) {
         const was = boardTokensSeen[key];
         if (!was || (was[0] === x && was[1] === y)) continue;
-        $("board-map").querySelector('.map-cell[data-x="' + x + '"][data-y="' + y + '"] .map-token')?.classList.add("is-moved");
+        const token = $("board-map").querySelector('.map-cell[data-x="' + x + '"][data-y="' + y + '"] .map-token');
+        if (!token) continue; // out of sight in the fog
+        token.classList.add("is-moved");
+        // A dotted trail from where it stood, unless that square is hidden.
+        if ($("board-map").querySelector('.map-cell[data-x="' + was[0] + '"][data-y="' + was[1] + '"]')?.classList.contains("is-fog")) continue;
+        trails.push([was, [x, y], key.startsWith("pc:") ? "pc" : "en"]);
+      }
+      if (trails.length) {
+        const svg = svgNode("svg", { viewBox: "0 0 " + MAP_COLS + " " + MAP_ROWS, preserveAspectRatio: "none", class: "map-trails", "aria-hidden": "true" });
+        for (const [[x1, y1], [x2, y2], kind] of trails) svg.append(svgNode("line", { x1: x1 + .5, y1: y1 + .5, x2: x2 + .5, y2: y2 + .5, class: "map-trail is-" + kind, "vector-effect": "non-scaling-stroke" }));
+        $("board-map").append(svg);
+        setTimeout(() => svg.remove(), 4000);
       }
     }
   }
@@ -4112,11 +4132,22 @@ let terrainSaved = 0;
 let terrainTimer = 0;
 function paintSquare(spot, brush) {
   const same = ([x, y]) => x === spot[0] && y === spot[1];
+  const hazard = brush.startsWith("hazard-") ? brush.slice(7) : "";
+  // A hazard goes on top of the ground (fire on rough ground), never on a
+  // wall; painting one doesn't make the AI DM's room the host's own.
+  if (hazard) {
+    if (mapTerrain.walls.some(same)) return;
+    const hazards = mapTerrain.hazards.filter(square => !same(square));
+    if (hazardAt(mapTerrain.hazards, ...spot) !== hazard) hazards.push([...spot, hazard]);
+    saveTerrain({ ...mapTerrain, hazards });
+    return;
+  }
   const walls = mapTerrain.walls.filter(square => !same(square));
   const difficult = mapTerrain.difficult.filter(square => !same(square));
+  const hazards = mapTerrain.hazards.filter(square => !same(square) || brush === "difficult");
   if (brush === "wall") walls.push(spot);
   if (brush === "difficult") difficult.push(spot);
-  saveTerrain({ ...mapTerrain, walls, difficult, ai: false }); // the host's own layout from now on
+  saveTerrain({ ...mapTerrain, walls, difficult, hazards, ai: false }); // the host's own layout from now on
 }
 function saveTerrain(next) {
   mapTerrain = cleanTerrain(next);
@@ -13305,7 +13336,9 @@ function aiDmFightStep(now) {
     // The server ran this turn just before this screen took over (its attack
     // is the newest story line, past its damage and saves): not again.
     if (enemyTurnTaken(state.actions, enemy.name)) return true;
-    const targets = order.filter(entry => entry.kind === "pc" && (hpRecord(entry.character)?.hp ?? 1) > 0);
+    // On the battle map it goes after someone it can reach or shoot.
+    const standing = order.filter(entry => entry.kind === "pc" && (hpRecord(entry.character)?.hp ?? 1) > 0);
+    const targets = mapMissing ? standing : inReach({ tokens: visibleTokens(), terrain: mapTerrain, enemies, enemy }, state, standing);
     const target = targets[enemyTargetIndex(targets.map(entry => ({ hp: hpRecord(entry.character)?.hp ?? 1, max: hpRecord(entry.character)?.max ?? 1 })), aiDmDifficulty())];
     if (!target || !enemy.attacks?.length) {
       aiDmLog(enemy.name + " holds back this turn.");

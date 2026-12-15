@@ -296,7 +296,11 @@ test("the battle map's terrain: walls, difficult terrain and a picture, host onl
   assert.equal((await post(map, { terrain }, { "x-table-host": room.host })).status, 200);
   assert.equal((await post(map, { key: "pc:Roan", x: 1, y: 1 })).status, 200);
   assert.equal((await post(map, { reset: true }, { "x-table-host": room.host })).status, 200);
-  assert.deepEqual((await call(map)).body, { _terrain: { ...terrain, fog: false, ai: false } }, "the tokens go, the layout stays");
+  assert.deepEqual((await call(map)).body, { _terrain: { ...terrain, hazards: [], fog: false, ai: false } }, "the tokens go, the layout stays");
+  const fire = [[4, 4, "fire"], [4, 5, "acid"]];
+  assert.equal((await post(map, { terrain: { ...terrain, hazards: fire } }, { "x-table-host": room.host })).status, 200);
+  assert.deepEqual((await call(map)).body._terrain.hazards, fire, "hazards are kept with the layout");
+  assert.equal((await post(map, { terrain: { ...terrain, hazards: "lava" } }, { "x-table-host": room.host })).status, 400, "hazards must be a list");
   assert.equal((await post(map, { terrain: { ...terrain, fog: true } }, { "x-table-host": room.host })).status, 200);
   assert.equal((await call(map)).body._terrain.fog, true, "the fog switch is kept");
   assert.equal((await post(map, { terrain: { ...terrain, fog: "yes" } }, { "x-table-host": room.host })).status, 200);

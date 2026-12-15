@@ -3,7 +3,7 @@
 // the database has it. Pure functions only (no network, no storage), so the
 // app's tests run them and supabase/functions/dnd-advise/autopilot.js is a
 // copy (npm test checks).
-import { mapLines, zoneFromMap, withZone, enemyStep, enemyRanged, readMapChanges, mapChangePlan, mapChangesEmpty, cleanMap, squareName, twistLines, favorLines, FAVOR_MARK, strongholdUseLines, STRONGHOLD_MARK, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
+import { mapLines, zoneFromMap, withZone, enemyStep, canStrike, enemyRanged, readMapChanges, mapChangePlan, mapChangesEmpty, cleanMap, squareName, twistLines, favorLines, FAVOR_MARK, strongholdUseLines, STRONGHOLD_MARK, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
   mergeJournal, addressScene, tidyModelText, coinAmount, setGold, readInventory, createEnemies, rollInitiative,
   publicEnemies, combatOrder, isSittingOut, parseAttackAsk, attackVerdictText, parseHitReport, hitHandledText,
   applyHp, enemySave, planTurn, isSaveSpell, swingCount, enemyAttackMode, storyConditions, attackOutcome, acRange,
@@ -142,6 +142,21 @@ export function mapZones(tokens = {}, room, enemies = [], moved = []) {
     return { ...enemy, conditions: withZone(enemy.conditions, zone) };
   });
   return { enemies: next, left, changed };
+}
+// The targets (combat order entries for characters, { name }) an enemy can
+// reach or shoot this turn on the map; all of them when it can reach none
+// (it walks toward one) or isn't on the map.
+export function inReach({ tokens = {}, terrain = {}, enemies = [], enemy } = {}, room, targets = []) {
+  if (!enemy || !targets.length) return targets;
+  const map = cleanMap(tokens);
+  const key = "en:" + enemy.id;
+  if (!map[key]) return targets;
+  const standing = mapPiecesOf(room, enemies).filter(piece => !piece.down || piece.key === key).map(piece => piece.key);
+  const shown = Object.fromEntries(Object.entries(map).filter(([other]) => standing.includes(other)));
+  const ranged = enemyRanged(enemy);
+  const speed = Number(enemy.speed) || 30;
+  const near = targets.filter(entry => canStrike({ tokens: shown, terrain, key, target: "pc:" + entry.name, speed, ranged }));
+  return near.length ? near : targets;
 }
 // Where an enemy steps on its own turn before it strikes the character at
 // index: { key, to, feet, note } or null (no map, already there, no path).
@@ -372,9 +387,12 @@ export function turnEnded(room, since) {
 
 // Who the enemy goes after: standing characters (not sitting out), picked by
 // the table's difficulty as the screen does.
-export function enemyTarget(room, difficulty = "medium", random = Math.random()) {
+// On the battle map (near: { tokens, terrain, enemies, enemy }) it picks
+// among the characters it can reach or shoot this turn, if any.
+export function enemyTarget(room, difficulty = "medium", random = Math.random(), near = null) {
   const order = combatOrder(room.combat, room.party ?? []);
-  const targets = order.filter(entry => entry.kind === "pc" && (room.hp?.[entry.name]?.hp ?? 1) > 0);
+  const standing = order.filter(entry => entry.kind === "pc" && (room.hp?.[entry.name]?.hp ?? 1) > 0);
+  const targets = near ? inReach(near, room, standing) : standing;
   const pick = targets[enemyTargetIndex(targets.map(entry => ({ hp: room.hp?.[entry.name]?.hp ?? 1, max: room.hp?.[entry.name]?.max ?? 1 })), difficulty, random)];
   return pick ? pick.character : null;
 }

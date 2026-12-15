@@ -934,7 +934,10 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
       memory.enemyRan = turnKey();
       if (alreadyRan(room, enemy)) continue; // a screen ran it just before handing over
       if (enemyTurnCheck(enemy, room.combat)) continue; // it already took its turn this round (a screen ran it)
-      const index = enemyTarget(room, String(settings.difficulty ?? "medium"));
+      // On the battle map it goes after someone it can reach or shoot.
+      const battle = await asHost(code, "map_get").catch(() => null) as Record<string, any> | null;
+      const near = battle ? { tokens: cleanMap(battle), terrain: cleanTerrain(battle._terrain), enemies, enemy } : null;
+      const index = enemyTarget(room, String(settings.difficulty ?? "medium"), Math.random(), near);
       if (index === null || !enemy.attacks?.length) {
         log(enemy.name + " holds back this turn.");
         continue;
