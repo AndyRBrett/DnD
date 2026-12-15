@@ -1368,3 +1368,75 @@ export function levelUpShow(member, post) {
     say: short(name) + " reaches level " + post.level + "!"
   };
 }
+
+// ── 💀 Finishing blow on the TV ───────────────────────────────────────────
+// When a boss (one the DM gave a walkout) or the last enemy standing goes
+// down, the TV plays it on the hero card: who landed the final blow and for
+// how much, from a "🎯 hit <enemy> for N damage" post the DM applied (a
+// pending or dismissed report never counts). The hit the DM applied since
+// the TV's last look comes first, so a newer report the DM applied earlier
+// doesn't take the credit. Ordinary foes going down mid-fight don't
+// interrupt the board. No Claude call.
+const foeKey = name => String(name ?? "").trim().toLowerCase().replace(/^the\s+/, "").replace(/\s+\d+$/, "");
+const foeName = name => String(name ?? "").trim().toLowerCase().replace(/^the\s+/, "");
+const APPLIED = / · ✓ DM applied$/u;
+export function newlyDown(enemies, seen) {
+  return (Array.isArray(enemies) ? enemies : []).filter(enemy => enemy?.status === "down" && enemy.id != null && !seen.has(enemy.id));
+}
+// Hit reports the DM has applied, by post id: what the TV saw at its last look.
+export function appliedHits(actions) {
+  return new Set((Array.isArray(actions) ? actions : []).filter(action => action?.id != null && APPLIED.test(String(action.text ?? "")) && parseHitReport(action.text)).map(action => String(action.id)));
+}
+export function finalBlow(name, actions, appliedBefore = null) {
+  const want = foeName(name);
+  const list = Array.isArray(actions) ? actions : [];
+  let older = null;
+  for (let at = list.length - 1; at >= 0; at--) {
+    const text = String(list[at]?.text ?? "");
+    if (!APPLIED.test(text)) continue;
+    const hit = parseHitReport(text);
+    if (!hit || foeName(hit.enemy) !== want) continue;
+    const blow = { who: String(list[at].name ?? ""), amount: hit.amount, crit: hit.crit };
+    if (!appliedBefore || !appliedBefore.has(String(list[at].id))) return blow;
+    older ??= blow;
+  }
+  return older;
+}
+// Combat ended between two looks by the TV (the host ended it right after
+// the killing hit): the last snapshot, with each enemy that was still
+// standing and took a hit the DM applied since that look counted as down.
+export function terminalFoes(foes, actions, appliedBefore) {
+  const before = appliedBefore ?? new Set();
+  const hitNow = new Set((Array.isArray(actions) ? actions : [])
+    .filter(action => action?.id != null && !before.has(String(action.id)) && APPLIED.test(String(action.text ?? "")))
+    .map(action => parseHitReport(action.text)).filter(Boolean).map(hit => foeName(hit.enemy)));
+  return (Array.isArray(foes) ? foes : []).filter(Boolean).map(enemy => enemy.status !== "down" && hitNow.has(foeName(enemy.name)) ? { ...enemy, status: "down" } : enemy);
+}
+export function finishingBlows(enemies, seen, actions, bosses = [], appliedBefore = null) {
+  const fresh = newlyDown(enemies, seen);
+  if (!fresh.length) return [];
+  const all = (Array.isArray(enemies) ? enemies : []).filter(Boolean);
+  const won = all.length > 0 && all.every(enemy => enemy.status === "down");
+  const bossKeys = new Set((bosses ?? []).map(foeKey).filter(Boolean));
+  const out = fresh.filter(enemy => bossKeys.has(foeKey(enemy.name))).map(enemy => ({ enemy, boss: true, last: false }));
+  if (won) {
+    const lastOne = fresh.at(-1);
+    const mine = out.find(entry => entry.enemy === lastOne);
+    if (mine) mine.last = true; else out.push({ enemy: lastOne, boss: false, last: true });
+  }
+  const left = all.filter(enemy => enemy.status !== "down").length;
+  return out.slice(-2).map(({ enemy, boss, last }) => {
+    const blow = finalBlow(enemy.name, actions, appliedBefore);
+    const who = blow ? short(blow.who) : "";
+    return {
+      kicker: last ? "Victory!" : "Boss down!",
+      icon: "💀",
+      variant: "down",
+      name: String(enemy.name),
+      initials: "☠",
+      role: blow ? "Final blow: " + who + " · " + blow.amount + " damage" + (blow.crit ? " · critical!" : "") : "Defeated",
+      lines: [last ? "The last enemy falls" + (boss ? ", and it was the boss" : "") : left === 1 ? "1 enemy still standing" : left + " enemies still standing"],
+      say: String(enemy.name).replace(/^The /, "") + " is down!" + (who ? " Final blow, " + who + "." : "")
+    };
+  });
+}

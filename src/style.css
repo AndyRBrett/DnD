@@ -1483,7 +1483,12 @@ body.board-dying-on .board-stage,body.board-dying-on .board-moments{filter:satur
 .board-hero.is-level .hero-emblem{font-size:clamp(3.4rem,8vw,8rem);animation:level-rise 1s cubic-bezier(.2,1.4,.4,1) .2s both}
 @keyframes level-rise{from{transform:translateY(40vh) scale(.6);opacity:0}to{transform:none;opacity:1}}
 @keyframes level-beam{from{height:0;opacity:0}to{height:120%;opacity:.55}}
-@media (prefers-reduced-motion:reduce){.board-hero,.hero-emblem,.hero-name,.hero-role,.hero-lines,.board-hero.is-level::before,.board-hero.is-level .hero-emblem{animation:none}}
+/* Finishing blow: the same card in blood red, the skull slamming in. */
+.board-hero.is-down{background:radial-gradient(ellipse at 50% 40%,color-mix(in srgb,var(--red) 30%,#0b0606),#000 78%)}
+.board-hero.is-down .hero-kicker{color:var(--red)}
+.board-hero.is-down .hero-emblem{border-color:var(--red);background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--red) 35%,#1c0606),#080404);box-shadow:0 0 60px color-mix(in srgb,var(--red) 50%,transparent),inset 0 0 40px rgba(0,0,0,.7);animation:down-slam .6s cubic-bezier(.3,1.6,.5,1) .2s both}
+@keyframes down-slam{from{transform:scale(2.6);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.board-hero,.hero-emblem,.hero-name,.hero-role,.hero-lines,.board-hero.is-level::before,.board-hero.is-level .hero-emblem,.board-hero.is-down .hero-emblem{animation:none}}
 /* End credits: film credits roll up the TV and "To be continued…" holds. */
 .board-credits{position:absolute;inset:0;z-index:11;overflow:hidden;background:#000;animation:cine-rise .8s ease-out both}
 .board-credits::before,.board-credits::after{content:"";position:absolute;left:0;right:0;height:16vh;z-index:1;pointer-events:none}
