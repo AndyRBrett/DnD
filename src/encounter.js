@@ -339,7 +339,7 @@ export function rollInitiative(enemies, random) {
 
 // What players may see of an enemy: never HP, AC, or attacks.
 export function publicEnemies(enemies) {
-  return enemies.map(enemy => ({
+  return enemies.filter(enemy => enemy.fled !== true).map(enemy => ({
     id: enemy.id,
     name: enemy.name,
     initiative: enemy.initiative,
@@ -3044,6 +3044,74 @@ export function canStrike({ tokens = {}, terrain = {}, key, target, speed = 30, 
   const wall = new Set((terrain.walls ?? []).map(([x, y]) => spotKey(x, y)));
   return lineOfSight(spot, goal, wall);
 }
+// Cover from walls (5e's grid rule): lines from the attacker's best corner
+// to each corner of the target's square; 1–2 blocked is half cover (+2 AC),
+// 3–4 three-quarters (+5). Only walls give cover here. from/to: [x, y].
+export function coverBonus(from, to, walls = []) {
+  if (!from || !to || (from[0] === to[0] && from[1] === to[1])) return 0;
+  const wall = walls instanceof Set ? walls : new Set(walls.map(([x, y]) => spotKey(x, y)));
+  if (!wall.size) return 0;
+  const inset = [[0.02, 0.02], [0.98, 0.02], [0.02, 0.98], [0.98, 0.98]];
+  const blocked = (a, b) => {
+    const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 20);
+    for (let i = 1; i < steps; i++) {
+      const x = Math.floor(a[0] + (b[0] - a[0]) * i / steps), y = Math.floor(a[1] + (b[1] - a[1]) * i / steps);
+      if ((x === from[0] && y === from[1]) || (x === to[0] && y === to[1])) continue;
+      if (wall.has(spotKey(x, y))) return true;
+    }
+    return false;
+  };
+  const best = Math.min(...inset.map(([ax, ay]) => {
+    const a = [from[0] + ax, from[1] + ay];
+    return inset.filter(([bx, by]) => blocked(a, [to[0] + bx, to[1] + by])).length;
+  }));
+  return best >= 3 ? 5 : best >= 1 ? 2 : 0;
+}
+export const coverWord = bonus => bonus >= 5 ? "three-quarters cover" : bonus >= 2 ? "half cover" : "";
+
+// Morale: an enemy (not a boss, not a mindless thing) that's badly hurt, or
+// bloodied with half its side down, makes one Wisdom save (DC 10). On a
+// failure it flees: it Disengages (no opportunity attacks) and runs from the
+// party, and if a fleeing enemy starts its turn on the map's edge (or there
+// is no map) it escapes the fight. Kept on the enemy: morale ("held" or
+// "broke"), and FLEEING / FLED in its conditions; a fled enemy is out.
+export const FLEEING = "🏃 Fleeing";
+export const FLED = "🏃 Fled";
+export const MORALE_DC = 10;
+const MINDLESS = /(skeleton|zombie|ghoul|wight|mummy|lich|golem|construct|animated|ooze|jelly|pudding|elemental|swarm|undead|homunculus|shield guardian)/i;
+export const isFleeing = enemy => (enemy?.conditions ?? []).includes(FLEEING);
+export const enemyOut = enemy => (enemy?.hp ?? 0) <= 0 || enemy?.fled === true;
+export const onMapEdge = ([x, y]) => x === 0 || y === 0 || x === MAP_COLS - 1 || y === MAP_ROWS - 1;
+export function moraleDue(enemy, enemies = []) {
+  if (!enemy || enemy.morale || enemy.fled || (enemy.hp ?? 0) <= 0) return false;
+  if (Number(enemy.legendary) > 0 || enemy.lair?.length || MINDLESS.test(String(enemy.name ?? ""))) return false;
+  const max = Number(enemy.maxHp) || 0;
+  if (max <= 0) return false;
+  if (enemy.hp <= max / 4) return true;
+  const side = (enemies ?? []).filter(other => other.id !== enemy.id);
+  return enemy.hp <= max / 2 && side.length > 0 && side.filter(enemyOut).length * 2 >= side.length + 1;
+}
+export function moraleCheck(enemy, random) {
+  const save = enemySave(enemy, { ability: "Wis", dc: MORALE_DC, amount: 0, half: false }, random);
+  return { broke: !save.saved, total: save.total };
+}
+// Where a fleeing enemy runs: the square it can reach that's farthest from
+// the nearest standing character, the map's edge first, never a hazard.
+export function fleeStep({ tokens = {}, terrain = {}, key, speed = 30 } = {}) {
+  const start = tokens[key];
+  if (!start) return null;
+  const pcs = Object.entries(tokens).filter(([other]) => other.startsWith("pc:")).map(([, spot]) => spot);
+  const allies = Object.entries(tokens).filter(([other]) => other !== key && other.startsWith("en:")).map(([, spot]) => spot);
+  const hazards = cleanHazards(terrain.hazards).map(([x, y]) => [x, y]);
+  const options = reachable(start, Math.max(0, Number(speed) || 30), { walls: terrain.walls ?? [], difficult: terrain.difficult ?? [], blocked: pcs, occupied: [...allies, ...hazards] });
+  const away = spot => pcs.length ? Math.min(...pcs.map(pc => mapFeet(spot, pc))) : 0;
+  const score = spot => away(spot) + (onMapEdge(spot) ? 15 : 0);
+  const now = score(start);
+  const pick = [...options].map(([at, feet]) => ({ spot: at.split(",").map(Number), feet }))
+    .map(entry => ({ ...entry, score: score(entry.spot) })).filter(entry => entry.score > now)
+    .sort((a, b) => b.score - a.score || a.feet - b.feet)[0];
+  return pick ? { to: pick.spot, feet: pick.feet } : null;
+}
 // The map as the AI DM reads it in TABLE STATE: a small grid (# wall, ~
 // difficult, digits the party, letters the enemies) and who is where, with
 // each enemy's distance to the nearest character and whether it can see them.
@@ -3074,7 +3142,9 @@ export function mapLines({ tokens = {}, terrain = {}, pieces = [] } = {}) {
     let line = marks.get(piece.key) + " " + piece.name + " " + squareName(spot) + (piece.down ? " (down)" : "") + (hazard ? " (standing in " + hazard + ")" : "");
     if (piece.key.startsWith("en:") && !piece.down && party.length) {
       const near = party.map(other => ({ other, feet: mapFeet(spot, tokens[other.key]) })).sort((a, b) => a.feet - b.feet)[0];
-      line += ": " + near.feet + " ft from " + String(near.other.name).replace(/^The /, "") + (lineOfSight(spot, tokens[near.other.key], wall) ? "" : ", no line of sight");
+      const sees = lineOfSight(spot, tokens[near.other.key], wall);
+      const cover = sees ? coverWord(coverBonus(tokens[near.other.key], spot, wall)) : "";
+      line += ": " + near.feet + " ft from " + String(near.other.name).replace(/^The /, "") + (sees ? "" : ", no line of sight") + (cover ? ", " + cover + " from them" : "");
     }
     return line;
   });

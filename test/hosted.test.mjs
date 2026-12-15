@@ -498,7 +498,7 @@ test("the battle map: shared through migration 0027, players move only their own
   assert.doesNotMatch(sql, /grant [^;]* to anon/);
   const app = await read("src/app.js");
   assert.ok(app.includes('const canMoveToken = piece => Boolean(piece) && !ended && (isHost || (piece.kind === "pc" && piece.index === myIndex()));'));
-  assert.ok(app.includes("if (isHost) zonesFromMap(key.startsWith(\"en:\") ? key.slice(3) : null);"), "the host's phone keeps each enemy's zone with the map");
+  assert.ok(app.includes("if (isHost) zonesFromMap(key.startsWith(\"en:\") && !disengage ? key.slice(3) : null);"), "the host's phone keeps each enemy's zone with the map");
   const backend = await read("src/backend.js");
   assert.match(backend, /async map\(code\) \{\s*try \{ return await rpc\("dnd_map_get"/, "null before the migration");
 });
@@ -563,7 +563,7 @@ test("painting the room: a poll never replaces a layout with an unsaved newer ed
 
 test("Shield holds for every attack until the caster's next turn, and isn't asked for twice", async () => {
   const app = await read("src/app.js");
-  for (const piece of ["const ac = attackAc(index);", "attackOutcome(rolled, aimed === null ? null : attackAc(aimed))", "recordShield(index);"]) assert.ok(app.includes(piece), piece);
+  for (const piece of ["const ac = attackAc(index, enemy);", "attackOutcome(rolled, aimed === null ? null : attackAc(aimed, enemy))", "recordShield(index);"]) assert.ok(app.includes(piece), piece);
   assert.ok(app.includes(': shielded(index) ? (hitReaction(state.party?.[index]?.moves, hit)?.name === "Uncanny Dodge"'), "a second Shield isn't offered while one is up");
 });
 

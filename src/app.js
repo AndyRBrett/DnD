@@ -12,12 +12,12 @@ const PRACTICE_MARK = "PRACTICE TABLE";
 import { backend, storage } from "./backend.js";
 import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan, seasonalStory, withSeasonalStory } from "./gamenight.js";
 import { seatsFor, firstMoves, fightRecap } from "./gamenight.js";
-import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound, mapPiecesOf, enemyMove, turnMapPlan, inReach } from "./autopilot.js";
+import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound, mapPiecesOf, enemyMove, turnMapPlan, inReach, enemyFlee, coverOn, withCover, FIGHT_OVER } from "./autopilot.js";
 import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, mapLines, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hazardAt, hazardIcon, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, mapLines, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hazardAt, hazardIcon, coverWord, enemyOut, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -4040,14 +4040,14 @@ function aiDmMapChanges(text) {
   for (const [key, x, y] of plan.moves) moveToken(key, [x, y]);
   aiDmLog("🗺️ The DM changed the battle map" + (plan.moves.length ? ": moved " + plan.moves.length + (plan.moves.length === 1 ? " enemy" : " enemies") : "") + (plan.terrain ? (plan.moves.length ? " and the ground" : ": the ground") : "") + ".");
 }
-async function moveToken(key, spot) {
+async function moveToken(key, spot, { disengage = false } = {}) {
   const before = mapTokens[key];
   mapTokens = { ...mapTokens };
   if (spot) mapTokens[key] = spot; else delete mapTokens[key];
   drawMap();
   try {
     await backend.moveToken(room, key, spot?.[0] ?? null, spot?.[1] ?? null);
-    if (isHost) zonesFromMap(key.startsWith("en:") ? key.slice(3) : null);
+    if (isHost) zonesFromMap(key.startsWith("en:") && !disengage ? key.slice(3) : null);
   } catch (error) {
     mapTokens = { ...mapTokens };
     if (before) mapTokens[key] = before; else delete mapTokens[key];
@@ -6913,10 +6913,12 @@ function markUp(mark, index) {
 const shielded = index => markUp(readJson(SHIELD_KEY(), {})[index], index) || markUp(usedNow()?.shields?.[index], index);
 const reactionSpentHere = index => markUp(usedNow()?.reacted?.[index], index);
 // The AC an enemy's attack meets: Shield's +5 while it's up.
-function attackAc(index) {
+function attackAc(index, from = null) {
   const ac = partyAc(index);
-  if (!ac || !shielded(index)) return ac;
-  return { ...ac, low: ac.low + 5, high: ac.high + 5, text: (ac.low === ac.high ? String(ac.low + 5) : (ac.low + 5) + "–" + (ac.high + 5)) + " with Shield" + (ac.unconfirmed ? "?" : "") };
+  const guarded = !ac || !shielded(index) ? ac
+    : { ...ac, low: ac.low + 5, high: ac.high + 5, text: (ac.low === ac.high ? String(ac.low + 5) : (ac.low + 5) + "–" + (ac.high + 5)) + " with Shield" + (ac.unconfirmed ? "?" : "") };
+  // An enemy's attack on the battle map: walls between them give cover.
+  return from && state?.combat && !mapMissing ? withCover(guarded, coverOn({ tokens: mapTokens, terrain: mapTerrain }, "en:" + from.id, "pc:" + partyName(index))) : guarded;
 }
 // Is an enemy within 5 ft of a character? The battle map when both are on
 // it, otherwise the enemy's zone (Melee).
@@ -9029,7 +9031,11 @@ function drawHitInbox() {
     const item = document.createElement("li");
     item.className = "hit-ask";
     const target = enemies.find(enemy => enemy.name === ask.enemy);
-    const versus = target && ask.toHit !== null ? (ask.toHit >= target.ac ? " · " + ask.toHit + " vs AC " + target.ac + " ✓ hits" : " · " + ask.toHit + " vs AC " + target.ac + " ✗ misses") : "";
+    // Walls on the map give the enemy cover from the attacker.
+    const cover = target && !mapMissing ? coverOn({ tokens: mapTokens, terrain: mapTerrain }, "pc:" + action.name, "en:" + target.id) : 0;
+    const ac = target ? target.ac + cover : 0;
+    const acText = "AC " + ac + (cover ? " (" + coverWord(cover) + ")" : "");
+    const versus = target && ask.toHit !== null ? (ask.toHit >= ac ? " · " + ask.toHit + " vs " + acText + " ✓ hits" : " · " + ask.toHit + " vs " + acText + " ✗ misses") : "";
     const text = document.createElement("span");
     text.textContent = action.name.replace(/^The /, "") + " attacks " + ask.enemy + " " + ask.detail + versus;
     const call = async verdict => {
@@ -9052,12 +9058,12 @@ function drawHitInbox() {
     buttons.className = "hit-buttons";
     const hit = document.createElement("button");
     hit.type = "button";
-    hit.className = target && ask.toHit !== null && ask.toHit < target.ac ? "ghost" : "cta";
+    hit.className = target && ask.toHit !== null && ask.toHit < ac ? "ghost" : "cta";
     hit.textContent = "Hit";
     hit.onclick = () => call("hit");
     const miss = document.createElement("button");
     miss.type = "button";
-    miss.className = target && ask.toHit !== null && ask.toHit < target.ac ? "cta" : "ghost";
+    miss.className = target && ask.toHit !== null && ask.toHit < ac ? "cta" : "ghost";
     miss.textContent = "Miss";
     miss.onclick = () => call("miss");
     buttons.append(hit, miss);
@@ -9071,16 +9077,16 @@ function drawHitInbox() {
     const named = enemies.find(enemy => enemy.name === report.enemy);
     // A picked enemy that has since gone down (another hit finished it) no
     // longer counts: the DM picks again.
-    const picked = enemies.find(enemy => enemy.id === hitRetargets.get(action.id) && enemy.hp > 0);
+    const picked = enemies.find(enemy => enemy.id === hitRetargets.get(action.id) && !enemyOut(enemy));
     if (!picked) hitRetargets.delete(action.id);
     const target = picked ?? named;
     let retarget = null;
-    if (!named || named.hp <= 0) {
+    if (!named || enemyOut(named)) {
       retarget = document.createElement("select");
       retarget.className = "hit-retarget";
       retarget.setAttribute("aria-label", "Apply this hit to");
       retarget.append(new Option(named ? "Apply to… (" + named.name + " is down)" : "Apply to…", ""),
-        ...enemies.filter(enemy => enemy.hp > 0).map(enemy => new Option(enemy.name, enemy.id)));
+        ...enemies.filter(enemy => !enemyOut(enemy)).map(enemy => new Option(enemy.name, enemy.id)));
       retarget.value = picked?.id ?? "";
       retarget.onchange = () => {
         if (retarget.value) hitRetargets.set(action.id, retarget.value); else hitRetargets.delete(action.id);
@@ -9088,8 +9094,12 @@ function drawHitInbox() {
       };
     }
     const text = document.createElement("span");
+    // Walls on the map give the enemy cover from the attacker.
+    const cover = target && !mapMissing ? coverOn({ tokens: mapTokens, terrain: mapTerrain }, "pc:" + action.name, "en:" + target.id) : 0;
+    const ac = target ? target.ac + cover : 0;
+    const acText = "AC " + ac + (cover ? " (" + coverWord(cover) + ")" : "");
     const versus = target && report.toHit !== null
-      ? (report.crit ? " · critical" : report.toHit >= target.ac ? " · " + report.toHit + " vs AC " + target.ac + " ✓" : " · ⚠ " + report.toHit + " vs AC " + target.ac + " — a miss?")
+      ? (report.crit ? " · critical" : report.toHit >= ac ? " · " + report.toHit + " vs " + acText + " ✓" : " · ⚠ " + report.toHit + " vs " + acText + " — a miss?")
       : "";
     text.textContent = action.name.replace(/^The /, "") + " hit " + report.enemy + " for " + report.amount
       + (report.detail ? " " + report.detail.replace(/, \d+ to hit|, critical/g, "") : "") + versus
@@ -10170,7 +10180,7 @@ function enemyCard(enemy) {
         targetDown: (hpRecord(aimed)?.hp ?? 1) <= 0
       });
       const rolled = roll("d20" + (hit >= 0 ? "+" : "") + hit, { mode: edge.mode });
-      const autoCrit = edge.autoCrit && !rolled.critical && attackOutcome(rolled, aimed === null ? null : attackAc(aimed)) === "hit";
+      const autoCrit = edge.autoCrit && !rolled.critical && attackOutcome(rolled, aimed === null ? null : attackAc(aimed, enemy)) === "hit";
       const toHit = autoCrit ? { ...rolled, critical: true } : rolled;
       const harm = damage ? roll(damage) : null;
       const critDamage = harm && toHit.critical ? roll(critExpression(damage)) : null;
@@ -10184,7 +10194,7 @@ function enemyCard(enemy) {
       if (choice !== undefined && choice !== "") {
         const index = Number(choice);
         const who = partyName(index).replace(/^The /, "");
-        const ac = attackAc(index);
+        const ac = attackAc(index, enemy);
         const outcome = attackOutcome(toHit, ac);
         const verdict = document.createElement("strong");
         verdict.className = "verdict is-" + outcome;
@@ -10353,10 +10363,36 @@ function enemyCard(enemy) {
       }
       const index = Number(choice);
       const who = partyName(index).replace(/^The /, "");
+      // Morale first: a badly hurt enemy may lose its nerve and run
+      // (Disengage: no opportunity attacks); one already running that starts
+      // on the map's edge escapes the fight.
+      const flee = state?.combat ? enemyFlee(mapMissing ? {} : { tokens: visibleTokens(), terrain: mapTerrain }, state, enemies, latest) : null;
+      let moraleNote = "";
+      if (flee && flee.kind !== "hold") {
+        const round = Number(state.combat.round) || 1;
+        const own = state.combat.turn === "en:" + enemy.id;
+        const next = flee.kind === "escape" && own ? nextTurn(liveOrder(), state.combat.turn, round, 1) : null; // its place, before it leaves
+        enemies = enemies.map(other => other.id === enemy.id ? { ...flee.enemy, ran: round } : other);
+        if (flee.step) moveToken("en:" + enemy.id, flee.step.to, { disengage: true });
+        if (flee.kind === "escape" && mapTokens["en:" + enemy.id]) moveToken("en:" + enemy.id, null, { disengage: true });
+        saveEncounter();
+        drawEncounter();
+        backend.postScene?.(room, flee.line).then(() => sync()).catch(() => {});
+        if (next) publishCombat({ turn: next.turn, round: next.round }).catch(error => { $("combat-status").textContent = error.message; });
+        result.replaceChildren(element("strong", "verdict", flee.line));
+        result.hidden = false;
+        return;
+      }
+      if (flee) {
+        enemies = enemies.map(other => other.id === enemy.id ? flee.enemy : other);
+        moraleNote = " · " + flee.note;
+      }
       // The living map: the enemy steps toward its target first (around
       // walls, through difficult terrain at double cost), and its zone follows.
       const step = state?.combat && !mapMissing ? enemyMove({ tokens: visibleTokens(), terrain: mapTerrain }, state, enemies, latest, index) : null;
       if (step) moveToken(step.key, step.to);
+      // Cover from walls, from where it ends up (its swings use the same).
+      const covered = state?.combat && !mapMissing ? coverWord(coverOn({ tokens: mapTokens, terrain: mapTerrain }, "en:" + enemy.id, "pc:" + partyName(index))) : "";
       const auto = { rolls: [], damage: 0, open: false };
       const parts = [];
       const plan = planTurn(latest);
@@ -10376,7 +10412,7 @@ function enemyCard(enemy) {
       result.hidden = false;
       const names = plan.picks.map(([[label]]) => label.replace(/\s*\([×x]\d\)/i, "")).join(" and ");
       tellTable(index, "⚔️ " + enemy.name + (plan.used !== null ? " unleashes " + names + " on " + who : " attacks " + who + " (" + names + ")") + ": " + auto.rolls.join(", ")
-        + (auto.damage ? " · " + auto.damage + " damage" : "") + (auto.open ? " · the DM is deciding the rest" : "") + (rechargeNote ? " (" + rechargeNote + ")" : "") + (step ? " · " + step.note : ""));
+        + (auto.damage ? " · " + auto.damage + " damage" : "") + (auto.open ? " · the DM is deciding the rest" : "") + (rechargeNote ? " (" + rechargeNote + ")" : "") + moraleNote + (step ? " · " + step.note : "") + (covered ? " · " + who + " has " + covered : ""));
       if (plan.rolls.length || plan.used !== null) run.textContent = "⚔️ Run turn: " + turnText(enemyRoutine(enemy)) + " (next turn rolls to recharge)";
     };
     const picker = attacks.querySelector("select.enemy-target");
@@ -13304,9 +13340,9 @@ function aiDmFightStep(now) {
       return true;
     }
   }
-  if (enemies.length && enemies.every(enemy => enemy.hp <= 0)) {
+  if (enemies.length && enemies.every(enemyOut)) {
     aiDmNextStep = now + 60000; // the turn below sets the real pace
-    toggleCombat().then(() => aiDmTurn("The fight just ended: every enemy is down. Narrate the aftermath in two to four sentences, give any loot the fallen enemies carried, and move the story on.", "Every enemy is down: fight over."));
+    toggleCombat().then(() => aiDmTurn(FIGHT_OVER, "Every enemy is down or fled: fight over."));
     return true;
   }
   const order = liveOrder();
