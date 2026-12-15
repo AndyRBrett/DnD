@@ -10854,16 +10854,22 @@ function boardShow(item) {
 }
 // This fight's posts, kept by id as they arrive (see drawBoard).
 function keepFightPosts(actions) {
+  // A read whose oldest post is newer than every post kept so far may have
+  // skipped some (a missed batch, a reconnect): the report reads the log then.
+  const kept = board.fightLog.size ? Math.max(...board.fightLog.keys()) : null;
+  const fresh = (actions ?? []).map(action => Number(action?.id) || 0).filter(id => id > board.fightFrom);
+  if (kept != null && fresh.length && Math.min(...fresh) > kept + 1) board.fightGap = true;
   for (const action of actions ?? []) {
     const id = Number(action?.id) || 0;
     if (id > board.fightFrom) board.fightLog.set(id, action);
   }
 }
-async function showFightReport(from, kept, rounds, won) {
+async function showFightReport(from, kept, rounds, won, gap = false) {
   const posts = new Map(kept ?? []);
   const ids = [...posts.keys()];
-  // A gap after the fight's first post: the TV missed some, so read the log.
-  if (backend.sessionLog && !isPractice() && (!ids.length || Math.min(...ids) > from + 1)) {
+  // A gap after the fight's first post, or between two reads: the TV missed
+  // some, so read the log.
+  if (backend.sessionLog && !isPractice() && (gap || !ids.length || Math.min(...ids) > from + 1)) {
     const log = await backend.sessionLog(room).catch(() => null);
     for (const action of log?.actions ?? []) {
       const id = Number(action?.id) || 0;
@@ -11720,10 +11726,11 @@ function drawBoard() {
   if (combat && !board.combat) {
     board.fightFrom = first ? null : Math.max(0, ...(state.actions ?? []).map(action => Number(action.id) || 0));
     board.fightLog = new Map();
+    board.fightGap = false;
   }
   if (board.fightFrom != null && board.fightLog) keepFightPosts(state.actions);
   if (combat) board.fightRound = Number(combat.round) || 0;
-  if (!combat && board.combat && board.fightFrom != null) showFightReport(board.fightFrom, board.fightLog, board.fightRound, Boolean(allDown)).catch(() => {});
+  if (!combat && board.combat && board.fightFrom != null) showFightReport(board.fightFrom, board.fightLog, board.fightRound, Boolean(allDown), Boolean(board.fightGap)).catch(() => {});
   // 💀 A boss (one the DM gave a walkout) or the last enemy going down plays
   // the finishing blow. Whoever was already down when the TV opened is noted.
   // When the host ends combat right after the killing hit, before the TV's
