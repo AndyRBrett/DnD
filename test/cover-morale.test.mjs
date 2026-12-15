@@ -134,3 +134,20 @@ test("both drivers run morale and cover, and the copies match", async () => {
   for (const file of ["encounter.js", "autopilot.js", "advice.js", "rules-version.js"])
     assert.equal(await read("supabase/functions/dnd-advise/" + file), await read("src/" + file), file + " matches");
 });
+
+test("damage never lands on an enemy that fled, and the host's calls use cover (Codex #233)", async () => {
+  const fled = { id: 1, name: "Goblin 1", ac: 12, hp: 1, maxHp: 7, fled: true, conditions: [FLED] };
+  const standing = { id: 2, name: "Goblin 2", ac: 12, hp: 7, maxHp: 7, conditions: [] };
+  const report = (id, enemy) => ({ id, name: "Arcturus", character: 0, text: "🎯 hit " + enemy + " for 5 damage" });
+  const fight = { seen: 0 };
+  for (const name of ["Goblin 1", "Goblin 9"]) {
+    const plans = hitPlans({ ...room, actions: [report(60, name)] }, [fled, standing], fight).plans;
+    assert.equal(plans.length, 1);
+    assert.equal(plans[0].target?.id, 2, name + ": goes to the one still fighting");
+  }
+  const app = await read("src/app.js");
+  assert.match(app, /hit\.className = target && ask\.toHit !== null && ask\.toHit < ac \? "ghost" : "cta";/);
+  assert.match(app, /miss\.className = target && ask\.toHit !== null && ask\.toHit < ac \? "cta" : "ghost";/);
+  assert.match(app, /report\.toHit >= ac \? " · " \+ report\.toHit \+ " vs " \+ acText \+ " ✓"/);
+  assert.match(app, /enemies\.filter\(enemy => !enemyOut\(enemy\)\)\.map\(enemy => new Option/);
+});

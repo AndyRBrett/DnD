@@ -9058,12 +9058,12 @@ function drawHitInbox() {
     buttons.className = "hit-buttons";
     const hit = document.createElement("button");
     hit.type = "button";
-    hit.className = target && ask.toHit !== null && ask.toHit < target.ac ? "ghost" : "cta";
+    hit.className = target && ask.toHit !== null && ask.toHit < ac ? "ghost" : "cta";
     hit.textContent = "Hit";
     hit.onclick = () => call("hit");
     const miss = document.createElement("button");
     miss.type = "button";
-    miss.className = target && ask.toHit !== null && ask.toHit < target.ac ? "cta" : "ghost";
+    miss.className = target && ask.toHit !== null && ask.toHit < ac ? "cta" : "ghost";
     miss.textContent = "Miss";
     miss.onclick = () => call("miss");
     buttons.append(hit, miss);
@@ -9077,16 +9077,16 @@ function drawHitInbox() {
     const named = enemies.find(enemy => enemy.name === report.enemy);
     // A picked enemy that has since gone down (another hit finished it) no
     // longer counts: the DM picks again.
-    const picked = enemies.find(enemy => enemy.id === hitRetargets.get(action.id) && enemy.hp > 0);
+    const picked = enemies.find(enemy => enemy.id === hitRetargets.get(action.id) && !enemyOut(enemy));
     if (!picked) hitRetargets.delete(action.id);
     const target = picked ?? named;
     let retarget = null;
-    if (!named || named.hp <= 0) {
+    if (!named || enemyOut(named)) {
       retarget = document.createElement("select");
       retarget.className = "hit-retarget";
       retarget.setAttribute("aria-label", "Apply this hit to");
       retarget.append(new Option(named ? "Apply to… (" + named.name + " is down)" : "Apply to…", ""),
-        ...enemies.filter(enemy => enemy.hp > 0).map(enemy => new Option(enemy.name, enemy.id)));
+        ...enemies.filter(enemy => !enemyOut(enemy)).map(enemy => new Option(enemy.name, enemy.id)));
       retarget.value = picked?.id ?? "";
       retarget.onchange = () => {
         if (retarget.value) hitRetargets.set(action.id, retarget.value); else hitRetargets.delete(action.id);
@@ -9094,8 +9094,12 @@ function drawHitInbox() {
       };
     }
     const text = document.createElement("span");
+    // Walls on the map give the enemy cover from the attacker.
+    const cover = target && !mapMissing ? coverOn({ tokens: mapTokens, terrain: mapTerrain }, "pc:" + action.name, "en:" + target.id) : 0;
+    const ac = target ? target.ac + cover : 0;
+    const acText = "AC " + ac + (cover ? " (" + coverWord(cover) + ")" : "");
     const versus = target && report.toHit !== null
-      ? (report.crit ? " · critical" : report.toHit >= target.ac ? " · " + report.toHit + " vs AC " + target.ac + " ✓" : " · ⚠ " + report.toHit + " vs AC " + target.ac + " — a miss?")
+      ? (report.crit ? " · critical" : report.toHit >= ac ? " · " + report.toHit + " vs " + acText + " ✓" : " · ⚠ " + report.toHit + " vs " + acText + " — a miss?")
       : "";
     text.textContent = action.name.replace(/^The /, "") + " hit " + report.enemy + " for " + report.amount
       + (report.detail ? " " + report.detail.replace(/, \d+ to hit|, critical/g, "") : "") + versus

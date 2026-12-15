@@ -3,7 +3,7 @@
 // the database has it. Pure functions only (no network, no storage), so the
 // app's tests run them and supabase/functions/dnd-advise/autopilot.js is a
 // copy (npm test checks).
-import { mapLines, zoneFromMap, withZone, enemyStep, canStrike, coverBonus, coverWord, moraleDue, moraleCheck, fleeStep, isFleeing, onMapEdge, FLEEING, FLED, MORALE_DC, enemyRanged, readMapChanges, mapChangePlan, mapChangesEmpty, cleanMap, squareName, twistLines, favorLines, FAVOR_MARK, strongholdUseLines, STRONGHOLD_MARK, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
+import { mapLines, zoneFromMap, withZone, enemyStep, canStrike, coverBonus, coverWord, enemyOut, moraleDue, moraleCheck, fleeStep, isFleeing, onMapEdge, FLEEING, FLED, MORALE_DC, enemyRanged, readMapChanges, mapChangePlan, mapChangesEmpty, cleanMap, squareName, twistLines, favorLines, FAVOR_MARK, strongholdUseLines, STRONGHOLD_MARK, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
   mergeJournal, addressScene, tidyModelText, coinAmount, setGold, readInventory, createEnemies, rollInitiative,
   publicEnemies, combatOrder, isSittingOut, parseAttackAsk, attackVerdictText, parseHitReport, hitHandledText,
   applyHp, enemySave, planTurn, isSaveSpell, swingCount, enemyAttackMode, storyConditions, attackOutcome, acRange,
@@ -273,7 +273,7 @@ export function journalAfter(journal, changes) {
 // clears enemies already down first), and every enemy without initiative
 // rolls it, as the host's Start combat does.
 export function fightJoin(existing, fight, inCombat = false, random) {
-  let enemies = inCombat ? [...(existing ?? [])] : (existing ?? []).filter(enemy => enemy.hp > 0);
+  let enemies = inCombat ? [...(existing ?? [])] : (existing ?? []).filter(enemy => !enemyOut(enemy));
   const names = [];
   for (const template of fight?.enemies ?? []) {
     const { count, ...stats } = template;
@@ -365,7 +365,8 @@ export function hitPlans(room, enemies, fight, random, map = null) {
     const fresh = ids(action.id) > fight.seen;
     const named = now.find(enemy => enemy.name === report.enemy);
     if (!fresh && !named) continue;
-    const target = named && named.hp > 0 ? named : now.find(enemy => enemy.hp > 0);
+    // Never an enemy that's down or has fled the fight.
+    const target = named && !enemyOut(named) ? named : now.find(enemy => !enemyOut(enemy));
     if (!target) { plans.push({ action, report, dismiss: "no enemy is standing" }); continue; }
     const cover = map ? coverOn(map, "pc:" + action.name, "en:" + target.id) : 0;
     if (report.toHit !== null && !report.crit && report.toHit < target.ac + cover) { plans.push({ action, report, dismiss: report.toHit + " misses AC " + (target.ac + cover) + (cover ? " (" + coverWord(cover) + ")" : "") }); continue; }
