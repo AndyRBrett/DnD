@@ -9,8 +9,8 @@ import { storyReady, newestActionId, tableText, turnPosts, tauntPost, lootPlan, 
   fightMemory, attackCalls, hitPlans, hitLine, handledText, initiativeStep, nextStep, turnEnded, enemyTarget, enemyTurn, landHit,
   saveAnswer, saveAskText, narrationDue, roundDue, alreadyRan, conditionLine, turnEndCursor,
   lairTurn, lairDamage, phaseStep, fightUsed, shieldFromUsed, reactionSpent, usedAsk, reactionsDue, usedSettle, reactionWaitText,
-  lairDueUsed, legendaryDueUsed, fightLayout, enemyMove, turnMapPlan, mapPiecesOf, mapZones } from "./autopilot.js";
-import { enemyTurnCheck, fightTurnNow, freshFight, zoneFromMap, withZone, zoneOf, cleanMap, cleanTerrain, OPPORTUNITY } from "./encounter.js";
+  lairDueUsed, legendaryDueUsed, fightLayout, enemyMove, turnMapPlan, mapPiecesOf, mapZones, enemyFlee, coverOn, FIGHT_OVER } from "./autopilot.js";
+import { enemyTurnCheck, fightTurnNow, freshFight, zoneFromMap, withZone, zoneOf, cleanMap, cleanTerrain, OPPORTUNITY, enemyOut } from "./encounter.js";
 import { RULES } from "./rules-version.js";
 import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish, MERCHANT_MODE, merchantRequest, readMerchant, NPC_MODE, NPC_PROMPT_CHARS, npcRequest, readNpc, readRiddle, readBallad, SIDE_QUEST_MODE, SIDE_QUEST_STEPS, sideQuestWeek, sideQuestNext, sideQuestPrompt, sideQuestRequest, readSideQuest } from "./advice.js";
 
@@ -769,14 +769,42 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
     // The living map: on its own turn the enemy first steps toward its target,
     // and its zone follows (leaving melee draws opportunity attacks).
     let note = "";
+    let cover = 0;
     if (!legendary) {
       const battle = await asHost(code, "map_get").catch(() => null) as Record<string, any> | null;
-      const tokens = battle ? cleanMap(battle) : {};
-      const step = battle ? enemyMove({ tokens, terrain: cleanTerrain(battle._terrain) }, room, enemies, enemy, index) : null;
-      if (step && await asHost(code, "map_move", { key: step.key, x: step.to[0], y: step.to[1] }).then(() => true, () => false)) {
-        note = " · " + step.note;
+      const tokens: Record<string, [number, number]> = battle ? cleanMap(battle) : {};
+      const terrain = cleanTerrain(battle?._terrain);
+      // Morale first: a badly hurt enemy may lose its nerve and run
+      // (Disengage, so no opportunity attacks); one already running that
+      // starts on the map's edge escapes the fight.
+      const flee = enemyFlee({ tokens, terrain }, room, enemies, enemy);
+      if (flee && flee.kind !== "hold") {
+        const next = flee.kind === "escape" ? nextStep(room, enemies) : null; // its place in the order, before it leaves
+        enemy = flee.enemy;
+        enemies = enemies.map(foe => foe.id === enemy.id ? { ...enemy, ran: round } : foe);
+        const key = "en:" + enemy.id;
+        if (flee.step && await asHost(code, "map_move", { key, x: flee.step.to[0], y: flee.step.to[1] }).then(() => true, () => false)) {
+          enemies = mapZones({ ...tokens, [key]: flee.step.to }, room, enemies, []).enemies;
+        }
+        if (flee.kind === "escape" && tokens[key]) await asHost(code, "map_move", { key, x: null, y: null }).catch(() => null);
+        await saveEnemies();
+        await asHost(code, "post_scene", { text: flee.line }).catch(() => null);
+        if (next) await step(next);
+        return { line: flee.line, damage: 0, fled: true };
+      }
+      if (flee) {
+        enemy = flee.enemy;
+        enemies = enemies.map(foe => foe.id === enemy.id ? enemy : foe);
+        note += " · " + flee.note;
+      }
+      const move = battle ? enemyMove({ tokens, terrain }, room, enemies, enemy, index) : null;
+      // Walls between them give the target cover from where it ends up.
+      const target = "pc:" + String(room.party?.[index]?.name ?? "");
+      cover = battle ? coverOn({ tokens: move ? { ...tokens, [move.key]: move.to } : tokens, terrain }, "en:" + enemy.id, target) : 0;
+      if (move && await asHost(code, "map_move", { key: move.key, x: move.to[0], y: move.to[1] }).then(() => true, () => false)) {
+        note += " · " + move.note;
         const party = mapPiecesOf(room, enemies).filter(piece => piece.key.startsWith("pc:") && !piece.down && tokens[piece.key]).map(piece => tokens[piece.key]);
-        const zone = zoneFromMap(step.to, party);
+        const zone = zoneFromMap(move.to, party);
         if (zone && zone !== zoneOf(enemy)) {
           if (zoneOf(enemy) === "Melee") await asHost(code, "post_scene", { text: OPPORTUNITY(enemy.name) }).catch(() => null);
           enemy = { ...enemy, conditions: withZone(enemy.conditions, zone) };
@@ -784,7 +812,7 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
         }
       }
     }
-    const run = enemyTurn({ enemy, room, index, random: undefined, legendary,
+    const run = enemyTurn({ enemy, room, index, random: undefined, legendary, cover,
       shielded: shieldFromUsed(room, enemies, used, index), canReact: !reactionSpent(room, enemies, used, index) });
     if (!legendary) {
       enemies = enemies.map(foe => foe.id === enemy.id ? { ...foe, spent: run.spent, ran: round } : foe);
@@ -841,7 +869,14 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
     if (open.some(ruling => ruling.turn === turnKey() && Date.now() - Number(ruling.at ?? 0) < 120000)) {
       return { retry: 10 }; // the fight waits (up to two minutes) on a save just asked for
     }
-    const calls = attackCalls(room, enemies, fight);
+    // Walls on the map give an enemy cover from the attacker (fetched only
+    // when there's a call to make).
+    const mapNow = async () => {
+      const battle = await asHost(code, "map_get").catch(() => null) as Record<string, any> | null;
+      return battle ? { tokens: cleanMap(battle), terrain: cleanTerrain(battle._terrain) } : null;
+    };
+    let calls = attackCalls(room, enemies, fight);
+    if (calls.length) calls = attackCalls(room, enemies, fight, await mapNow());
     if (calls.length) {
       for (const call of calls) {
         await asHost(code, "edit_action", { id: Number(call.action.id), text: call.text });
@@ -849,7 +884,8 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
       }
       continue;
     }
-    const hits = hitPlans(room, enemies, fight);
+    let hits = hitPlans(room, enemies, fight);
+    if (hits.plans.some((plan: { report?: { toHit: number | null } }) => plan.report?.toHit !== null)) hits = hitPlans(room, enemies, fight, undefined, await mapNow());
     if (hits.plans.length) {
       for (const plan of hits.plans) await asHost(code, "edit_action", { id: Number(plan.action.id), text: handledText(plan) });
       enemies = hits.enemies;
@@ -864,11 +900,11 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
       }
       continue;
     }
-    if (enemies.length && enemies.every(enemy => enemy.hp <= 0)) {
+    if (enemies.length && enemies.every(enemyOut)) {
       await asHost(code, "combat_end");
-      log("Every enemy is down: fight over.");
+      log("Every enemy is down or fled: fight over.");
       const after = await asHost(code, "room") as Record<string, any>;
-      const turn = await serverTurn(code, uid, after, settings, mark, log, "The fight just ended: every enemy is down. Narrate the aftermath in two to four sentences, give any loot the fallen enemies carried, and move the story on.");
+      const turn = await serverTurn(code, uid, after, settings, mark, log, FIGHT_OVER);
       return turn === "busy" ? { retry: 25 } : { mark: turn, retry: null };
     }
     if (!room.combat.turn) {
@@ -943,7 +979,7 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
         continue;
       }
       const run = await strike(enemy, index, false);
-      log(enemy.name + " attacks " + String(party[index].name).replace(/^The /, "") + (run.damage ? " (" + run.damage + " damage)." : "."));
+      log(run.fled ? run.line : enemy.name + " attacks " + String(party[index].name).replace(/^The /, "") + (run.damage ? " (" + run.damage + " damage)." : "."));
       continue;
     }
     if (roundDue(room, mark)) {

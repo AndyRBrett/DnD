@@ -129,7 +129,7 @@ test("both drivers use the living map: the host screen and the server, with migr
   assert.match(app, /if \(state\?\.combat && turn\.battlemap\) aiDmMapChanges\(turn\.battlemap\);/);
   assert.match(app, /const grid = state\.combat \? mapLines\(/);
   const index = await read("supabase/functions/dnd-advise/index.ts");
-  assert.match(index, /asHost\(code, "map_move", \{ key: step\.key, x: step\.to\[0\], y: step\.to\[1\] \}\)/);
+  assert.match(index, /asHost\(code, "map_move", \{ key: move\.key, x: move\.to\[0\], y: move\.to\[1\] \}\)/);
   assert.match(index, /await tell\(index, run\.line \+ note\);/);
   assert.match(index, /turnMapPlan\(map, enemies, turn\.battlemap\)/);
   assert.match(index, /tableText\(\{ room, difficulty: String\(settings\.difficulty \?\? "medium"\), journal, enemies, map,/);

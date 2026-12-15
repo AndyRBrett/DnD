@@ -3,7 +3,7 @@
 // the database has it. Pure functions only (no network, no storage), so the
 // app's tests run them and supabase/functions/dnd-advise/autopilot.js is a
 // copy (npm test checks).
-import { mapLines, zoneFromMap, withZone, enemyStep, canStrike, enemyRanged, readMapChanges, mapChangePlan, mapChangesEmpty, cleanMap, squareName, twistLines, favorLines, FAVOR_MARK, strongholdUseLines, STRONGHOLD_MARK, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
+import { mapLines, zoneFromMap, withZone, enemyStep, canStrike, coverBonus, coverWord, moraleDue, moraleCheck, fleeStep, isFleeing, onMapEdge, FLEEING, FLED, MORALE_DC, enemyRanged, readMapChanges, mapChangePlan, mapChangesEmpty, cleanMap, squareName, twistLines, favorLines, FAVOR_MARK, strongholdUseLines, STRONGHOLD_MARK, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
   mergeJournal, addressScene, tidyModelText, coinAmount, setGold, readInventory, createEnemies, rollInitiative,
   publicEnemies, combatOrder, isSittingOut, parseAttackAsk, attackVerdictText, parseHitReport, hitHandledText,
   applyHp, enemySave, planTurn, isSaveSpell, swingCount, enemyAttackMode, storyConditions, attackOutcome, acRange,
@@ -158,6 +158,42 @@ export function inReach({ tokens = {}, terrain = {}, enemies = [], enemy } = {},
   const near = targets.filter(entry => canStrike({ tokens: shown, terrain, key, target: "pc:" + entry.name, speed, ranged }));
   return near.length ? near : targets;
 }
+// What the DM is asked once the fight is over: every enemy down, or the last
+// of them fled (the host screen and the server send the same).
+export const FIGHT_OVER = "The fight just ended: every enemy is down or has fled. Narrate the aftermath in two to four sentences, give any loot the fallen enemies carried (none from those who fled), and move the story on.";
+// Morale on an enemy's own turn, before it attacks: null (it fights on as
+// before), or { kind, enemy (updated), line, step, note }:
+//   hold   it passed its morale save: it fights on (note for its attack line);
+//   flee   it broke (or was already running): it Disengages and runs, step
+//          the square it runs to (or none), and doesn't attack;
+//   escape it was running and started its turn on the map's edge (or there's
+//          no map): it leaves the fight (fled).
+export function enemyFlee({ tokens = {}, terrain = {} } = {}, room, enemies = [], enemy, random) {
+  if (!enemy || (enemy.hp ?? 0) <= 0 || enemy.fled) return null;
+  const map = cleanMap(tokens);
+  const key = "en:" + enemy.id;
+  const spot = map[key];
+  const run = () => {
+    const standing = mapPiecesOf(room, enemies).filter(piece => !piece.down || piece.key === key).map(piece => piece.key);
+    const shown = Object.fromEntries(Object.entries(map).filter(([other]) => standing.includes(other)));
+    return spot ? fleeStep({ tokens: shown, terrain, key, speed: Number(enemy.speed) || 30 }) : null;
+  };
+  const conditions = (enemy.conditions ?? []).filter(tag => tag !== FLEEING && tag !== FLED);
+  if (isFleeing(enemy)) {
+    if (!spot || onMapEdge(spot)) {
+      return { kind: "escape", enemy: { ...enemy, fled: true, conditions: [...conditions, FLED] }, step: null,
+        line: "🏃 " + enemy.name + " escapes off the battlefield." };
+    }
+    const step = run();
+    return { kind: "flee", enemy, step, line: "🏃 " + enemy.name + " keeps running (Disengage)" + (step ? " · 🗺️ ran " + step.feet + " ft to " + squareName(step.to) : "") + "." };
+  }
+  if (!moraleDue(enemy, enemies)) return null;
+  const check = moraleCheck(enemy, random);
+  if (!check.broke) return { kind: "hold", enemy: { ...enemy, morale: "held" }, step: null, line: "", note: "💪 holds its nerve (Wis save " + check.total + " vs DC " + MORALE_DC + ")" };
+  const step = run();
+  return { kind: "flee", enemy: { ...enemy, morale: "broke", conditions: [...conditions, FLEEING] }, step,
+    line: "🏃 " + enemy.name + " loses its nerve (Wis save " + check.total + " vs DC " + MORALE_DC + ") and flees (Disengage)" + (step ? " · 🗺️ ran " + step.feet + " ft to " + squareName(step.to) : "") + "." };
+}
 // Where an enemy steps on its own turn before it strikes the character at
 // index: { key, to, feet, note } or null (no map, already there, no path).
 // Only standing tokens count: a character who is down doesn't block a square.
@@ -307,19 +343,20 @@ export const combatOrderOf = (room, enemies) => combatOrder({ ...room.combat, en
 
 // To-hit rolls waiting on the DM's call, each with the call: a hit unless the
 // roll is under the enemy's AC (the screen's highlighted button).
-export function attackCalls(room, enemies, fight) {
+export function attackCalls(room, enemies, fight, map = null) {
   return (room?.actions ?? []).map(action => ({ action, ask: parseAttackAsk(action.text) }))
     .filter(({ action, ask }) => ask && !ask.verdict && (ids(action.id) > fight.seen || enemies.some(enemy => enemy.name === ask.enemy)))
     .map(({ action, ask }) => {
       const target = enemies.find(enemy => enemy.name === ask.enemy);
-      const verdict = target && ask.toHit !== null && ask.toHit < target.ac ? "miss" : "hit";
+      const ac = target ? target.ac + (map ? coverOn(map, "pc:" + action.name, "en:" + target.id) : 0) : 0;
+      const verdict = target && ask.toHit !== null && ask.toHit < ac ? "miss" : "hit";
       return { action, ask, verdict, text: attackVerdictText(action.text, verdict) };
     });
 }
 
 // Damage a player sent at an enemy: { action, report, target, amount, note }
 // to apply, or { dismiss } when it missed the AC or no enemy is left to take it.
-export function hitPlans(room, enemies, fight, random) {
+export function hitPlans(room, enemies, fight, random, map = null) {
   let now = enemies;
   const plans = [];
   for (const action of room?.actions ?? []) {
@@ -330,7 +367,8 @@ export function hitPlans(room, enemies, fight, random) {
     if (!fresh && !named) continue;
     const target = named && named.hp > 0 ? named : now.find(enemy => enemy.hp > 0);
     if (!target) { plans.push({ action, report, dismiss: "no enemy is standing" }); continue; }
-    if (report.toHit !== null && !report.crit && report.toHit < target.ac) { plans.push({ action, report, dismiss: report.toHit + " misses AC " + target.ac }); continue; }
+    const cover = map ? coverOn(map, "pc:" + action.name, "en:" + target.id) : 0;
+    if (report.toHit !== null && !report.crit && report.toHit < target.ac + cover) { plans.push({ action, report, dismiss: report.toHit + " misses AC " + (target.ac + cover) + (cover ? " (" + coverWord(cover) + ")" : "") }); continue; }
     let amount = report.amount;
     let note = "";
     // The enemy resists the hit's damage type (its notes name it, and the
@@ -404,7 +442,7 @@ export function enemyTarget(room, difficulty = "medium", random = Math.random(),
 // throw (a spell, or a rider's) is asked of the target and settled when
 // they roll it. Returns { spent, line, hits: [{ amount, crit, source }],
 // saves: [{ save, source, failed, saved, condition, type }], damage }.
-export function enemyTurn({ enemy, room, index, random, shielded = false, legendary = false, canReact = true }) {
+export function enemyTurn({ enemy, room, index, random, shielded = false, legendary = false, canReact = true, cover = 0 }) {
   const rand = random ? { random } : {};
   // A legendary action: one swing of its first attack, outside its own turn
   // (no recharge rolls, nothing spent).
@@ -416,7 +454,7 @@ export function enemyTurn({ enemy, room, index, random, shielded = false, legend
   const record = room.hp?.[member.name];
   const raging = Boolean(room.resources?.[member.name]?.raging);
   const conditions = storyConditions(room.actions ?? [], member.name, CONDITION_NAMES);
-  const ac = shieldedAc(acFor(room, index), shielded);
+  const ac = withCover(shieldedAc(acFor(room, index), shielded), cover);
   const rolls = [];
   const hits = [];
   const saves = [];
@@ -489,7 +527,7 @@ export function enemyTurn({ enemy, room, index, random, shielded = false, legend
   }
   const names = picks.map(([[label]]) => label.replace(/\s*\([×x]\d\)/i, "")).join(" and ");
   const recharge = plan.rolls.map(entry => "🎲 " + entry.name + " recharge: " + entry.die + (entry.back ? ", it's back!" : ", not yet")).join("; ");
-  const after = (damage ? " · " + damage + " damage" : "") + (saves.length ? " · " + who + " rolls the save" : "")
+  const after = (cover && coverWord(cover) ? " · " + who + " has " + coverWord(cover) : "") + (damage ? " · " + damage + " damage" : "") + (saves.length ? " · " + who + " rolls the save" : "")
     + (reaction ? " · " + who + " may use " + reaction.name : "");
   const line = legendary
     ? "👑 " + enemy.name + " takes a legendary action: " + names + " at " + who + ": " + rolls.join(", ") + after
@@ -499,6 +537,17 @@ export function enemyTurn({ enemy, room, index, random, shielded = false, legend
 }
 
 // The AC an enemy's attack meets: Shield's +5 while it's up (the app's attackAc).
+// Cover from walls on the battle map raises the AC an attack must meet.
+export function withCover(ac, cover = 0) {
+  if (!ac || !(cover > 0)) return ac;
+  const text = (ac.low === ac.high ? String(ac.low + cover) : (ac.low + cover) + "–" + (ac.high + cover));
+  return { ...ac, low: ac.low + cover, high: ac.high + cover, text: text + (ac.unconfirmed ? "?" : "") + " with " + coverWord(cover) };
+}
+// The cover the target has from the attacker on the map: 0, 2 or 5.
+export function coverOn({ tokens = {}, terrain = {} } = {}, fromKey, toKey) {
+  const map = cleanMap(tokens);
+  return coverBonus(map[fromKey], map[toKey], terrain.walls ?? []);
+}
 export function shieldedAc(ac, shielded) {
   if (!ac || !shielded) return ac;
   return { ...ac, low: ac.low + 5, high: ac.high + 5, text: (ac.low === ac.high ? String(ac.low + 5) : (ac.low + 5) + "–" + (ac.high + 5)) + " with Shield" + (ac.unconfirmed ? "?" : "") };
