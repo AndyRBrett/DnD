@@ -3000,11 +3000,14 @@ export function enemyStep({ tokens = {}, terrain = {}, key, target, speed = 30, 
     if (good(start)) return null;
     const pick = squares.filter(entry => good(entry.spot)).sort((a, b) => a.feet - b.feet)[0]
       ?? squares.filter(entry => sees(entry.spot) && mapFeet(entry.spot, goal) > 5).sort((a, b) => a.feet - b.feet)[0];
-    return pick ? { to: pick.spot, feet: pick.feet } : null;
+    if (pick) return { to: pick.spot, feet: pick.feet };
+    // No clear shot this turn (a wall in the way): work around it toward the
+    // target, so a later turn finds one.
+  } else {
+    if (mapFeet(start, goal) <= 5) return null;
+    const next = squares.filter(entry => mapFeet(entry.spot, goal) <= 5).sort((a, b) => a.feet - b.feet)[0];
+    if (next) return { to: next.spot, feet: next.feet };
   }
-  if (mapFeet(start, goal) <= 5) return null;
-  const next = squares.filter(entry => mapFeet(entry.spot, goal) <= 5).sort((a, b) => a.feet - b.feet)[0];
-  if (next) return { to: next.spot, feet: next.feet };
   // Can't get there this turn: as far along the way as it can go.
   const away = pathFeet(goal, walls, difficult);
   const here = away.get(spotKey(...start)) ?? Infinity;

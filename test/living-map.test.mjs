@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { mapLines, enemyStep, enemyRanged, readMapChanges, mapChangePlan, mapChangesEmpty, squareName, parseSquare, reachable } from "../src/encounter.js";
-import { tableText, enemyMove, turnMapPlan, mapPiecesOf } from "../src/autopilot.js";
+import { mapLines, enemyStep, enemyRanged, readMapChanges, mapChangePlan, mapChangesEmpty, squareName, parseSquare, reachable, zoneOf } from "../src/encounter.js";
+import { tableText, enemyMove, turnMapPlan, mapPiecesOf, mapZones } from "../src/autopilot.js";
 import { readAiDm, aiDmRequest, aiDmSystem } from "../src/advice.js";
 
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
@@ -141,4 +141,39 @@ test("both drivers use the living map: the host screen and the server, with migr
   for (const name of ["advice.js", "autopilot.js", "encounter.js"]) {
     assert.equal(await read("supabase/functions/dnd-advise/" + name), await read("src/" + name));
   }
+});
+
+test("a ranged enemy with no clear shot this turn works around the wall (Codex #230)", () => {
+  const wall = Array.from({ length: 7 }, (_, y) => [5, y]); // F1-F7, open at F8
+  const board = { "pc:Arcturus": [1, 0], "en:1": [9, 0] };
+  let at = board["en:1"];
+  const seen = [];
+  for (let turn = 0; turn < 4; turn++) {
+    const step = enemyStep({ tokens: { ...board, "en:1": at }, terrain: { walls: wall }, key: "en:1", target: "pc:Arcturus", speed: 30, ranged: true });
+    if (!step) break;
+    seen.push(squareName(step.to));
+    at = step.to;
+  }
+  assert.ok(seen.length >= 1, "it moves on the first turn instead of standing still");
+  const last = enemyStep({ tokens: { ...board, "en:1": at }, terrain: { walls: wall }, key: "en:1", target: "pc:Arcturus", speed: 30, ranged: true });
+  assert.equal(last, null, "within a few turns it has a clear shot and stays put: " + seen.join(" → "));
+});
+
+test("enemies the DM moved get their zone, and leaving melee calls for opportunity attacks (Codex #230)", () => {
+  const foes = [{ id: 1, name: "Goblin 1", hp: 7, conditions: ["📍 Far"] }, { id: 2, name: "Goblin 2", hp: 7, conditions: [] }, { id: 3, name: "Goblin 3", hp: 0, conditions: [] }];
+  const after = { "pc:Arcturus": [1, 3], "pc:The Bram": [1, 4], "en:1": [2, 3], "en:2": [10, 6], "en:3": [10, 0] };
+  const zones = mapZones(after, room, foes, ["1", "2", "3"]);
+  assert.equal(zones.changed, true);
+  assert.equal(zoneOf(zones.enemies[0]), "Melee", "moved beside the party: Melee");
+  assert.equal(zoneOf(zones.enemies[1]), "Far", "moved away: Far");
+  assert.deepEqual(zones.left, ["Goblin 2"], "only a standing enemy that left melee draws opportunity attacks");
+  assert.equal(mapZones(after, room, zones.enemies, []).changed, false, "nothing new, nothing changed");
+});
+
+test("the server reconciles zones after the DM's map moves", async () => {
+  const index = await read("supabase/functions/dnd-advise/index.ts");
+  const block = index.slice(index.indexOf("const mapPlan ="), index.indexOf("if (turn.milestone)"));
+  assert.match(block, /mapZones\(tokens, room, enemies, movedIds\)/);
+  assert.match(block, /encounter_save/);
+  assert.match(block, /OPPORTUNITY\(name\)/);
 });

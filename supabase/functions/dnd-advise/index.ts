@@ -9,7 +9,7 @@ import { storyReady, newestActionId, tableText, turnPosts, tauntPost, lootPlan, 
   fightMemory, attackCalls, hitPlans, hitLine, handledText, initiativeStep, nextStep, turnEnded, enemyTarget, enemyTurn, landHit,
   saveAnswer, saveAskText, narrationDue, roundDue, alreadyRan, conditionLine, turnEndCursor,
   lairTurn, lairDamage, phaseStep, fightUsed, shieldFromUsed, reactionSpent, usedAsk, reactionsDue, usedSettle, reactionWaitText,
-  lairDueUsed, legendaryDueUsed, fightLayout, enemyMove, turnMapPlan, mapPiecesOf } from "./autopilot.js";
+  lairDueUsed, legendaryDueUsed, fightLayout, enemyMove, turnMapPlan, mapPiecesOf, mapZones } from "./autopilot.js";
 import { enemyTurnCheck, fightTurnNow, freshFight, zoneFromMap, withZone, zoneOf, cleanMap, cleanTerrain, OPPORTUNITY } from "./encounter.js";
 import { RULES } from "./rules-version.js";
 import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish, MERCHANT_MODE, merchantRequest, readMerchant, NPC_MODE, NPC_PROMPT_CHARS, npcRequest, readNpc, readRiddle, readBallad, SIDE_QUEST_MODE, SIDE_QUEST_STEPS, sideQuestWeek, sideQuestNext, sideQuestPrompt, sideQuestRequest, readSideQuest } from "./advice.js";
@@ -593,7 +593,7 @@ async function serverTurn(code: string, uid: string, room: Record<string, any>, 
     asHost(code, "encounter_get").catch(() => null) as Promise<{ enemies?: any[] } | null>,
     room.combat ? asHost(code, "map_get").catch(() => null) as Promise<Record<string, any> | null> : Promise.resolve(null)
   ]);
-  const enemies = Array.isArray(encounter?.enemies) ? encounter!.enemies : [];
+  let enemies: any[] = Array.isArray(encounter?.enemies) ? encounter!.enemies : [];
   // In a fight the AI DM reads the battle map too.
   const map = battle ? { tokens: cleanMap(battle), terrain: cleanTerrain(battle._terrain) } : null;
   const table = tableText({ room, difficulty: String(settings.difficulty ?? "medium"), journal, enemies, map, mark: prevMark as { after?: number } | null });
@@ -660,7 +660,24 @@ async function serverTurn(code: string, uid: string, room: Record<string, any>, 
     if (mapPlan) {
       if (mapPlan.terrain) await asHost(code, "map_terrain", { terrain: mapPlan.terrain }).catch(() => null);
       let moved = 0;
-      for (const [key, x, y] of mapPlan.moves) if (await asHost(code, "map_move", { key, x, y }).then(() => true, () => false)) moved += 1;
+      const tokens = { ...map.tokens } as Record<string, [number, number]>;
+      const movedIds: string[] = [];
+      for (const [key, x, y] of mapPlan.moves) {
+        if (!await asHost(code, "map_move", { key, x, y }).then(() => true, () => false)) continue;
+        moved += 1;
+        tokens[key] = [x, y];
+        movedIds.push(String(key).slice(3));
+      }
+      // Their zones follow, as when the host moves a token: the tracker and
+      // the next enemy turn see where they stand, and leaving melee draws
+      // opportunity attacks.
+      const zones = mapZones(tokens, room, enemies, movedIds);
+      if (zones.changed) {
+        enemies = zones.enemies;
+        await asHost(code, "encounter_save", { enemies });
+        await asHost(code, "combat_enemies", { enemies: publicEnemies(enemies) }).catch(() => null);
+        for (const name of zones.left) await asHost(code, "post_scene", { text: OPPORTUNITY(name) }).catch(() => null);
+      }
       log("🗺️ The DM changed the battle map" + (moved ? ": moved " + moved + (moved === 1 ? " enemy" : " enemies") : "") + (mapPlan.terrain ? (moved ? " and the ground" : ": the ground") : "") + ".");
     }
     if (turn.milestone) log("🏆 Milestone: " + turn.milestone + " A level-up is your call: ⬆️ Level up in Edit character sheets.");
