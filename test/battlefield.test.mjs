@@ -104,6 +104,7 @@ test("hazards: brush, drawing, storage and the TV's movement trails", async () =
   assert.match(app, /cell\.classList\.add\("is-hazard", "is-hazard-" \+ hazard\)/);
   assert.match(app, /class: "map-trail is-" \+ kind/);
   assert.match(css, /\.map-trails\{display:none\}/, "no trails with Reduce Motion");
+  assert.match(app, /from\.classList\.contains\("is-fog"\) \|\| from\.classList\.contains\("is-remembered"\)/, "no trail out of a square the party can't see now");
   assert.match(worker, /hazards: terrain\.hazards \?\? \[\]/);
   assert.match(sql, /'hazards', coalesce\(p_terrain->'hazards', '\[\]'::jsonb\)/);
   assert.match(sql, /jsonb_typeof\(coalesce\(p_terrain->'hazards', '\[\]'::jsonb\)\) <> 'array'/);

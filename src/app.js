@@ -4015,8 +4015,10 @@ function drawBoardMap() {
         const token = $("board-map").querySelector('.map-cell[data-x="' + x + '"][data-y="' + y + '"] .map-token');
         if (!token) continue; // out of sight in the fog
         token.classList.add("is-moved");
-        // A dotted trail from where it stood, unless that square is hidden.
-        if ($("board-map").querySelector('.map-cell[data-x="' + was[0] + '"][data-y="' + was[1] + '"]')?.classList.contains("is-fog")) continue;
+        // A dotted trail from where it stood, only if the party can see that
+        // square now (not hidden, not just remembered from earlier: Codex #231).
+        const from = $("board-map").querySelector('.map-cell[data-x="' + was[0] + '"][data-y="' + was[1] + '"]');
+        if (!from || from.classList.contains("is-fog") || from.classList.contains("is-remembered")) continue;
         trails.push([was, [x, y], key.startsWith("pc:") ? "pc" : "en"]);
       }
       if (trails.length) {
