@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -6615,6 +6615,20 @@ $("chapter-post").onclick = async () => {
   }
 };
 
+$("credits-post").onclick = async () => {
+  $("credits-post").disabled = true;
+  try {
+    await backend.postScene(room, creditsPost($("credits-title").value));
+    $("credits-status").textContent = "🎞️ The credits are rolling on the TV.";
+    $("credits-title").value = "";
+    sync();
+  } catch (error) {
+    $("credits-status").textContent = error.message;
+  } finally {
+    $("credits-post").disabled = false;
+  }
+};
+
 function statusPop(text, tone, mine = false, ms = 0) {
   const box = $("status-pops");
   while (box.children.length >= 3) box.firstElementChild.remove();
@@ -10864,10 +10878,10 @@ async function showFightReport(from, kept, rounds, won) {
 function nextShow() {
   const item = board.shows.shift();
   board.show = item ?? null;
-  $("board-cine").hidden = $("board-loot").hidden = $("board-boss").hidden = $("board-death").hidden = $("board-door").hidden = $("board-ballad").hidden = $("board-tray").hidden = $("board-report").hidden = $("board-chapter").hidden = true;
+  $("board-cine").hidden = $("board-loot").hidden = $("board-boss").hidden = $("board-death").hidden = $("board-door").hidden = $("board-ballad").hidden = $("board-tray").hidden = $("board-report").hidden = $("board-credits").hidden = $("board-chapter").hidden = true;
   clearTimeout(board.balladTimer);
   if (!item) return;
-  const box = $({ cine: "board-cine", loot: "board-loot", boss: "board-boss", death: "board-death", door: "board-door", ballad: "board-ballad", tray: "board-tray", chapter: "board-chapter", report: "board-report" }[item.type]);
+  const box = $({ cine: "board-cine", loot: "board-loot", boss: "board-boss", death: "board-death", door: "board-door", ballad: "board-ballad", tray: "board-tray", chapter: "board-chapter", report: "board-report", credits: "board-credits" }[item.type]);
   void box.offsetWidth; // replay the animation
   if (item.type === "boss") showBoss(item);
   else if (item.type === "death") showDeath(item);
@@ -10876,6 +10890,7 @@ function nextShow() {
   else if (item.type === "tray") showTray(item);
   else if (item.type === "chapter") showChapter(item);
   else if (item.type === "report") showReport(item);
+  else if (item.type === "credits") showCredits(item);
   else if (item.type === "cine") {
     box.className = "board-cine" + (item.roll.face === 1 ? " is-fumble" : "");
     $("board-cine-title").textContent = cinematicTitle(item.roll);
@@ -10919,6 +10934,43 @@ function showReport(item) {
   renderInto($("board-report-lines"), item.lines.map(line => element("li", "", line)));
   if (boardSoundOn()) SOUNDS.gold();
   setTimeout(() => { if (board.show === item) showSay(item.say); }, 1500);
+}
+// The end credits: the night's cast and moments roll up the screen like a
+// film's, then "To be continued…" holds. Text only.
+function showCredits(item) {
+  const roll = $("board-credits-roll");
+  const parts = [element("p", "credits-kicker", "🎞️ Tonight's episode"), element("p", "credits-title", item.title)];
+  for (const section of item.sections) {
+    parts.push(element("p", "credits-head", section.head));
+    for (const line of section.lines) {
+      const row = element("p", "credits-line");
+      row.append(element("b", "", line.name));
+      if (line.note) row.append(element("span", "", line.note));
+      parts.push(row);
+    }
+  }
+  parts.push(element("p", "credits-end", item.end));
+  renderInto(roll, parts);
+  roll.style.setProperty("--roll", Math.max(6, item.ms / 1000 - 3) + "s");
+  roll.className = "credits-roll";
+  void roll.offsetWidth;
+  roll.className = "credits-roll is-rolling";
+  if (boardSoundOn()) boom();
+  setTimeout(() => { if (board.show === item) showSay(item.title + ". Starring " + item.sections[0].lines.map(line => line.name).join(", ") + "."); }, 1500);
+  setTimeout(() => { if (board.show === item) showSay(item.end); }, Math.max(4000, item.ms - 3000));
+}
+// The credits post: read the whole night's story (the room read keeps only
+// the newest posts), then roll.
+async function rollCredits(scene) {
+  const log = backend.sessionLog && !isPractice() ? await backend.sessionLog(room).catch(() => null) : null;
+  const credits = creditsRoll({
+    title: parseCredits(scene.text)?.title || latestChapter(log?.scenes ?? state?.scenes)?.title || "",
+    party: state?.party ?? [],
+    actions: log?.actions ?? state?.actions ?? [],
+    scenes: log?.scenes ?? state?.scenes ?? [],
+    journal
+  });
+  if (credits) boardShow({ type: "credits", ...credits });
 }
 // A chapter card: the screen letterboxes like a film and the title fades up.
 function showChapter(item) {
@@ -11447,7 +11499,7 @@ function sayAll(text) {
 const plainSpeech = text => String(text).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").trim();
 function readAloud(scene) {
   // The awards announce themselves one at a time (boardAwards): reading the list would spoil them.
-  if (!boardVoiceOn() || !("speechSynthesis" in window || !aiVoiceOff) || sceneAudience(scene.text) || parseAwards(scene.text) || parseChapter(scene.text)) return;
+  if (!boardVoiceOn() || !("speechSynthesis" in window || !aiVoiceOff) || sceneAudience(scene.text) || parseAwards(scene.text) || parseChapter(scene.text) || parseCredits(scene.text)) return;
   if (!speechUnlocked) { speechWaiting = scene; drawBoardVoice(); return; }
   sayScene(scene);
 }
@@ -11523,9 +11575,14 @@ function drawBoard() {
     board.chapters ??= new Set();
     if (chapter && !first && !board.chapters.has(latest.id)) boardShow({ type: "chapter", kicker: "A new chapter", ...chapter, place: chapterPlace(chapter, cleanPlaces(journal?.places)) });
     if (chapter) board.chapters.add(latest.id);
+    // The end credits roll once per post, never on a fresh load.
+    const credits = !ended && latest ? parseCredits(latest.text) : null;
+    board.credits ??= new Set();
+    if (credits && !first && !board.credits.has(latest.id)) rollCredits(latest).catch(() => {});
+    if (credits) board.credits.add(latest.id);
     const ballad = !ended && !first && latest ? parseBallad(latest.text) : null;
     if (ballad) boardShow({ type: "ballad", ...ballad, ms: 3000 + ballad.lines.length * BALLAD_LINE_MS + 2500 });
-    board.passages = ended ? ["The session has ended."] : picture ? [picture.caption || "A handout from the DM"] : recap ? scenePassages(recap.body || "…") : chapter ? [chapter.title + (chapter.line ? ". " + chapter.line : "")] : scenePassages(sceneText(latest) || "Waiting for the DM.");
+    board.passages = ended ? ["The session has ended."] : picture ? [picture.caption || "A handout from the DM"] : recap ? scenePassages(recap.body || "…") : credits ? [(credits.title || "That's a wrap") + ". To be continued…"] : chapter ? [chapter.title + (chapter.line ? ". " + chapter.line : "")] : scenePassages(sceneText(latest) || "Waiting for the DM.");
     boardPage(0);
   }
   drawRiddleBoard(latest);

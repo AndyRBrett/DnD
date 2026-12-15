@@ -1468,6 +1468,22 @@ body.board-dying-on .board-stage,body.board-dying-on .board-moments{filter:satur
 .report-mvp{font:700 clamp(1.1rem,2.4vw,2.5rem)/1.2 var(--font-display);color:var(--gold);animation:cine-rise .8s ease-out 2s both}
 .report-lines{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:.6vh 2.4vw;font:500 clamp(.95rem,1.8vw,1.9rem)/1.3 var(--font-body,inherit);color:#e8e1d2;animation:cine-rise .8s ease-out 2.8s both}
 @keyframes report-grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+/* End credits: film credits roll up the TV and "To be continued…" holds. */
+.board-credits{position:absolute;inset:0;z-index:11;overflow:hidden;background:#000;animation:cine-rise .8s ease-out both}
+.board-credits::before,.board-credits::after{content:"";position:absolute;left:0;right:0;height:16vh;z-index:1;pointer-events:none}
+.board-credits::before{top:0;background:linear-gradient(#000,transparent)}
+.board-credits::after{bottom:0;background:linear-gradient(transparent,#000)}
+.credits-roll{position:absolute;left:0;right:0;top:0;display:grid;justify-items:center;gap:1.1vh;padding:0 8vw;text-align:center;transform:translateY(100vh)}
+.credits-roll.is-rolling{animation:credits-up var(--roll,20s) linear .6s forwards}
+.credits-roll p{margin:0}
+.credits-kicker{font:700 clamp(.9rem,1.8vw,1.8rem)/1 var(--font-display);letter-spacing:.35em;text-transform:uppercase;color:var(--gold)}
+.credits-title{font:700 clamp(2.4rem,6vw,6rem)/1.05 var(--font-display);color:#fff;text-shadow:0 0 50px color-mix(in srgb,var(--gold) 50%,transparent);margin-bottom:5vh!important}
+.credits-head{margin-top:5vh!important;font:700 clamp(.9rem,1.7vw,1.7rem)/1 var(--font-display);letter-spacing:.3em;text-transform:uppercase;color:var(--gold)}
+.credits-line{display:grid;gap:.3vh;font:600 clamp(1.2rem,2.5vw,2.6rem)/1.15 var(--font-display);color:#fff}
+.credits-line span{font:500 clamp(.85rem,1.6vw,1.6rem)/1.25 var(--font-body,inherit);color:#c9c1b2}
+.credits-end{margin-top:18vh!important;padding-bottom:45vh;font:700 clamp(2rem,4.6vw,4.6rem)/1 var(--font-display);font-style:italic;color:var(--gold)}
+@keyframes credits-up{from{transform:translateY(100vh)}to{transform:translateY(calc(-100% + 55vh))}}
+@media (prefers-reduced-motion:reduce){.board-credits{animation:none}.credits-roll,.credits-roll.is-rolling{animation:none;transform:none;padding-top:8vh}}
 @media (prefers-reduced-motion:reduce){.board-shop,.shop-prices b,.shop-sold,.board-riddle,.board-vote,.board-tavern,.riddle-hints li,.board-door,.door-word,.door-answer,.board-ballad,.board-report,.report-fill,.report-mvp,.report-lines{animation:none!important}.door-leaf{display:none}}
 /* The dice tray: every roll that isn't a natural 20 or 1 tumbles on the TV. */
 .board-tray{position:absolute;left:50%;bottom:7vh;z-index:11;display:flex;align-items:center;gap:3vw;width:min(86vw,980px);padding:2.4vh 3vw;border-radius:28px;background:linear-gradient(160deg,color-mix(in srgb,var(--bg) 70%,#0d3b2a),color-mix(in srgb,var(--bg) 88%,#000));border:2px solid color-mix(in srgb,var(--gold) 45%,transparent);box-shadow:0 30px 80px rgba(0,0,0,.6),inset 0 0 60px rgba(0,0,0,.45);transform:translateX(-50%);animation:tray-in 3.6s ease forwards}
