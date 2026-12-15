@@ -10876,9 +10876,9 @@ function keepFightPosts(actions) {
     if (id > board.fightFrom) board.fightLog.set(id, action);
   }
 }
-// to: the newest post the TV saw while the fight was still on (a won fight
-// holds its last frame first, so that takes in the killing blow). Anything
-// posted after it, once the fight is over, isn't part of this fight.
+// to: the fight's last post (the room's fightEnd, or else the newest post the
+// TV saw while the fight was on). Anything posted after it, once the fight is
+// over, isn't part of this fight.
 async function showFightReport(from, kept, rounds, won, gap = false, to = null) {
   const inFight = id => id > from && (to == null || id <= to);
   const posts = new Map([...(kept ?? [])].filter(([id]) => inFight(id)));
@@ -11746,10 +11746,17 @@ function drawBoard() {
     board.fightTo = board.fightFrom;
   }
   if (board.fightFrom != null && board.fightLog) keepFightPosts(state.actions);
-  // Where the fight ends: the newest post seen while it was still on.
+  // Where the fight ends: the room keeps the newest post when combat ended
+  // (fightEnd, migration 0054), so a TV that missed the fight's last updates
+  // still counts them and never a hit posted after. Without it (an older
+  // server), the newest post the TV saw while the fight was still on.
   if (combat && board.fightFrom != null) board.fightTo = Math.max(board.fightTo ?? board.fightFrom, ...(state.actions ?? []).map(action => Number(action?.id) || 0));
   if (combat) board.fightRound = Number(combat.round) || 0;
-  if (!combat && board.combat && board.fightFrom != null) showFightReport(board.fightFrom, board.fightLog, board.fightRound, Boolean(allDown), Boolean(board.fightGap), board.fightTo ?? null).catch(() => {});
+  if (!combat && board.combat && board.fightFrom != null) {
+    const ended = Number(state.fightEnd);
+    const to = Number.isFinite(ended) && state.fightEnd != null && ended >= board.fightFrom ? ended : board.fightTo ?? null;
+    showFightReport(board.fightFrom, board.fightLog, board.fightRound, Boolean(allDown), Boolean(board.fightGap), to).catch(() => {});
+  }
   // 💀 A boss (one the DM gave a walkout) or the last enemy going down plays
   // the finishing blow. Whoever was already down when the TV opened is noted.
   // The host holds the last frame of a won fight before ending it, so the TV

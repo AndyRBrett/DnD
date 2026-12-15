@@ -129,7 +129,25 @@ test("a hit posted after the fight ended never counts, kept or from the log", as
   api2.keepFightPosts(all.slice(15));
   await api2.showFightReport(10, b2.fightLog, 3, true, b2.fightGap, 30);
   assert.deepEqual(shown2, [{ type: "report", total: 20, top: 2 }]);
-  // The TV marks the end as the newest post it saw while the fight was on.
+  // A TV that missed the fight's last updates (ids 21–30, the 30-damage kill
+  // among them) still counts them from the log, up to the room's fight end.
+  const late = all.map(a => a.id === 30 ? { ...a, text: "🎯 hit Ogre for 30 damage" } : a);
+  const shown3 = [];
+  const b3 = { fightFrom: 10, fightLog: new Map(), fightGap: false };
+  const api3 = run(b3, { sessionLog: async () => ({ actions: late }) }, () => false, "ROOM", { party: [{ name: "Roan" }] }, t => t, recap, item => shown3.push(item), fn => fn());
+  api3.keepFightPosts(late.slice(0, 10));
+  api3.keepFightPosts(late.slice(15));
+  await api3.showFightReport(10, b3.fightLog, 3, true, b3.fightGap, 30);
+  assert.deepEqual(shown3, [{ type: "report", total: 20, top: 30 }]);
+  // The bound is the room's fightEnd (kept when combat ended), or else the
+  // newest post the TV saw while the fight was on.
   assert.match(app, /if \(combat && board\.fightFrom != null\) board\.fightTo = Math\.max\(board\.fightTo \?\? board\.fightFrom, \.\.\.\(state\.actions \?\? \[\]\)\.map\(action => Number\(action\?\.id\) \|\| 0\)\);/);
-  assert.match(app, /showFightReport\(board\.fightFrom, board\.fightLog, board\.fightRound, Boolean\(allDown\), Boolean\(board\.fightGap\), board\.fightTo \?\? null\)/);
+  assert.match(app, /const to = Number\.isFinite\(ended\) && state\.fightEnd != null && ended >= board\.fightFrom \? ended : board\.fightTo \?\? null;\s+showFightReport\(board\.fightFrom, board\.fightLog, board\.fightRound, Boolean\(allDown\), Boolean\(board\.fightGap\), to\)/);
+  // The hosted room keeps it when combat ends (migration 0054), and so does the local server.
+  const sql = readFileSync(new URL("../supabase/migrations/0054_dnd_fight_end.sql", import.meta.url), "utf8");
+  assert.match(sql, /set fight_end = coalesce\(\(select max\(a\.id\) from public\.dnd_actions a where a\.code = r\.code\), 0\)[^]*?delete from public\.dnd_combats where code = r\.code;/);
+  assert.match(sql, /'fightEnd', \(select r\.fight_end from public\.dnd_rooms r where r\.code = p_code\)/);
+  const worker = readFileSync(new URL("../src/worker.js", import.meta.url), "utf8");
+  assert.match(worker, /fightEnds\.set\(code, Number\(last\?\.id\) \|\| 0\);\s+await db\.prepare\("DELETE FROM combats WHERE code = \?"\)/);
+  assert.match(worker, /fightEnd: fightEnds\.get\(code\) \?\? null/);
 });
