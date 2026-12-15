@@ -724,6 +724,9 @@ async function serverTurn(code: string, uid: string, room: Record<string, any>, 
 // a screen takes, through serverTurn). Returns the new mark, if a DM turn
 // was taken, and when to look again.
 type FightResult = { mark?: unknown; retry: number | null };
+// How long a won fight's last frame stays up before combat ends (the TV reads
+// the room every 1.5 seconds; room for one missed read).
+const FINAL_FRAME_MS = 4000;
 async function fightSteps(code: string, uid: string, first: Record<string, any>, settings: Record<string, unknown>, mark: any, memory: Record<string, any>, log: (text: string) => void): Promise<FightResult> {
   let room = first;
   const encounter = await asHost(code, "encounter_get").catch(() => null) as { enemies?: any[] } | null;
@@ -901,6 +904,10 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
       continue;
     }
     if (enemies.length && enemies.every(enemyOut)) {
+      // Hold the won fight's last frame a moment, as the host's screen does,
+      // so the TV sees every enemy down (finishing blow, VICTORY) before the end.
+      await asHost(code, "combat_enemies", { enemies: publicEnemies(enemies) }).catch(() => null);
+      await new Promise(resolve => setTimeout(resolve, FINAL_FRAME_MS));
       await asHost(code, "combat_end");
       log("Every enemy is down or fled: fight over.");
       const after = await asHost(code, "room") as Record<string, any>;

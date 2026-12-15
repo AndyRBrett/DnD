@@ -109,4 +109,8 @@ test("a won fight holds its last frame before combat ends, and a hit that didn't
   assert.match(end, /if \(enemies\.length && enemies\.every\(enemyOut\)\) \{/);
   assert.match(end, /await publishCombat\(\)\.catch\(\(\) => \{\}\);\s+await new Promise\(resolve => setTimeout\(resolve, FINAL_FRAME_MS\)\);/);
   assert.ok(!/terminalFoes/.test(app));
+  // The server autopilot (host screen away) holds the same last frame.
+  const server = readFileSync(new URL("../supabase/functions/dnd-advise/index.ts", import.meta.url), "utf8");
+  const won = server.slice(server.indexOf("if (enemies.length && enemies.every(enemyOut)) {"));
+  assert.match(won, /^if \(enemies\.length && enemies\.every\(enemyOut\)\) \{[^]*?await asHost\(code, "combat_enemies", \{ enemies: publicEnemies\(enemies\) \}\)\.catch\(\(\) => null\);\s+await new Promise\(resolve => setTimeout\(resolve, FINAL_FRAME_MS\)\);\s+await asHost\(code, "combat_end"\);/);
 });
