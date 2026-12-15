@@ -1310,3 +1310,33 @@ export function creditsRoll({ title = "", party = [], actions = [], scenes = [],
   const lines = sections.reduce((sum, section) => sum + 1 + section.lines.length, 0);
   return { title: String(title ?? "").replace(/\s+/g, " ").trim() || "Tonight's episode", sections, end: "To be continued…", ms: Math.min(60000, 9000 + lines * 1400) };
 }
+
+// ── ⚔️ Roll call: each hero's entrance on the TV ───────────────────────
+// When a player's phone joins the table, the TV plays that hero's entrance:
+// name, class, signature moves and their Hall of Heroes record, from the
+// same lines as the hero card. Once per hero per TV session; the heroes
+// already at the table when the TV opens are only noted. No Claude call.
+export function rollCallNew(seen, here, size) {
+  const out = [];
+  for (const entry of Array.isArray(here) ? here : []) {
+    const index = Number(entry?.character);
+    if (!Number.isInteger(index) || index < 0 || index >= size || seen.has(index) || out.includes(index)) continue;
+    if (Number(entry?.seconds) >= 90) continue;
+    out.push(index);
+  }
+  return out;
+}
+export function heroEntrance(member, { title = "", hall = null } = {}) {
+  const lines = heroCardLines(member, { title, hall });
+  if (!lines.length) return null;
+  const name = lines.find(line => line.kind === "title")?.text ?? "";
+  const words = short(name).split(/\s+/).filter(Boolean);
+  return {
+    kicker: "Now entering",
+    name,
+    initials: (words.length > 1 ? words[0][0] + words.at(-1)[0] : (words[0] ?? "?").slice(0, 2)).toUpperCase(),
+    role: lines.find(line => line.kind === "where")?.text ?? "",
+    lines: lines.filter(line => line.kind === "item" || line.kind === "story").slice(0, 4).map(line => line.text),
+    say: "Now entering: " + short(name) + "!"
+  };
+}

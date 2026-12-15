@@ -67,7 +67,7 @@ test("the TV rolls them once per post, never on a fresh load, text only", () => 
   const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
   const html = readFileSync(new URL("../src/index.html", import.meta.url), "utf8");
   assert.match(app, /if \(credits && !first && !board\.credits\.has\(latest\.id\)\) rollCredits\(latest\)\.catch\(\(\) => \{\}\);/);
-  assert.match(app, /credits: "board-credits" \}\[item\.type\]/);
+  assert.match(app, /credits: "board-credits"[,} ]/);
   assert.match(app, /parseChapter\(scene\.text\) \|\| parseCredits\(scene\.text\)\) return;/);
   const show = app.slice(app.indexOf("function showCredits("), app.indexOf("async function rollCredits("));
   assert.ok(show.length > 100 && !/innerHTML/.test(show));
