@@ -11,7 +11,7 @@ import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_Q
 const PRACTICE_MARK = "PRACTICE TABLE";
 import { backend, storage } from "./backend.js";
 import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan, seasonalStory, withSeasonalStory } from "./gamenight.js";
-import { seatsFor, firstMoves } from "./gamenight.js";
+import { seatsFor, firstMoves, fightRecap } from "./gamenight.js";
 import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound, mapPiecesOf, enemyMove, turnMapPlan, inReach } from "./autopilot.js";
 import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
@@ -10802,13 +10802,36 @@ function boardShow(item) {
   board.shows.push(item);
   if (!board.show) nextShow();
 }
+// This fight's posts, kept by id as they arrive (see drawBoard).
+function keepFightPosts(actions) {
+  for (const action of actions ?? []) {
+    const id = Number(action?.id) || 0;
+    if (id > board.fightFrom) board.fightLog.set(id, action);
+  }
+}
+async function showFightReport(from, kept, rounds, won) {
+  const posts = new Map(kept ?? []);
+  const ids = [...posts.keys()];
+  // A gap after the fight's first post: the TV missed some, so read the log.
+  if (backend.sessionLog && !isPractice() && (!ids.length || Math.min(...ids) > from + 1)) {
+    const log = await backend.sessionLog(room).catch(() => null);
+    for (const action of log?.actions ?? []) {
+      const id = Number(action?.id) || 0;
+      if (id > from && !posts.has(id)) posts.set(id, action);
+    }
+  }
+  const actions = [...posts.entries()].sort((a, b) => a[0] - b[0]).map(([, action]) => ({ name: action.name, text: inspireShown(action.text) }));
+  const report = fightRecap(actions, (state?.party ?? []).map(member => member.name), { rounds, won });
+  // After the VICTORY flash has had its moment.
+  if (report) setTimeout(() => boardShow({ type: "report", ...report }), won ? 3000 : 0);
+}
 function nextShow() {
   const item = board.shows.shift();
   board.show = item ?? null;
-  $("board-cine").hidden = $("board-loot").hidden = $("board-boss").hidden = $("board-death").hidden = $("board-door").hidden = $("board-ballad").hidden = $("board-tray").hidden = $("board-chapter").hidden = true;
+  $("board-cine").hidden = $("board-loot").hidden = $("board-boss").hidden = $("board-death").hidden = $("board-door").hidden = $("board-ballad").hidden = $("board-tray").hidden = $("board-report").hidden = $("board-chapter").hidden = true;
   clearTimeout(board.balladTimer);
   if (!item) return;
-  const box = $({ cine: "board-cine", loot: "board-loot", boss: "board-boss", death: "board-death", door: "board-door", ballad: "board-ballad", tray: "board-tray", chapter: "board-chapter" }[item.type]);
+  const box = $({ cine: "board-cine", loot: "board-loot", boss: "board-boss", death: "board-death", door: "board-door", ballad: "board-ballad", tray: "board-tray", chapter: "board-chapter", report: "board-report" }[item.type]);
   void box.offsetWidth; // replay the animation
   if (item.type === "boss") showBoss(item);
   else if (item.type === "death") showDeath(item);
@@ -10816,6 +10839,7 @@ function nextShow() {
   else if (item.type === "ballad") showBallad(item);
   else if (item.type === "tray") showTray(item);
   else if (item.type === "chapter") showChapter(item);
+  else if (item.type === "report") showReport(item);
   else if (item.type === "cine") {
     box.className = "board-cine" + (item.roll.face === 1 ? " is-fumble" : "");
     $("board-cine-title").textContent = cinematicTitle(item.roll);
@@ -10839,7 +10863,27 @@ function nextShow() {
   box.hidden = false;
   setTimeout(() => { if (board.show === item) nextShow(); }, item.ms ?? SHOW_MS[item.type] ?? 8000);
 }
-const SHOW_MS = { cine: 7500, loot: 8500, boss: 9000, death: 7500, door: 7000, tray: 3600, chapter: 6500 };
+const SHOW_MS = { cine: 7500, loot: 8500, boss: 9000, death: 7500, door: 7000, tray: 3600, chapter: 6500, report: 11000 };
+// The battle report: the damage bars grow in, the MVP is crowned, then the
+// fight's biggest moments.
+function showReport(item) {
+  $("board-report").className = "board-report" + (item.title === "Victory" ? " is-won" : "");
+  $("board-report-kicker").textContent = item.kicker;
+  $("board-report-title").textContent = item.title;
+  renderInto($("board-report-bars"), item.bars.map((bar, index) => {
+    const row = element("li", bar.mvp ? "is-mvp" : "");
+    const fill = element("span", "report-fill");
+    fill.style.setProperty("--share", bar.share + "%");
+    fill.style.setProperty("--delay", (0.4 + index * 0.25) + "s");
+    row.append(element("b", "", (bar.mvp ? "👑 " : "") + bar.name), fill, element("em", "", bar.dealt + (bar.crits ? " · " + bar.crits + "💥" : "")));
+    return row;
+  }));
+  $("board-report-mvp").hidden = !item.mvp;
+  $("board-report-mvp").textContent = item.mvp ? "🌟 Fight MVP: " + item.mvp.name + (item.mvp.why ? " (" + item.mvp.why + ")" : "") : "";
+  renderInto($("board-report-lines"), item.lines.map(line => element("li", "", line)));
+  if (boardSoundOn()) SOUNDS.gold();
+  setTimeout(() => { if (board.show === item) showSay(item.say); }, 1500);
+}
 // A chapter card: the screen letterboxes like a film and the title fades up.
 function showChapter(item) {
   $("board-chapter").className = "board-chapter" + (item.sky ? " is-sky" : "");
@@ -11531,7 +11575,21 @@ function drawBoard() {
   drawBoardClocks();
   drawBoardWorld();
   if (combat && !board.combat && !first) boardFlash("ROLL INITIATIVE", "red");
-  if (!combat && board.combat && [...board.enemies.values()].length && [...board.enemies.values()].every(status => status === "down")) boardFlash("VICTORY", "gold");
+  const allDown = [...board.enemies.values()].length && [...board.enemies.values()].every(status => status === "down");
+  if (!combat && board.combat && allDown) boardFlash("VICTORY", "gold");
+  // The battle report: this fight's posts only, so the TV marks where the
+  // fight began (the newest post when initiative was rolled). A TV opened
+  // mid-fight never saw the start, so it shows no report for that fight.
+  // The room only sends its newest 40 posts, so the TV keeps every post of
+  // the fight as it arrives, and fills any gap from the session log.
+  if (combat && !board.combat) {
+    board.fightFrom = first ? null : Math.max(0, ...(state.actions ?? []).map(action => Number(action.id) || 0));
+    board.fightLog = new Map();
+  }
+  if (board.fightFrom != null && board.fightLog) keepFightPosts(state.actions);
+  if (combat) board.fightRound = Number(combat.round) || 0;
+  if (!combat && board.combat && board.fightFrom != null) showFightReport(board.fightFrom, board.fightLog, board.fightRound, Boolean(allDown)).catch(() => {});
+  if (!combat) { board.fightFrom = null; board.fightLog = null; }
   board.combat = Boolean(combat);
   let currentName = "";
   if (combat) {
