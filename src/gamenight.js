@@ -1440,3 +1440,30 @@ export function finishingBlows(enemies, seen, actions, bosses = [], appliedBefor
     };
   });
 }
+
+// ── 🩸 A boss bloodied on the TV ──────────────────────────────────────────
+// The first time a boss (one the DM gave a walkout) drops to half its hit
+// points, the TV marks the turn of the fight on the hero card, naming whose
+// applied hit drew the blood. Only bosses, once each, and never one that went
+// straight from healthy to down (the finishing blow plays that). No Claude call.
+export function bossBloodied(enemies, seen, actions, bosses = [], appliedBefore = null) {
+  const bossKeys = new Set((bosses ?? []).map(foeKey).filter(Boolean));
+  if (!bossKeys.size) return [];
+  return (Array.isArray(enemies) ? enemies : [])
+    .filter(enemy => enemy?.status === "bloodied" && enemy.id != null && !seen.has(enemy.id) && bossKeys.has(foeKey(enemy.name)))
+    .slice(-1)
+    .map(enemy => {
+      const blow = finalBlow(enemy.name, actions, appliedBefore);
+      const who = blow ? short(blow.who) : "";
+      return {
+        kicker: "Bloodied!",
+        icon: "🩸",
+        variant: "blood",
+        name: String(enemy.name),
+        initials: "🩸",
+        role: blow ? "Drawn by " + who + " · " + blow.amount + " damage" + (blow.crit ? " · critical!" : "") : "The tide is turning",
+        lines: ["Half its strength is gone"],
+        say: String(enemy.name).replace(/^The /, "") + " is bloodied!" + (who ? " " + who + " drew the blood." : "")
+      };
+    });
+}

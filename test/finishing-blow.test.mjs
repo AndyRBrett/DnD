@@ -59,15 +59,15 @@ test("the last enemy down is the victory, and a boss last is one card", () => {
 test("the TV plays it from the fight's own state, text only, never on a fresh load", () => {
   const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
-  assert.match(app, /if \(!board\.down \|\| first \|\| !board\.combat\) board\.down = new Set\(newlyDown\(foes, new Set\(\)\)\.map\(enemy => enemy\.id\)\);/);
-  assert.match(app, /for \(const show of ended \? \[\] : finishingBlows\(foes, board\.down, state\.actions \?\? \[\], fightBosses\(\), board\.applied\)\) boardShow\(\{ type: "hero", \.\.\.show \}\);/);
+  assert.match(app, /if \(!board\.down \|\| first \|\| !board\.combat\) \{\n\s+board\.down = new Set\(newlyDown\(foes, new Set\(\)\)\.map\(enemy => enemy\.id\)\);/);
+  assert.match(app, /for \(const show of ended \? \[\] : finishingBlows\(foes, board\.down, state\.actions \?\? \[\], bosses, board\.applied\)\) boardShow\(\{ type: "hero", \.\.\.show \}\);/);
   assert.match(app, /const last = terminalFoes\(board\.foes, state\.actions \?\? \[\], board\.applied\);/);
   assert.match(app, /last\.every\(enemy => enemy\.status === "down"\)/);
   assert.match(app, /filter\(scene => !sceneAudience\(scene\.text\)\)\.map\(scene => parseBoss\(sceneText\(scene\)\)\?\.name\)/);
   const show = app.slice(app.indexOf("function showHero("), app.indexOf("function showCredits("));
   assert.ok(!/innerHTML/.test(show));
   assert.match(show, /classList\.toggle\("is-down", item\.variant === "down"\)/);
-  assert.match(css, /\.board-hero\.is-down \.hero-emblem\{animation:none\}/);
+  assert.match(css, /prefers-reduced-motion:reduce\)\{[^{}]*\.board-hero\.is-down \.hero-emblem[,{][^}]*animation:none\}/);
 });
 
 test("only a hit the DM applied counts, never a pending or dismissed report", () => {
