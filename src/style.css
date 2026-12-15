@@ -1483,7 +1483,11 @@ body.board-dying-on .board-stage,body.board-dying-on .board-moments{filter:satur
 .credits-line span{font:500 clamp(.85rem,1.6vw,1.6rem)/1.25 var(--font-body,inherit);color:#c9c1b2}
 .credits-end{margin-top:18vh!important;padding-bottom:45vh;font:700 clamp(2rem,4.6vw,4.6rem)/1 var(--font-display);font-style:italic;color:var(--gold)}
 @keyframes credits-up{from{transform:translateY(100vh)}to{transform:translateY(calc(-100% + 55vh))}}
-@media (prefers-reduced-motion:reduce){.board-credits{animation:none}.credits-roll,.credits-roll.is-rolling{animation:none;transform:none;padding-top:8vh}}
+.credits-roll.is-paged{inset:0;align-content:center;transform:none}
+.credits-roll.is-paged .credits-title{margin-bottom:2vh!important}
+.credits-roll.is-paged .credits-head{margin-top:2vh!important}
+.credits-roll.is-paged .credits-end{margin:0!important;padding:0}
+@media (prefers-reduced-motion:reduce){.board-credits{animation:none}.credits-roll,.credits-roll.is-rolling{animation:none}}
 @media (prefers-reduced-motion:reduce){.board-shop,.shop-prices b,.shop-sold,.board-riddle,.board-vote,.board-tavern,.riddle-hints li,.board-door,.door-word,.door-answer,.board-ballad,.board-report,.report-fill,.report-mvp,.report-lines{animation:none!important}.door-leaf{display:none}}
 /* The dice tray: every roll that isn't a natural 20 or 1 tumbles on the TV. */
 .board-tray{position:absolute;left:50%;bottom:7vh;z-index:11;display:flex;align-items:center;gap:3vw;width:min(86vw,980px);padding:2.4vh 3vw;border-radius:28px;background:linear-gradient(160deg,color-mix(in srgb,var(--bg) 70%,#0d3b2a),color-mix(in srgb,var(--bg) 88%,#000));border:2px solid color-mix(in srgb,var(--gold) 45%,transparent);box-shadow:0 30px 80px rgba(0,0,0,.6),inset 0 0 60px rgba(0,0,0,.45);transform:translateX(-50%);animation:tray-in 3.6s ease forwards}

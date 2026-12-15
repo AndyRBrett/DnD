@@ -50,6 +50,11 @@ test("the roll: cast, top performers, guest stars, locations, finds and dice", (
   assert.ok(credits.ms >= 9000 && credits.ms <= 60000);
 });
 
+test("a secret twist never reaches the credits", () => {
+  const credits = creditsRoll({ party, actions: [A("Theo", "🌀 Twist: Mira secretly planted the evidence.")], scenes: [], journal: { npcs: [{ name: "Mira", note: "Innkeeper" }] } });
+  assert.equal(credits.sections.find(section => section.head === "Guest stars"), undefined);
+});
+
 test("a quiet night: just the cast, a default title; no party, no credits", () => {
   const credits = creditsRoll({ party, actions: [], scenes: [] });
   assert.equal(credits.title, "Tonight's episode");
@@ -66,6 +71,10 @@ test("the TV rolls them once per post, never on a fresh load, text only", () => 
   assert.match(app, /parseChapter\(scene\.text\) \|\| parseCredits\(scene\.text\)\) return;/);
   const show = app.slice(app.indexOf("function showCredits("), app.indexOf("async function rollCredits("));
   assert.ok(show.length > 100 && !/innerHTML/.test(show));
+  assert.match(show, /prefers-reduced-motion: reduce/);
+  assert.match(show, /section\.lines\.slice\(at, at \+ 6\)/);
+  const roll = app.slice(app.indexOf("async function rollCredits("), app.indexOf("async function rollCredits(") + 400);
+  assert.match(roll, /const log = backend\.sessionLog \? await backend\.sessionLog\(room\)/);
   assert.match(html, /id="board-credits" class="board-credits" hidden/);
   assert.match(html, /id="credits-post" type="button" class="cta">🎞️ Roll the credits/);
 });

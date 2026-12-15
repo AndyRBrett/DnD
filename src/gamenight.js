@@ -1,7 +1,7 @@
 // Game-night moments for the TV board and the phones: crit and fumble
 // cinematics, loot reveals and the awards ceremony. Pure helpers (no DOM), so
 // tests can check them; app.js draws them.
-import { boardMoment, parseHitReport, sceneAudience, cleanHall, HALL_BADGES, sessionStats } from "./encounter.js";
+import { boardMoment, parseHitReport, sceneAudience, cleanHall, HALL_BADGES, sessionStats, isTwistPost } from "./encounter.js";
 
 const short = name => String(name ?? "").replace(/^The /, "").trim();
 // A small stable hash, so every screen picks the same line for the same roll.
@@ -1260,7 +1260,7 @@ export function fightRecap(actions = [], names = [], { rounds = 0, won = true } 
 // (scored like the fight MVP), guest stars (journal NPCs the story named),
 // locations (pins the TV shows that the story named), the finds, the dice,
 // and "To be continued…". A "🔒 To:" update (a split party's private line)
-// is never read. No storage of its own and no Claude call.
+// and a player's secret twist are never read. No storage of its own and no Claude call.
 export const CREDITS = "🎞️ Roll credits";
 export const CREDITS_TITLE_MAX = 80;
 export function creditsPost(title = "") {
@@ -1282,7 +1282,9 @@ const said = (text, name) => {
 export function creditsRoll({ title = "", party = [], actions = [], scenes = [], journal = null } = {}) {
   const cast = (Array.isArray(party) ? party : []).map(member => ({ name: String(member?.name ?? "").trim(), role: String(member?.role ?? "").replace(/\s+/g, " ").trim().slice(0, 60) })).filter(member => member.name);
   if (!cast.length) return null;
-  const posts = (Array.isArray(actions) ? actions : []).map(action => ({ name: action?.name, text: inspireShown(String(action?.text ?? "")) }));
+  // A player's secret twist is for the DM alone, never the TV.
+  const posts = (Array.isArray(actions) ? actions : []).filter(action => !isTwistPost(action?.text))
+    .map(action => ({ name: action?.name, text: inspireShown(tavernShown(String(action?.text ?? ""))) }));
   const story = (Array.isArray(scenes) ? scenes : []).map(scene => String(scene?.text ?? "")).filter(text => !sceneAudience(text) && !parseCredits(text));
   const all = " " + [...story, ...posts.map(post => post.text)].join(" \n ").toLowerCase().replace(/\s+/g, " ") + " ";
   const { rows } = sessionStats(posts, cast.map(member => member.name));

@@ -10939,30 +10939,50 @@ function showReport(item) {
 // film's, then "To be continued…" holds. Text only.
 function showCredits(item) {
   const roll = $("board-credits-roll");
-  const parts = [element("p", "credits-kicker", "🎞️ Tonight's episode"), element("p", "credits-title", item.title)];
-  for (const section of item.sections) {
-    parts.push(element("p", "credits-head", section.head));
-    for (const line of section.lines) {
-      const row = element("p", "credits-line");
-      row.append(element("b", "", line.name));
-      if (line.note) row.append(element("span", "", line.note));
-      parts.push(row);
-    }
+  const line = entry => {
+    const row = element("p", "credits-line");
+    row.append(element("b", "", entry.name));
+    if (entry.note) row.append(element("span", "", entry.note));
+    return row;
+  };
+  const top = [element("p", "credits-kicker", "🎞️ Tonight's episode"), element("p", "credits-title", item.title)];
+  const end = element("p", "credits-end", item.end);
+  clearInterval(board.creditsTimer);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    // No scrolling: the credits turn like pages, six names at most on each,
+    // so a long night's list never sits below the screen.
+    const pages = [];
+    item.sections.forEach((section, index) => {
+      for (let at = 0; at < section.lines.length; at += 6) {
+        const page = [element("p", "credits-head", section.head), ...section.lines.slice(at, at + 6).map(line)];
+        pages.push(index === 0 && at === 0 ? [...top, ...page] : page);
+      }
+    });
+    pages.push([end]);
+    let page = 0;
+    roll.className = "credits-roll is-paged";
+    renderInto(roll, pages[0]);
+    board.creditsTimer = setInterval(() => {
+      if (board.show !== item || ++page >= pages.length) { clearInterval(board.creditsTimer); return; }
+      renderInto(roll, pages[page]);
+    }, Math.max(2500, (item.ms - 1000) / pages.length));
+  } else {
+    const parts = [...top];
+    for (const section of item.sections) parts.push(element("p", "credits-head", section.head), ...section.lines.map(line));
+    renderInto(roll, [...parts, end]);
+    roll.style.setProperty("--roll", Math.max(6, item.ms / 1000 - 3) + "s");
+    roll.className = "credits-roll";
+    void roll.offsetWidth;
+    roll.className = "credits-roll is-rolling";
   }
-  parts.push(element("p", "credits-end", item.end));
-  renderInto(roll, parts);
-  roll.style.setProperty("--roll", Math.max(6, item.ms / 1000 - 3) + "s");
-  roll.className = "credits-roll";
-  void roll.offsetWidth;
-  roll.className = "credits-roll is-rolling";
   if (boardSoundOn()) boom();
-  setTimeout(() => { if (board.show === item) showSay(item.title + ". Starring " + item.sections[0].lines.map(line => line.name).join(", ") + "."); }, 1500);
+  setTimeout(() => { if (board.show === item) showSay(item.title + ". Starring " + item.sections[0].lines.map(entry => entry.name).join(", ") + "."); }, 1500);
   setTimeout(() => { if (board.show === item) showSay(item.end); }, Math.max(4000, item.ms - 3000));
 }
 // The credits post: read the whole night's story (the room read keeps only
 // the newest posts), then roll.
 async function rollCredits(scene) {
-  const log = backend.sessionLog && !isPractice() ? await backend.sessionLog(room).catch(() => null) : null;
+  const log = backend.sessionLog ? await backend.sessionLog(room).catch(() => null) : null;
   const credits = creditsRoll({
     title: parseCredits(scene.text)?.title || latestChapter(log?.scenes ?? state?.scenes)?.title || "",
     party: state?.party ?? [],
