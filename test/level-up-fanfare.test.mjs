@@ -42,5 +42,5 @@ test("the post the app makes is the one the TV reads, played once, text only", (
   assert.ok(!/innerHTML/.test(show));
   assert.match(show, /classList\.toggle\("is-level", item\.variant === "level"\)/);
   assert.match(show, /\(item\.icon \?\? "⚔️"\) \+ " " \+ item\.kicker/);
-  assert.match(css, /prefers-reduced-motion:reduce\)\{[^}]*\.board-hero\.is-level \.hero-emblem\{animation:none\}/);
+  assert.match(css, /prefers-reduced-motion:reduce\)\{[^{}]*\.board-hero\.is-level \.hero-emblem[,{][^}]*animation:none\}/);
 });

@@ -1368,3 +1368,50 @@ export function levelUpShow(member, post) {
     say: short(name) + " reaches level " + post.level + "!"
   };
 }
+
+// ── 💀 Finishing blow on the TV ───────────────────────────────────────────
+// When a boss (one the DM gave a walkout) or the last enemy standing goes
+// down, the TV plays it on the hero card: who landed the final blow and for
+// how much, from the newest "🎯 hit <enemy> for N damage" post. Ordinary
+// foes going down mid-fight don't interrupt the board. No Claude call.
+const foeKey = name => String(name ?? "").trim().toLowerCase().replace(/^the\s+/, "").replace(/\s+\d+$/, "");
+export function newlyDown(enemies, seen) {
+  return (Array.isArray(enemies) ? enemies : []).filter(enemy => enemy?.status === "down" && enemy.id != null && !seen.has(enemy.id));
+}
+export function finalBlow(name, actions) {
+  const want = String(name ?? "").trim().toLowerCase().replace(/^the\s+/, "");
+  const list = Array.isArray(actions) ? actions : [];
+  for (let at = list.length - 1; at >= 0; at--) {
+    const hit = parseHitReport(list[at]?.text);
+    if (hit && String(hit.enemy).trim().toLowerCase().replace(/^the\s+/, "") === want) return { who: String(list[at].name ?? ""), amount: hit.amount, crit: hit.crit };
+  }
+  return null;
+}
+export function finishingBlows(enemies, seen, actions, bosses = []) {
+  const fresh = newlyDown(enemies, seen);
+  if (!fresh.length) return [];
+  const all = (Array.isArray(enemies) ? enemies : []).filter(Boolean);
+  const won = all.length > 0 && all.every(enemy => enemy.status === "down");
+  const bossKeys = new Set((bosses ?? []).map(foeKey).filter(Boolean));
+  const out = fresh.filter(enemy => bossKeys.has(foeKey(enemy.name))).map(enemy => ({ enemy, boss: true, last: false }));
+  if (won) {
+    const lastOne = fresh.at(-1);
+    const mine = out.find(entry => entry.enemy === lastOne);
+    if (mine) mine.last = true; else out.push({ enemy: lastOne, boss: false, last: true });
+  }
+  const left = all.filter(enemy => enemy.status !== "down").length;
+  return out.slice(-2).map(({ enemy, boss, last }) => {
+    const blow = finalBlow(enemy.name, actions);
+    const who = blow ? short(blow.who) : "";
+    return {
+      kicker: last ? "Victory!" : "Boss down!",
+      icon: "💀",
+      variant: "down",
+      name: String(enemy.name),
+      initials: "☠",
+      role: blow ? "Final blow: " + who + " · " + blow.amount + " damage" + (blow.crit ? " · critical!" : "") : "Defeated",
+      lines: [last ? "The last enemy falls" + (boss ? ", and it was the boss" : "") : left === 1 ? "1 enemy still standing" : left + " enemies still standing"],
+      say: String(enemy.name).replace(/^The /, "") + " is down!" + (who ? " Final blow, " + who + "." : "")
+    };
+  });
+}
