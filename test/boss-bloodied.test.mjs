@@ -7,7 +7,8 @@ import { bossBloodied } from "../src/gamenight.js";
 
 const foe = (id, name, status) => ({ id, name, status });
 let nextId = 1;
-const hit = (name, text, how = "applied") => ({ id: nextId++, name, text: text + (how ? " · ✓ DM " + how : "") });
+// A hit the DM applied that took the boss past half carries 🩸 (mark "" for one that didn't).
+const hit = (name, text, how = "applied", mark = "🩸") => ({ id: nextId++, name, text: text + (how ? " · ✓ DM " + how + (how === "applied" && mark ? " " + mark : "") : "") });
 
 test("a boss bloodied plays once, naming whose applied hit drew the blood", () => {
   const actions = [hit("Mira", "🎯 hit Grax the Cruel for 12 damage — critical hit"), hit("Roan", "🎯 hit Grax the Cruel for 30 damage", null)];
@@ -48,4 +49,21 @@ test("the TV notes who was already hurt on a fresh load, and styles it text only
   assert.match(app, /for \(const show of ended \? \[\] : bossBloodied\(foes, board\.blood, state\.actions \?\? \[\], bosses, board\.appliedAt, now\)\) boardShow\(\{ type: "hero", \.\.\.show \}\);/);
   assert.match(app, /classList\.toggle\("is-blood", item\.variant === "blood"\)/);
   assert.match(css, /prefers-reduced-motion:reduce\)\{[^{}]*\.board-hero\.is-blood \.hero-emblem\{animation:none\}/);
+});
+
+test("a manual HP edit right after a small hit never credits that hit", () => {
+  const t = 800000;
+  // Roan's 2-damage hit was applied a second ago, then the DM dropped Grax
+  // past half by hand: Roan's hit didn't draw the blood.
+  const small = hit("Roan", "🎯 hit Grax for 2 damage", "applied", "");
+  const shows = bossBloodied([foe("g", "Grax", "bloodied")], new Set(), [small], ["Grax"], new Map([[String(small.id), t - 1000]]), t);
+  assert.equal(shows[0].role, "The tide is turning");
+  // A killing blow (💀) isn't the hit that bloodied it.
+  const kill = hit("Kael", "🎯 hit Grax for 40 damage", "applied", "💀");
+  assert.equal(bossBloodied([foe("g", "Grax", "bloodied")], new Set(), [kill], ["Grax"])[0].role, "The tide is turning");
+  // The hit that crossed half, marked 🩸, gets it even with a newer small hit after it.
+  const cross = hit("Mira", "🎯 hit Grax for 14 damage", "applied", "🩸");
+  const later = hit("Roan", "🎯 hit Grax for 1 damage", "applied", "");
+  const seen = new Map([[String(cross.id), t - 1500], [String(later.id), t - 500]]);
+  assert.equal(bossBloodied([foe("g", "Grax", "bloodied")], new Set(), [cross, later], ["Grax"], seen, t)[0].role, "Drawn by Mira · 14 damage");
 });

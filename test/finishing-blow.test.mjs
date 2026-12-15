@@ -4,10 +4,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { newlyDown, finalBlow, finishingBlows, appliedHits, noteApplied, BLOW_WINDOW_MS } from "../src/gamenight.js";
+import { hitHandledText, hitMark, parseHitReport } from "../src/encounter.js";
+import { hitPlans, handledText } from "../src/autopilot.js";
 
 const foe = (id, name, status) => ({ id, name, status });
 let nextId = 1;
-const hit = (name, text, how = "applied") => ({ id: nextId++, name, text: text + (how ? " · ✓ DM " + how : "") });
+// A hit the DM applied that knocked the enemy out carries 💀 (mark "" for one that didn't).
+const hit = (name, text, how = "applied", mark = "💀") => ({ id: nextId++, name, text: text + (how ? " · ✓ DM " + how + (how === "applied" && mark ? " " + mark : "") : "") });
 
 test("only enemies newly down", () => {
   const seen = new Set(["a"]);
@@ -113,4 +116,46 @@ test("a won fight holds its last frame before combat ends, and a hit that didn't
   const server = readFileSync(new URL("../supabase/functions/dnd-advise/index.ts", import.meta.url), "utf8");
   const won = server.slice(server.indexOf("if (enemies.length && enemies.every(enemyOut)) {"));
   assert.match(won, /^if \(enemies\.length && enemies\.every\(enemyOut\)\) \{[^]*?await asHost\(code, "combat_enemies", \{ enemies: publicEnemies\(enemies\) \}\)\.catch\(\(\) => null\);\s+await new Promise\(resolve => setTimeout\(resolve, FINAL_FRAME_MS\)\);\s+await asHost\(code, "combat_end"\);/);
+});
+
+test("only the hit that itself knocked the enemy out gets the credit, never one before a manual HP edit", () => {
+  const t = 200000;
+  // Mira's 3-damage hit was applied 2 seconds ago, then the DM dropped the
+  // Ogre to 0 by hand: her hit didn't knock it out, so nobody gets the credit.
+  const small = hit("Mira", "🎯 hit Ogre for 3 damage", "applied", "");
+  const seen = new Map([[String(small.id), t - 2000]]);
+  assert.equal(finalBlow("Ogre", [small], seen, t), null);
+  assert.equal(finishingBlows([foe("o", "Ogre", "down")], new Set(), [small], [], seen, t)[0].role, "Defeated");
+  // A hit marked as the one that bloodied it doesn't count as the kill either.
+  const blood = hit("Roan", "🎯 hit Ogre for 9 damage", "applied", "🩸");
+  assert.equal(finalBlow("Ogre", [blood], new Map([[String(blood.id), t - 1000]]), t), null);
+  // The killing hit, marked 💀, does.
+  const kill = hit("Kael", "🎯 hit Ogre for 7 damage", "applied", "💀");
+  assert.equal(finalBlow("Ogre", [small, kill], new Map([[String(small.id), t - 2000], [String(kill.id), t - 500]]), t).who, "Kael");
+});
+
+test("the DM's screen and the server mark what each applied hit did", () => {
+  const ogre = { id: "o", name: "Ogre", hp: 30, maxHp: 30, ac: 10 };
+  assert.equal(hitMark(ogre, { ...ogre, hp: 20 }), "");
+  assert.equal(hitMark(ogre, { ...ogre, hp: 15 }), "🩸");
+  assert.equal(hitMark({ ...ogre, hp: 10 }, { ...ogre, hp: 0 }), "💀");
+  assert.equal(hitMark(ogre, { ...ogre, hp: 0 }), "💀");
+  assert.equal(hitMark({ ...ogre, hp: 12 }, { ...ogre, hp: 5 }), "");
+  const line = "🎯 hit Ogre for 15 damage — with Maul, 18 to hit";
+  assert.equal(hitHandledText(line, "applied", "🩸"), line + " · ✓ DM applied 🩸");
+  assert.equal(hitHandledText(line, "dismissed", "💀"), line + " · ✓ DM dismissed");
+  assert.equal(hitHandledText(hitHandledText(line, "applied", "💀"), "applied"), line + " · ✓ DM applied");
+  const parsed = parseHitReport(line + " · ✓ DM applied 💀");
+  assert.equal(parsed.handled, true);
+  assert.equal(parsed.amount, 15);
+  assert.equal(parsed.detail, "with Maul, 18 to hit");
+  assert.equal(appliedHits([{ id: 1, name: "Mira", text: line + " · ✓ DM applied 🩸" }]).size, 1);
+  // The server autopilot marks the hit it applies.
+  const room = { actions: [{ id: 5, name: "Mira", text: "🎯 hit Ogre for 30 damage" }], party: [] };
+  const { plans } = hitPlans(room, [ogre], { seen: 0 });
+  assert.equal(plans[0].mark, "💀");
+  assert.equal(handledText(plans[0]), "🎯 hit Ogre for 30 damage · ✓ DM applied 💀");
+  // The host screen marks it from the HP before and after.
+  const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  assert.match(app, /const after = enemies\.find\(enemy => enemy\.id === target\.id\);[^]*?markHit\(action, "applied", hitMark\(before, after\)\);/);
 });

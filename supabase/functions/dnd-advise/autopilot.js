@@ -5,7 +5,7 @@
 // copy (npm test checks).
 import { mapLines, zoneFromMap, withZone, enemyStep, canStrike, coverBonus, coverWord, enemyOut, moraleDue, moraleCheck, fleeStep, isFleeing, onMapEdge, FLEEING, FLED, MORALE_DC, enemyRanged, readMapChanges, mapChangePlan, mapChangesEmpty, cleanMap, squareName, twistLines, favorLines, FAVOR_MARK, strongholdUseLines, STRONGHOLD_MARK, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
   mergeJournal, addressScene, tidyModelText, coinAmount, setGold, readInventory, createEnemies, rollInitiative,
-  publicEnemies, combatOrder, isSittingOut, parseAttackAsk, attackVerdictText, parseHitReport, hitHandledText,
+  publicEnemies, combatOrder, isSittingOut, parseAttackAsk, attackVerdictText, parseHitReport, hitHandledText, hitMark,
   applyHp, enemySave, planTurn, isSaveSpell, swingCount, enemyAttackMode, storyConditions, attackOutcome, acRange,
   rageResists, saveDamage, damageAtZero, riderSaveAnswer, nextTurn, enemyTargetIndex, fightBeats, fightNarrationDue,
   zoneOf, ABILITY_FULL, readNumbers, sheetWithNumbers, fightTag, rechargeOf, enemyTurnTaken, turnEndCursor, hitReaction, sheetNames, reactionAskText, reactionAnswer, enemyRoutine,
@@ -385,8 +385,9 @@ export function hitPlans(room, enemies, fight, random, map = null) {
       amount = Math.floor(amount / 2);
       note += " (resists " + resisted + ")";
     }
-    plans.push({ action, report, target, amount, note });
-    now = now.map(enemy => enemy.id === target.id ? applyHp(enemy, -amount) : enemy);
+    const hurt = applyHp(target, -amount);
+    plans.push({ action, report, target, amount, note, mark: hitMark(target, hurt) });
+    now = now.map(enemy => enemy.id === target.id ? hurt : enemy);
   }
   return { plans, enemies: now };
 }
@@ -404,7 +405,7 @@ export function resistedType(enemy, member, detail) {
 export const hitLine = plan => plan.dismiss
   ? "Dismissed " + short(plan.action.name) + "'s hit on " + plan.report.enemy + ": " + plan.dismiss + "."
   : "Applied: " + short(plan.action.name) + " hit " + plan.target.name + " for " + plan.amount + plan.note + ".";
-export const handledText = plan => hitHandledText(plan.action.text, plan.dismiss ? "dismissed" : "applied");
+export const handledText = plan => plan.dismiss ? hitHandledText(plan.action.text, "dismissed") : hitHandledText(plan.action.text, "applied", plan.mark ?? "");
 
 // Everyone has rolled initiative, or a minute has passed since the fight
 // began: the first turn.

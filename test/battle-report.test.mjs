@@ -105,3 +105,49 @@ test("a missed batch mid-fight reads the log, so the biggest hit isn't lost", as
   api2.keepFightPosts(all.slice(30, 70));
   assert.equal(b2.fightGap, false);
 });
+
+test("a hit posted after the fight ended never counts, kept or from the log", async () => {
+  const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  const keep = app.slice(app.indexOf("function keepFightPosts("), app.indexOf("async function showFightReport("));
+  const show = app.slice(app.indexOf("async function showFightReport("), app.indexOf("function nextShow("));
+  const run = new Function("board", "backend", "isPractice", "room", "state", "inspireShown", "fightRecap", "boardShow", "setTimeout",
+    keep + show + "; return { keepFightPosts, showFightReport };");
+  const recap = actions => ({ total: actions.length, top: Math.max(...actions.map(a => Number(a.text.match(/for (\d+)/)[1]))) });
+  // The fight ran ids 11–30; a 45-damage hit (id 31) was logged after it ended.
+  const all = Array.from({ length: 21 }, (_, i) => ({ id: i + 11, name: "Roan", text: "🎯 hit Ogre for " + (i === 20 ? 45 : 2) + " damage" }));
+  const shown = [];
+  const board = { fightFrom: 10, fightLog: new Map(), fightGap: false };
+  const api = run(board, { sessionLog: async () => ({ actions: all }) }, () => false, "ROOM", { party: [{ name: "Roan" }] }, t => t, recap, item => shown.push(item), fn => fn());
+  api.keepFightPosts(all);
+  await api.showFightReport(10, board.fightLog, 3, true, false, 30);
+  assert.deepEqual(shown, [{ type: "report", total: 20, top: 2 }]);
+  // The same from the session log after a missed batch.
+  const shown2 = [];
+  const b2 = { fightFrom: 10, fightLog: new Map(), fightGap: false };
+  const api2 = run(b2, { sessionLog: async () => ({ actions: all }) }, () => false, "ROOM", { party: [{ name: "Roan" }] }, t => t, recap, item => shown2.push(item), fn => fn());
+  api2.keepFightPosts(all.slice(0, 5));
+  api2.keepFightPosts(all.slice(15));
+  await api2.showFightReport(10, b2.fightLog, 3, true, b2.fightGap, 30);
+  assert.deepEqual(shown2, [{ type: "report", total: 20, top: 2 }]);
+  // A TV that missed the fight's last updates (ids 21–30, the 30-damage kill
+  // among them) still counts them from the log, up to the room's fight end.
+  const late = all.map(a => a.id === 30 ? { ...a, text: "🎯 hit Ogre for 30 damage" } : a);
+  const shown3 = [];
+  const b3 = { fightFrom: 10, fightLog: new Map(), fightGap: false };
+  const api3 = run(b3, { sessionLog: async () => ({ actions: late }) }, () => false, "ROOM", { party: [{ name: "Roan" }] }, t => t, recap, item => shown3.push(item), fn => fn());
+  api3.keepFightPosts(late.slice(0, 10));
+  api3.keepFightPosts(late.slice(15));
+  await api3.showFightReport(10, b3.fightLog, 3, true, b3.fightGap, 30);
+  assert.deepEqual(shown3, [{ type: "report", total: 20, top: 30 }]);
+  // The bound is the room's fightEnd (kept when combat ended), or else the
+  // newest post the TV saw while the fight was on.
+  assert.match(app, /if \(combat && board\.fightFrom != null\) board\.fightTo = Math\.max\(board\.fightTo \?\? board\.fightFrom, \.\.\.\(state\.actions \?\? \[\]\)\.map\(action => Number\(action\?\.id\) \|\| 0\)\);/);
+  assert.match(app, /const to = Number\.isFinite\(ended\) && state\.fightEnd != null && ended >= board\.fightFrom \? ended : board\.fightTo \?\? null;\s+showFightReport\(board\.fightFrom, board\.fightLog, board\.fightRound, Boolean\(allDown\), Boolean\(board\.fightGap\), to\)/);
+  // The hosted room keeps it when combat ends (migration 0054), and so does the local server.
+  const sql = readFileSync(new URL("../supabase/migrations/0054_dnd_fight_end.sql", import.meta.url), "utf8");
+  assert.match(sql, /set fight_end = coalesce\(\(select max\(a\.id\) from public\.dnd_actions a where a\.code = r\.code\), 0\)[^]*?delete from public\.dnd_combats where code = r\.code;/);
+  assert.match(sql, /'fightEnd', \(select r\.fight_end from public\.dnd_rooms r where r\.code = p_code\)/);
+  const worker = readFileSync(new URL("../src/worker.js", import.meta.url), "utf8");
+  assert.match(worker, /fightEnds\.set\(code, Number\(last\?\.id\) \|\| 0\);\s+await db\.prepare\("DELETE FROM combats WHERE code = \?"\)/);
+  assert.match(worker, /fightEnd: fightEnds\.get\(code\) \?\? null/);
+});

@@ -43,6 +43,7 @@ let nextQuickId = 1;
 const AI_ROOM_LIMIT = 150;
 const AI_DM_ROOM_LIMIT = 250; // AI DM turns: their own allowance per table
 const recaps = new Map(); // room code → { text, uptoAt }: the running recap (src/advice.js)
+const fightEnds = new Map(); // room code → the newest post id when the last fight ended (the TV's battle report stops there)
 const AI_COOLDOWN = 8000;
 
 // What each call used, on the server's console (the hosted app keeps it in dnd_ai_tokens).
@@ -226,7 +227,8 @@ const endpoints = {
       stands: seated, chants: chanted,
       party, hp, resources, here, whispers: secret, mood, scenes: results.reverse(), actions, ai: Boolean(env.ANTHROPIC_API_KEY), practice: Boolean(room.practice),
       fresh: Boolean(opening?.text?.startsWith(NEW_GAME_MARK)),
-      combat: combat ? { round: combat.round, turn: combat.turn, enemies: JSON.parse(combat.enemies), party: JSON.parse(combat.party_init) } : null
+      combat: combat ? { round: combat.round, turn: combat.turn, enemies: JSON.parse(combat.enemies), party: JSON.parse(combat.party_init) } : null,
+      fightEnd: fightEnds.get(code) ?? null
     });
   },
   async advise(request, db, room, code, env) {
@@ -272,6 +274,8 @@ const endpoints = {
   async combat(request, db, room, code) {
     const body = await request.json();
     if (body.end) {
+      const last = await db.prepare("SELECT max(id) AS id FROM actions WHERE code = ?").bind(code).first();
+      fightEnds.set(code, Number(last?.id) || 0);
       await db.prepare("DELETE FROM combats WHERE code = ?").bind(code).run();
       return json({ ok: true });
     }

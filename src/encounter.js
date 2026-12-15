@@ -617,8 +617,20 @@ export function parseTypedToHit(text) {
 
 // The DM's phone marks a hit it applied (or dismissed) on the story line
 // itself, so a second DM screen at the same table never applies it again.
-const HANDLED_MARK = / · ✓ DM (applied|dismissed)$/u;
-export const hitHandledText = (text, how = "applied") => String(text ?? "").replace(HANDLED_MARK, "") + " · ✓ DM " + how;
+// An applied hit that itself bloodied the enemy (took it past half its hit
+// points) or knocked it out carries 🩸 or 💀 after the mark, which the TV reads
+// to credit that hit and no other.
+const HANDLED_MARK = / · ✓ DM (applied|dismissed)(?: (🩸|💀))?$/u;
+export const hitHandledText = (text, how = "applied", mark = "") => String(text ?? "").replace(HANDLED_MARK, "") + " · ✓ DM " + how
+  + (how === "applied" && (mark === "🩸" || mark === "💀") ? " " + mark : "");
+// What one hit did to an enemy, from its hit points before and after:
+// "💀" knocked it out, "🩸" took it past half, "" neither.
+export function hitMark(before, after) {
+  if (!before || !after) return "";
+  if (before.hp > 0 && after.hp <= 0) return "💀";
+  if (before.hp > before.maxHp / 2 && after.hp <= after.maxHp / 2) return "🩸";
+  return "";
+}
 export function parseHitReport(text) {
   const handled = HANDLED_MARK.test(String(text ?? ""));
   const match = String(text ?? "").replace(HANDLED_MARK, "").match(/^🎯 hit (.+?) for (\d{1,3}) damage(?: — (.+))?$/u);

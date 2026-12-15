@@ -17,7 +17,7 @@ import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, mapLines, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hazardAt, hazardIcon, coverWord, enemyOut, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, hitMark, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, mapLines, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hazardAt, hazardIcon, coverWord, enemyOut, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -8016,10 +8016,10 @@ const handledHits = () => new Set(readJson(HANDLED_KEY(), []));
 // Handled on this phone, and marked on the story line itself ("· ✓ DM
 // applied"), so another DM screen at the table (a second device on the same
 // account) never applies it twice.
-function markHit(action, how = "applied") {
+function markHit(action, how = "applied", mark = "") {
   storage.set(HANDLED_KEY(), JSON.stringify([...handledHits(), action.id].slice(-300)));
   if (!backend.editAction || !Array.isArray(state?.actions)) return;
-  const text = hitHandledText(action.text, how);
+  const text = hitHandledText(action.text, how, mark);
   state.actions = state.actions.map(entry => entry.id === action.id ? { ...entry, text } : entry);
   backend.editAction(room, action.id, text).catch(() => {}); // this phone remembers it either way
 }
@@ -9130,10 +9130,12 @@ function drawHitInbox() {
     const who = action.name.replace(/^The /, "");
     const how = report.detail.match(/^with ([^,]+)/)?.[1] ?? "";
     const hitEnemy = (amount, note = "") => {
-      markHit(action, "applied");
       const before = enemies.find(enemy => enemy.id === target.id);
       enemies = enemies.map(enemy => enemy.id === target.id ? applyHp(enemy, -amount) : enemy); // just that one
       const after = enemies.find(enemy => enemy.id === target.id);
+      // Marked with what this hit itself did (🩸 bloodied, 💀 down), so the TV
+      // credits it and never a hit before a manual HP change.
+      markHit(action, "applied", hitMark(before, after));
       addNarration(target.name + (amount ? " takes " + amount + " damage" : " takes no damage") + ", dealt by " + who + (how ? " with " + how : "") + note
         + (after?.hp === 0 && before?.hp > 0 ? " and goes down." : after && after.hp <= after.maxHp / 2 && before && before.hp > before.maxHp / 2 ? " and is bloodied." : "."));
       saveEncounter();
@@ -10874,8 +10876,12 @@ function keepFightPosts(actions) {
     if (id > board.fightFrom) board.fightLog.set(id, action);
   }
 }
-async function showFightReport(from, kept, rounds, won, gap = false) {
-  const posts = new Map(kept ?? []);
+// to: the fight's last post (the room's fightEnd, or else the newest post the
+// TV saw while the fight was on). Anything posted after it, once the fight is
+// over, isn't part of this fight.
+async function showFightReport(from, kept, rounds, won, gap = false, to = null) {
+  const inFight = id => id > from && (to == null || id <= to);
+  const posts = new Map([...(kept ?? [])].filter(([id]) => inFight(id)));
   const ids = [...posts.keys()];
   // A gap after the fight's first post, or between two reads: the TV missed
   // some, so read the log.
@@ -10883,7 +10889,7 @@ async function showFightReport(from, kept, rounds, won, gap = false) {
     const log = await backend.sessionLog(room).catch(() => null);
     for (const action of log?.actions ?? []) {
       const id = Number(action?.id) || 0;
-      if (id > from && !posts.has(id)) posts.set(id, action);
+      if (inFight(id) && !posts.has(id)) posts.set(id, action);
     }
   }
   const actions = [...posts.entries()].sort((a, b) => a[0] - b[0]).map(([, action]) => ({ name: action.name, text: inspireShown(action.text) }));
@@ -11737,10 +11743,20 @@ function drawBoard() {
     board.fightFrom = first ? null : Math.max(0, ...(state.actions ?? []).map(action => Number(action.id) || 0));
     board.fightLog = new Map();
     board.fightGap = false;
+    board.fightTo = board.fightFrom;
   }
   if (board.fightFrom != null && board.fightLog) keepFightPosts(state.actions);
+  // Where the fight ends: the room keeps the newest post when combat ended
+  // (fightEnd, migration 0054), so a TV that missed the fight's last updates
+  // still counts them and never a hit posted after. Without it (an older
+  // server), the newest post the TV saw while the fight was still on.
+  if (combat && board.fightFrom != null) board.fightTo = Math.max(board.fightTo ?? board.fightFrom, ...(state.actions ?? []).map(action => Number(action?.id) || 0));
   if (combat) board.fightRound = Number(combat.round) || 0;
-  if (!combat && board.combat && board.fightFrom != null) showFightReport(board.fightFrom, board.fightLog, board.fightRound, Boolean(allDown), Boolean(board.fightGap)).catch(() => {});
+  if (!combat && board.combat && board.fightFrom != null) {
+    const ended = Number(state.fightEnd);
+    const to = Number.isFinite(ended) && state.fightEnd != null && ended >= board.fightFrom ? ended : board.fightTo ?? null;
+    showFightReport(board.fightFrom, board.fightLog, board.fightRound, Boolean(allDown), Boolean(board.fightGap), to).catch(() => {});
+  }
   // 💀 A boss (one the DM gave a walkout) or the last enemy going down plays
   // the finishing blow. Whoever was already down when the TV opened is noted.
   // The host holds the last frame of a won fight before ending it, so the TV
