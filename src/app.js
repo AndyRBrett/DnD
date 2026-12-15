@@ -12,12 +12,12 @@ const PRACTICE_MARK = "PRACTICE TABLE";
 import { backend, storage } from "./backend.js";
 import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan, seasonalStory, withSeasonalStory } from "./gamenight.js";
 import { seatsFor, firstMoves } from "./gamenight.js";
-import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound } from "./autopilot.js";
+import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound, mapPiecesOf, enemyMove, turnMapPlan } from "./autopilot.js";
 import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER } from "./encounter.js";
+import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, mapLines, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -3912,7 +3912,9 @@ function mapCells(pieces, interactive) {
   const cells = [];
   for (let y = 0; y < MAP_ROWS; y++) for (let x = 0; x < MAP_COLS; x++) {
     const cell = element(interactive ? "button" : "div", "map-cell");
-    if (interactive) { cell.type = "button"; cell.dataset.x = String(x); cell.dataset.y = String(y); }
+    cell.dataset.x = String(x);
+    cell.dataset.y = String(y);
+    if (interactive) cell.type = "button";
     const spotKey = x + "," + y;
     if (fog && !fog.now.has(spotKey)) cell.classList.add(!hiding ? "is-fog-dm" : fog.seen.has(spotKey) ? "is-remembered" : "is-fog");
     if (walls.has(spotKey)) cell.classList.add("is-wall");
@@ -3987,6 +3989,9 @@ function drawMap() {
   else if (!Object.keys(mapTokens).length) setText("map-status", isHost ? "Nobody's on the map yet: Place everyone, or tap a name below and then a square." : "The DM hasn't set up the map yet.");
   else setText("map-status", "Tap " + (isHost ? "a token" : "your token") + ", then a square to move it.");
 }
+// The TV marks a token that just moved (an enemy closing in, someone
+// repositioning) with a short pulse, so the room sees the fight shift.
+let boardTokensSeen = null;
 function drawBoardMap() {
   const show = Boolean(state?.combat) && Object.keys(mapTokens).length > 0;
   $("board-map").hidden = !show;
@@ -3994,7 +3999,24 @@ function drawBoardMap() {
     $("board-zones").hidden = true;
     renderInto($("board-map"), mapCells(mapPieces(), false));
     mapImage($("board-map"));
+    if (boardTokensSeen && !reduceMotion()) {
+      for (const [key, [x, y]] of Object.entries(mapTokens)) {
+        const was = boardTokensSeen[key];
+        if (!was || (was[0] === x && was[1] === y)) continue;
+        $("board-map").querySelector('.map-cell[data-x="' + x + '"][data-y="' + y + '"] .map-token')?.classList.add("is-moved");
+      }
+    }
   }
+  boardTokensSeen = show ? { ...mapTokens } : null;
+}
+// The AI DM's battlemap line ("move Goblin 1 to C4; difficult D5"): enemies
+// move, and the ground changes on a map the AI drew (never the host's own).
+function aiDmMapChanges(text) {
+  const plan = turnMapPlan({ tokens: visibleTokens(), terrain: mapTerrain }, enemies, text);
+  if (!plan) return;
+  if (plan.terrain) saveTerrain(plan.terrain);
+  for (const [key, x, y] of plan.moves) moveToken(key, [x, y]);
+  aiDmLog("🗺️ The DM changed the battle map" + (plan.moves.length ? ": moved " + plan.moves.length + (plan.moves.length === 1 ? " enemy" : " enemies") : "") + (plan.terrain ? (plan.moves.length ? " and the ground" : ": the ground") : "") + ".");
 }
 async function moveToken(key, spot) {
   const before = mapTokens[key];
@@ -10298,6 +10320,10 @@ function enemyCard(enemy) {
       }
       const index = Number(choice);
       const who = partyName(index).replace(/^The /, "");
+      // The living map: the enemy steps toward its target first (around
+      // walls, through difficult terrain at double cost), and its zone follows.
+      const step = state?.combat && !mapMissing ? enemyMove({ tokens: visibleTokens(), terrain: mapTerrain }, state, enemies, latest, index) : null;
+      if (step) moveToken(step.key, step.to);
       const auto = { rolls: [], damage: 0, open: false };
       const parts = [];
       const plan = planTurn(latest);
@@ -10317,7 +10343,7 @@ function enemyCard(enemy) {
       result.hidden = false;
       const names = plan.picks.map(([[label]]) => label.replace(/\s*\([×x]\d\)/i, "")).join(" and ");
       tellTable(index, "⚔️ " + enemy.name + (plan.used !== null ? " unleashes " + names + " on " + who : " attacks " + who + " (" + names + ")") + ": " + auto.rolls.join(", ")
-        + (auto.damage ? " · " + auto.damage + " damage" : "") + (auto.open ? " · the DM is deciding the rest" : "") + (rechargeNote ? " (" + rechargeNote + ")" : ""));
+        + (auto.damage ? " · " + auto.damage + " damage" : "") + (auto.open ? " · the DM is deciding the rest" : "") + (rechargeNote ? " (" + rechargeNote + ")" : "") + (step ? " · " + step.note : ""));
       if (plan.rolls.length || plan.used !== null) run.textContent = "⚔️ Run turn: " + turnText(enemyRoutine(enemy)) + " (next turn rolls to recharge)";
     };
     const picker = attacks.querySelector("select.enemy-target");
@@ -12494,7 +12520,10 @@ async function aiDmTurn(steer = "", why = "") {
     const twists = twistLines(state.actions ?? [], state.scenes ?? [], partyNames());
     const favors = favorLines(state.actions ?? [], state.scenes ?? [], journal, partyNames(), prevMark?.after);
     const holds = strongholdUseLines(state.actions ?? [], state.scenes ?? [], journal, partyNames(), prevMark?.after);
-    const table = [AI_DM_DIFFICULTIES[aiDmDifficulty()], state.combat ? "" : aiDmSpotlight(), dmTableState(), twists, favors, holds, journal ? journalLines(journal, 1500, tauntReady) : ""].filter(Boolean).join("\n");
+    // In a fight the AI DM reads the battle map too (the journal gets less room).
+    if (state.combat) await loadMap(true);
+    const grid = state.combat ? mapLines({ tokens: visibleTokens(), terrain: mapTerrain, pieces: mapPiecesOf(state, enemies) }) : "";
+    const table = [AI_DM_DIFFICULTIES[aiDmDifficulty()], state.combat ? "" : aiDmSpotlight(), dmTableState(), grid, twists, favors, holds, journal ? journalLines(journal, grid ? 800 : 1500, tauntReady) : ""].filter(Boolean).join("\n");
     const turn = await backend.dmAsk(room, "run", steer, table.slice(0, 3000), $("ai-dm-notes").value);
     answered = true;
     turn.narration = tidyModelText(turn.narration) || turn.narration;
@@ -12529,6 +12558,7 @@ async function aiDmTurn(steer = "", why = "") {
       ...(turn.hostNote ? [element("blockquote", "", "Only you see this: " + turn.hostNote)] : []));
     $("ai-dm-out").hidden = false;
     if (turn.loot?.length) await aiDmLoot(turn.loot);
+    if (state?.combat && turn.battlemap) aiDmMapChanges(turn.battlemap);
     if (journal && (turn.journal?.quests?.length || turn.journal?.npcs?.length || turn.journal?.nemesis || turn.journal?.clocks?.length || turn.journal?.factions?.length || turn.journal?.places?.length)) {
       const merged = mergeJournal(journal, turn.journal);
       if (merged.changed) {

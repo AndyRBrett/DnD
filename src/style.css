@@ -1087,6 +1087,9 @@ body.in-combat .card-link{display:block}
 .map-token{width:86%;height:86%;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 clamp(.55rem,2.4vw,.9rem)/1 var(--font-display);letter-spacing:.02em;overflow:hidden;white-space:nowrap}
 .map-token.is-pc{background:var(--green-dim);border:2px solid var(--green);color:var(--text)}
 .map-token.is-en{background:var(--red-dim);border:2px solid var(--red);color:var(--text)}
+.map-token.is-moved{animation:token-moved 1.4s ease-out 2}
+@keyframes token-moved{0%{box-shadow:0 0 0 0 rgba(255,200,80,.9);transform:scale(1.18)}60%{box-shadow:0 0 0 10px rgba(255,200,80,0);transform:scale(1)}100%{box-shadow:none}}
+@media (prefers-reduced-motion: reduce){.map-token.is-moved{animation:none}}
 .map-token.is-mine{box-shadow:0 0 0 2px var(--gold)}
 .map-token.is-bloodied{border-style:dashed}
 .map-token.is-down{opacity:.35}
