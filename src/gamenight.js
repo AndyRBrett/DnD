@@ -1222,12 +1222,12 @@ export function firstMoves(ready, max = 3) {
 // only. Ties go to the first in party order. null when nobody hit or healed.
 export function fightRecap(actions = [], names = [], { rounds = 0, won = true } = {}) {
   const { rows } = sessionStats(actions, names);
-  const busy = rows.filter(row => row.dealt || row.healed || row.taken || row.crits);
+  const busy = rows.filter(row => row.dealt || row.healed || row.taken || row.crits || row.nat20);
   if (!busy.some(row => row.dealt || row.healed)) return null;
   const top = (score, list = busy) => list.reduce((best, row) => (score(row) > (best ? score(best) : 0) ? row : best), null);
   const mvpScore = row => row.dealt + row.healed + Math.round(row.taken / 2) + 5 * row.crits + 5 * row.nat20;
   const mvp = top(mvpScore);
-  const why = row => [row.dealt && row.dealt + " dealt", row.healed && row.healed + " healed", row.crits && row.crits + " crit" + (row.crits > 1 ? "s" : "")].filter(Boolean).join(" · ");
+  const why = row => [row.dealt && row.dealt + " dealt", row.healed && row.healed + " healed", row.crits && row.crits + " crit" + (row.crits > 1 ? "s" : ""), row.nat20 && row.nat20 + " natural 20" + (row.nat20 > 1 ? "s" : "")].filter(Boolean).join(" · ");
   const most = Math.max(1, ...busy.map(row => row.dealt));
   const bars = busy.filter(row => row.dealt).sort((a, b) => b.dealt - a.dealt).slice(0, 6)
     .map(row => ({ name: short(row.name), dealt: row.dealt, crits: row.crits, share: Math.max(4, Math.round(row.dealt / most * 100)), mvp: row === mvp }));

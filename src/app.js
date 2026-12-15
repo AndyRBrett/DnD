@@ -10802,6 +10802,29 @@ function boardShow(item) {
   board.shows.push(item);
   if (!board.show) nextShow();
 }
+// This fight's posts, kept by id as they arrive (see drawBoard).
+function keepFightPosts(actions) {
+  for (const action of actions ?? []) {
+    const id = Number(action?.id) || 0;
+    if (id > board.fightFrom) board.fightLog.set(id, action);
+  }
+}
+async function showFightReport(from, kept, rounds, won) {
+  const posts = new Map(kept ?? []);
+  const ids = [...posts.keys()];
+  // A gap after the fight's first post: the TV missed some, so read the log.
+  if (backend.sessionLog && !isPractice() && (!ids.length || Math.min(...ids) > from + 1)) {
+    const log = await backend.sessionLog(room).catch(() => null);
+    for (const action of log?.actions ?? []) {
+      const id = Number(action?.id) || 0;
+      if (id > from && !posts.has(id)) posts.set(id, action);
+    }
+  }
+  const actions = [...posts.entries()].sort((a, b) => a[0] - b[0]).map(([, action]) => ({ name: action.name, text: inspireShown(action.text) }));
+  const report = fightRecap(actions, (state?.party ?? []).map(member => member.name), { rounds, won });
+  // After the VICTORY flash has had its moment.
+  if (report) setTimeout(() => boardShow({ type: "report", ...report }), won ? 3000 : 0);
+}
 function nextShow() {
   const item = board.shows.shift();
   board.show = item ?? null;
@@ -11557,16 +11580,16 @@ function drawBoard() {
   // The battle report: this fight's posts only, so the TV marks where the
   // fight began (the newest post when initiative was rolled). A TV opened
   // mid-fight never saw the start, so it shows no report for that fight.
-  if (combat && !board.combat) board.fightFrom = first ? null : Math.max(0, ...(state.actions ?? []).map(action => Number(action.id) || 0));
-  if (combat) board.fightRound = Number(combat.round) || 0;
-  if (!combat && board.combat && board.fightFrom != null) {
-    const from = board.fightFrom;
-    const report = fightRecap((state.actions ?? []).filter(action => (Number(action.id) || 0) > from).map(action => ({ name: action.name, text: inspireShown(action.text) })),
-      (state.party ?? []).map(member => member.name), { rounds: board.fightRound, won: Boolean(allDown) });
-    // After the VICTORY flash has had its moment.
-    if (report) setTimeout(() => boardShow({ type: "report", ...report }), allDown ? 3000 : 0);
+  // The room only sends its newest 40 posts, so the TV keeps every post of
+  // the fight as it arrives, and fills any gap from the session log.
+  if (combat && !board.combat) {
+    board.fightFrom = first ? null : Math.max(0, ...(state.actions ?? []).map(action => Number(action.id) || 0));
+    board.fightLog = new Map();
   }
-  if (!combat) board.fightFrom = null;
+  if (board.fightFrom != null && board.fightLog) keepFightPosts(state.actions);
+  if (combat) board.fightRound = Number(combat.round) || 0;
+  if (!combat && board.combat && board.fightFrom != null) showFightReport(board.fightFrom, board.fightLog, board.fightRound, Boolean(allDown)).catch(() => {});
+  if (!combat) { board.fightFrom = null; board.fightLog = null; }
   board.combat = Boolean(combat);
   let currentName = "";
   if (combat) {

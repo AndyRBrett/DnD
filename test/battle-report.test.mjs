@@ -33,6 +33,12 @@ test("a fight that ends without every enemy down, one round, ties to party order
   assert.deepEqual(report.bars.map(bar => bar.name), ["Roan", "Theo"]);
 });
 
+test("a natural 20 counts toward the MVP even with no damage dealt", () => {
+  const report = fightRecap([A("Roan", "🎯 hit Ogre for 4 damage"), A("Theo", "🎲 Athletics: 25 (d20: 20 + 5)")], party);
+  assert.deepEqual(report.mvp, { name: "Theo", why: "1 natural 20" });
+  assert.deepEqual(report.bars.map(bar => [bar.name, bar.mvp]), [["Roan", false]]);
+});
+
 test("no hits and no healing: no report; someone off the party list never counts", () => {
   assert.equal(fightRecap([], party), null);
   assert.equal(fightRecap([A("Roan", "🩸 takes 4 damage"), A("Roan", "🎲 Athletics: 14 (d20: 9 + 5)")], party), null);
@@ -45,12 +51,30 @@ test("no hits and no healing: no report; someone off the party list never counts
 test("the TV plays it once per fight it saw begin, after the VICTORY flash, text only", () => {
   const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
   const html = readFileSync(new URL("../src/index.html", import.meta.url), "utf8");
-  assert.match(app, /if \(combat && !board\.combat\) board\.fightFrom = first \? null : Math\.max\(0, \.\.\.\(state\.actions \?\? \[\]\)\.map/);
-  assert.match(app, /filter\(action => \(Number\(action\.id\) \|\| 0\) > from\)/);
-  assert.match(app, /setTimeout\(\(\) => boardShow\(\{ type: "report", \.\.\.report \}\), allDown \? 3000 : 0\)/);
-  assert.match(app, /if \(!combat\) board\.fightFrom = null;/);
+  assert.match(app, /board\.fightFrom = first \? null : Math\.max\(0, \.\.\.\(state\.actions \?\? \[\]\)\.map/);
+  assert.match(app, /if \(board\.fightFrom != null && board\.fightLog\) keepFightPosts\(state\.actions\);/);
+  assert.match(app, /setTimeout\(\(\) => boardShow\(\{ type: "report", \.\.\.report \}\), won \? 3000 : 0\)/);
+  assert.match(app, /if \(!combat\) \{ board\.fightFrom = null; board\.fightLog = null; \}/);
   assert.match(app, /report: "board-report" \}\[item\.type\]/);
   const show = app.slice(app.indexOf("function showReport("), app.indexOf("function showChapter("));
   assert.ok(show.length > 100 && !/innerHTML/.test(show));
   assert.match(html, /id="board-report" class="board-report" hidden/);
+});
+
+test("the report reads every post of the fight, past the room's newest 40", async () => {
+  const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  const keep = app.slice(app.indexOf("function keepFightPosts("), app.indexOf("async function showFightReport("));
+  const show = app.slice(app.indexOf("async function showFightReport("), app.indexOf("function nextShow("));
+  const shown = [];
+  const run = new Function("board", "backend", "isPractice", "room", "state", "inspireShown", "fightRecap", "boardShow", "setTimeout",
+    keep + show + "; return { keepFightPosts, showFightReport };");
+  const log = { actions: Array.from({ length: 60 }, (_, i) => ({ id: i + 11, name: "Roan", text: "🎯 hit Ogre for 1 damage" })) };
+  const board = { fightFrom: 10, fightLog: new Map() };
+  const api = run(board, { sessionLog: async () => log }, () => false, "ROOM", { party: [{ name: "Roan" }] }, text => text,
+    (actions) => ({ total: actions.length }), item => shown.push(item), fn => fn());
+  // The TV only ever saw the newest 40 (ids 31–70) and one older post (id 9).
+  api.keepFightPosts([{ id: 9, name: "Roan", text: "🎯 hit Ogre for 1 damage" }, ...log.actions.slice(20)]);
+  assert.equal(board.fightLog.size, 40);
+  await api.showFightReport(10, board.fightLog, 3, true);
+  assert.deepEqual(shown, [{ type: "report", total: 60 }]);
 });
