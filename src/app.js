@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -10878,10 +10878,10 @@ async function showFightReport(from, kept, rounds, won) {
 function nextShow() {
   const item = board.shows.shift();
   board.show = item ?? null;
-  $("board-cine").hidden = $("board-loot").hidden = $("board-boss").hidden = $("board-death").hidden = $("board-door").hidden = $("board-ballad").hidden = $("board-tray").hidden = $("board-report").hidden = $("board-credits").hidden = $("board-chapter").hidden = true;
+  $("board-cine").hidden = $("board-loot").hidden = $("board-boss").hidden = $("board-death").hidden = $("board-door").hidden = $("board-ballad").hidden = $("board-tray").hidden = $("board-report").hidden = $("board-credits").hidden = $("board-hero").hidden = $("board-chapter").hidden = true;
   clearTimeout(board.balladTimer);
   if (!item) return;
-  const box = $({ cine: "board-cine", loot: "board-loot", boss: "board-boss", death: "board-death", door: "board-door", ballad: "board-ballad", tray: "board-tray", chapter: "board-chapter", report: "board-report", credits: "board-credits" }[item.type]);
+  const box = $({ cine: "board-cine", loot: "board-loot", boss: "board-boss", death: "board-death", door: "board-door", ballad: "board-ballad", tray: "board-tray", chapter: "board-chapter", report: "board-report", credits: "board-credits", hero: "board-hero" }[item.type]);
   void box.offsetWidth; // replay the animation
   if (item.type === "boss") showBoss(item);
   else if (item.type === "death") showDeath(item);
@@ -10891,6 +10891,7 @@ function nextShow() {
   else if (item.type === "chapter") showChapter(item);
   else if (item.type === "report") showReport(item);
   else if (item.type === "credits") showCredits(item);
+  else if (item.type === "hero") showHero(item);
   else if (item.type === "cine") {
     box.className = "board-cine" + (item.roll.face === 1 ? " is-fumble" : "");
     $("board-cine-title").textContent = cinematicTitle(item.roll);
@@ -10914,7 +10915,7 @@ function nextShow() {
   box.hidden = false;
   setTimeout(() => { if (board.show === item) nextShow(); }, item.ms ?? SHOW_MS[item.type] ?? 8000);
 }
-const SHOW_MS = { cine: 7500, loot: 8500, boss: 9000, death: 7500, door: 7000, tray: 3600, chapter: 6500, report: 11000 };
+const SHOW_MS = { cine: 7500, loot: 8500, boss: 9000, death: 7500, door: 7000, tray: 3600, chapter: 6500, report: 11000, hero: 6500 };
 // The battle report: the damage bars grow in, the MVP is crowned, then the
 // fight's biggest moments.
 function showReport(item) {
@@ -10934,6 +10935,17 @@ function showReport(item) {
   renderInto($("board-report-lines"), item.lines.map(line => element("li", "", line)));
   if (boardSoundOn()) SOUNDS.gold();
   setTimeout(() => { if (board.show === item) showSay(item.say); }, 1500);
+}
+// A hero's entrance: their emblem, name and class, then what they're known for.
+function showHero(item) {
+  $("board-hero-kicker").textContent = "⚔️ " + item.kicker;
+  $("board-hero-emblem").textContent = item.initials;
+  $("board-hero-name").textContent = item.name;
+  $("board-hero-role").textContent = item.role;
+  $("board-hero-role").hidden = !item.role;
+  renderInto($("board-hero-lines"), item.lines.map(line => element("li", "", line)));
+  if (boardSoundOn()) boom();
+  setTimeout(() => { if (board.show === item) showSay(item.say); }, 900);
 }
 // The end credits: the night's cast and moments roll up the screen like a
 // film's, then "To be continued…" holds. Text only.
@@ -11760,6 +11772,15 @@ function drawBoard() {
     return item;
   });
   renderInto($("board-party"), party);
+  // ⚔️ Roll call: a hero whose phone joins plays their entrance (out of a
+  // fight). Whoever is already here when the TV opens is only noted.
+  const hereNow = Array.isArray(state.here) ? state.here : [];
+  if (!board.here || first) board.here = new Set(rollCallNew(new Set(), hereNow, state.party.length));
+  else for (const index of rollCallNew(board.here, hereNow, state.party.length)) {
+    board.here.add(index);
+    const entrance = !combat && !ended ? heroEntrance(state.party[index], { title: $("table-title").textContent, hall: journal?.hall }) : null;
+    if (entrance) boardShow({ type: "hero", ...entrance });
+  }
   board.dying = ended ? [] : dyingNow(state.party, state.hp, deathCounts());
   drawDying(board.dying);
   board.deathCounts = deathCounts();
