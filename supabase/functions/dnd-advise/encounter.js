@@ -2838,8 +2838,22 @@ export function cleanTerrain(raw) {
     .filter(([x, y]) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x < MAP_COLS && y >= 0 && y < MAP_ROWS)
     .filter((spot, index, all) => all.findIndex(other => other[0] === spot[0] && other[1] === spot[1]) === index).slice(0, MAP_COLS * MAP_ROWS);
   const image = /^https:\/\/\S{1,490}$/.test(String(value.image ?? "")) ? String(value.image) : "";
-  return { image, walls: squares(value.walls), difficult: squares(value.difficult), fog: value.fog === true, ai: value.ai === true };
+  return { image, walls: squares(value.walls), difficult: squares(value.difficult), hazards: cleanHazards(value.hazards), fog: value.fog === true, ai: value.ai === true };
 }
+// Hazards on the battle map: [[x, y, kind]], one per square, at most
+// HAZARDS_MAX. The AI DM or the host puts them down (fire spreading, a pool
+// of acid); the AI DM rules what they do to whoever stands in one, and
+// enemies never stop on one.
+export const HAZARD_KINDS = ["fire", "acid", "poison", "spikes"];
+export const HAZARDS_MAX = 24;
+export const hazardIcon = kind => ({ fire: "🔥", acid: "🧪", poison: "☠️", spikes: "📌" })[kind] ?? "⚠️";
+export function cleanHazards(list) {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : []).map(spot => Array.isArray(spot) ? [Number(spot[0]), Number(spot[1]), String(spot[2] ?? "")] : [])
+    .filter(([x, y, kind]) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x < MAP_COLS && y >= 0 && y < MAP_ROWS && HAZARD_KINDS.includes(kind))
+    .filter(([x, y]) => !seen.has(spotKey(x, y)) && seen.add(spotKey(x, y))).slice(0, HAZARDS_MAX);
+}
+export const hazardAt = (hazards, x, y) => (hazards ?? []).find(spot => spot[0] === x && spot[1] === y)?.[2] ?? "";
 
 // ── AI-built battle maps: when the AI DM starts a fight it lays out the room
 // (walls and cover, difficult terrain) and says where each kind of enemy
@@ -2991,7 +3005,8 @@ export function enemyStep({ tokens = {}, terrain = {}, key, target, speed = 30, 
   const difficult = terrain.difficult ?? [];
   const pcs = Object.entries(tokens).filter(([other]) => other.startsWith("pc:")).map(([, spot]) => spot);
   const allies = Object.entries(tokens).filter(([other]) => other !== key && other.startsWith("en:")).map(([, spot]) => spot);
-  const options = reachable(start, Math.max(0, Number(speed) || 30), { walls, difficult, blocked: pcs, occupied: allies });
+  const hazards = cleanHazards(terrain.hazards).map(([x, y]) => [x, y]);
+  const options = reachable(start, Math.max(0, Number(speed) || 30), { walls, difficult, blocked: pcs, occupied: [...allies, ...hazards] });
   const wall = new Set(walls.map(([x, y]) => spotKey(x, y)));
   const squares = [...options].map(([at, feet]) => ({ spot: at.split(",").map(Number), feet }));
   if (ranged) {
@@ -3015,6 +3030,20 @@ export function enemyStep({ tokens = {}, terrain = {}, key, target, speed = 30, 
     .filter(entry => entry.left < here).sort((a, b) => a.left - b.left || a.feet - b.feet)[0];
   return closer ? { to: closer.spot, feet: closer.feet } : null;
 }
+// Whether an enemy can strike this target on this turn: after its step (see
+// enemyStep), a melee enemy stands beside them and a ranged one has a clear
+// shot. Picks targets the enemy can actually reach (Dec 15: no more walking
+// past one hero to swing at another across the room).
+export function canStrike({ tokens = {}, terrain = {}, key, target, speed = 30, ranged = false } = {}) {
+  const start = tokens[key];
+  const goal = tokens[target];
+  if (!start || !goal) return false;
+  const step = enemyStep({ tokens, terrain, key, target, speed, ranged });
+  const spot = step?.to ?? start;
+  if (!ranged) return mapFeet(spot, goal) <= 5;
+  const wall = new Set((terrain.walls ?? []).map(([x, y]) => spotKey(x, y)));
+  return lineOfSight(spot, goal, wall);
+}
 // The map as the AI DM reads it in TABLE STATE: a small grid (# wall, ~
 // difficult, digits the party, letters the enemies) and who is where, with
 // each enemy's distance to the nearest character and whether it can see them.
@@ -3024,6 +3053,7 @@ export function mapLines({ tokens = {}, terrain = {}, pieces = [] } = {}) {
   if (!shown.length) return "";
   const wall = new Set((terrain.walls ?? []).map(([x, y]) => spotKey(x, y)));
   const slow = new Set((terrain.difficult ?? []).map(([x, y]) => spotKey(x, y)));
+  const hazards = cleanHazards(terrain.hazards);
   const marks = new Map();
   let pc = 0, en = 0;
   for (const piece of shown) {
@@ -3034,32 +3064,43 @@ export function mapLines({ tokens = {}, terrain = {}, pieces = [] } = {}) {
   const rows = ["   " + Array.from({ length: MAP_COLS }, (_, x) => String.fromCharCode(65 + x)).join("")];
   for (let y = 0; y < MAP_ROWS; y++) {
     let line = String(y + 1).padStart(2) + " ";
-    for (let x = 0; x < MAP_COLS; x++) line += at.get(spotKey(x, y)) ?? (wall.has(spotKey(x, y)) ? "#" : slow.has(spotKey(x, y)) ? "~" : ".");
+    for (let x = 0; x < MAP_COLS; x++) line += at.get(spotKey(x, y)) ?? (wall.has(spotKey(x, y)) ? "#" : hazardAt(hazards, x, y) ? "!" : slow.has(spotKey(x, y)) ? "~" : ".");
     rows.push(line);
   }
   const party = shown.filter(piece => piece.key.startsWith("pc:") && !piece.down);
   const who = shown.map(piece => {
     const spot = tokens[piece.key];
-    let line = marks.get(piece.key) + " " + piece.name + " " + squareName(spot) + (piece.down ? " (down)" : "");
+    const hazard = hazardAt(hazards, spot[0], spot[1]);
+    let line = marks.get(piece.key) + " " + piece.name + " " + squareName(spot) + (piece.down ? " (down)" : "") + (hazard ? " (standing in " + hazard + ")" : "");
     if (piece.key.startsWith("en:") && !piece.down && party.length) {
       const near = party.map(other => ({ other, feet: mapFeet(spot, tokens[other.key]) })).sort((a, b) => a.feet - b.feet)[0];
       line += ": " + near.feet + " ft from " + String(near.other.name).replace(/^The /, "") + (lineOfSight(spot, tokens[near.other.key], wall) ? "" : ", no line of sight");
     }
     return line;
   });
-  return ["BATTLE MAP (5-ft squares; columns A-L, rows 1-8; # wall, ~ difficult; digits the party, letters enemies):", ...rows, ...who].join("\n");
+  const kinds = HAZARD_KINDS.map(kind => [kind, hazards.filter(spot => spot[2] === kind)]).filter(([, spots]) => spots.length);
+  const hazardLine = kinds.length ? ["HAZARDS: " + kinds.map(([kind, spots]) => kind + " " + spots.map(squareName).join(" ")).join("; ")] : [];
+  return ["BATTLE MAP (5-ft squares; columns A-L, rows 1-8; # wall, ~ difficult, ! hazard; digits the party, letters enemies):", ...rows, ...hazardLine, ...who].join("\n");
 }
 // The AI DM's map changes, one short line in its updates: "move Goblin 1 to
 // C4; wall F2 F3; difficult D5; clear E4". Anything it can't read is left
 // out. Returns { moves: [{ name, to }], walls, difficult, clear }.
 export function readMapChanges(text) {
-  const out = { moves: [], walls: [], difficult: [], clear: [] };
+  const out = { moves: [], walls: [], difficult: [], clear: [], hazards: [] };
   for (const part of String(text ?? "").split(/[;\n]/).slice(0, 20)) {
     const line = part.trim();
     const move = line.match(/^move\s+(.{1,60}?)\s+to\s+([A-La-l]\s*[1-8])$/i);
     if (move) {
       const to = parseSquare(move[2]);
       if (to && out.moves.length < 8) out.moves.push({ name: move[1].trim(), to });
+      continue;
+    }
+    const hazard = line.match(/^(fire|acid|poison|spikes)\s+(.+)$/i);
+    if (hazard) {
+      for (const word of hazard[2].split(/[\s,]+/)) {
+        const spot = parseSquare(word);
+        if (spot && out.hazards.length < 12) out.hazards.push([...spot, hazard[1].toLowerCase()]);
+      }
       continue;
     }
     const paint = line.match(/^(wall|walls|difficult|clear)\s+(.+)$/i);
@@ -3072,7 +3113,7 @@ export function readMapChanges(text) {
   }
   return out;
 }
-export const mapChangesEmpty = changes => !changes || (!changes.moves?.length && !changes.walls?.length && !changes.difficult?.length && !changes.clear?.length);
+export const mapChangesEmpty = changes => !changes || (!changes.moves?.length && !changes.walls?.length && !changes.difficult?.length && !changes.clear?.length && !changes.hazards?.length);
 // What the DM's changes do on this map: enemy moves only (never a character,
 // never into a wall or onto someone), and new ground only over an empty map or
 // one the AI drew (never a layout the host painted). Squares with someone on
@@ -3084,16 +3125,22 @@ export function mapChangePlan({ tokens = {}, terrain = {}, enemies = [] } = {}, 
   const moves = [];
   const wallAt = (x, y, list) => list.some(spot => spot[0] === x && spot[1] === y);
   let next = null;
-  const paint = changes && (changes.walls?.length || changes.difficult?.length || changes.clear?.length);
+  const clear = changes?.clear ?? [];
+  const keep = list => list.filter(([x, y]) => !wallAt(x, y, clear));
+  const paint = changes && (changes.walls?.length || changes.difficult?.length || clear.length);
+  let ground = { walls: now.walls, difficult: now.difficult, ai: now.ai };
   if (paint && (now.ai || (!now.walls.length && !now.difficult.length))) {
-    const clear = changes.clear ?? [];
-    const keep = list => list.filter(([x, y]) => !wallAt(x, y, clear));
     const free = ([x, y]) => !tokenAt(placed, x, y);
     const walls = [...keep(now.walls), ...(changes.walls ?? []).filter(free)];
     const difficult = [...keep(now.difficult).filter(([x, y]) => !wallAt(x, y, walls)), ...(changes.difficult ?? []).filter(([x, y]) => !wallAt(x, y, walls))];
-    next = cleanTerrain({ ...now, walls, difficult, ai: true });
-    if (JSON.stringify(next) === JSON.stringify(now)) next = null;
+    ground = { walls, difficult, ai: true };
   }
+  // Hazards come and go on any map (fire spreads through the host's room
+  // too), never on a wall; a new one on a square replaces the old.
+  const fresh = (changes?.hazards ?? []).filter(([x, y]) => !wallAt(x, y, ground.walls));
+  const hazards = [...keep(now.hazards).filter(([x, y]) => !wallAt(x, y, ground.walls) && !fresh.some(spot => spot[0] === x && spot[1] === y)), ...fresh];
+  next = cleanTerrain({ ...now, ...ground, hazards });
+  if (JSON.stringify(next) === JSON.stringify(now)) next = null;
   const walls = (next ?? now).walls;
   for (const { name, to } of changes?.moves ?? []) {
     const foe = enemies.find(enemy => String(enemy.name).toLowerCase() === String(name).toLowerCase())

@@ -1099,6 +1099,13 @@ body.in-combat .card-link{display:block}
 .map-tray .chip.is-picked{outline:2px solid var(--gold)}
 .board-map{width:min(96vw,60vh);max-width:none;margin:6px auto 4px;flex:0 0 auto}
 .board-map .map-token{font-size:clamp(.7rem,1.6vw,1.2rem)}
+.board-map{position:relative}
+.map-trails{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;animation:trail-fade 4s ease-out forwards}
+.map-trail{stroke-width:3;stroke-linecap:round;stroke-dasharray:2 7;fill:none}
+.map-trail.is-en{stroke:rgba(255,110,90,.9)}
+.map-trail.is-pc{stroke:rgba(140,230,150,.9)}
+@keyframes trail-fade{0%,60%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.map-trails{display:none}}
 
 /* Encounter difficulty (DM tab). */
 .enc-difficulty{margin:6px 0 0;font-size:.9rem}
@@ -1118,6 +1125,15 @@ body.in-combat .card-link{display:block}
 .map-cell.is-fog-dm::after{background:rgba(5,5,8,.4);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
 .map-cell.is-wall{background:repeating-linear-gradient(45deg,#5b5b66 0 4px,#33333b 4px 8px)!important;border-color:#6b6b77}
 .map-cell.is-difficult::before{content:"";position:absolute;inset:0;background:radial-gradient(circle,rgba(201,162,39,.45) 1.5px,transparent 2px) 0 0/8px 8px;pointer-events:none}
+.map-cell.is-hazard{box-shadow:inset 0 0 0 2px rgba(220,90,40,.55)}
+.map-cell.is-hazard.is-hazard-fire{background:radial-gradient(circle at 50% 70%,rgba(255,120,30,.45),rgba(160,30,10,.25) 70%)}
+.map-cell.is-hazard.is-hazard-acid{background:radial-gradient(circle,rgba(120,220,60,.4),rgba(40,110,20,.2) 70%);box-shadow:inset 0 0 0 2px rgba(120,220,60,.55)}
+.map-cell.is-hazard.is-hazard-poison{background:radial-gradient(circle,rgba(150,70,200,.4),rgba(60,20,90,.2) 70%);box-shadow:inset 0 0 0 2px rgba(170,90,220,.55)}
+.map-cell.is-hazard.is-hazard-spikes{background:repeating-linear-gradient(45deg,rgba(180,180,190,.22) 0 3px,transparent 3px 7px);box-shadow:inset 0 0 0 2px rgba(200,200,210,.5)}
+.map-hazard{position:absolute;top:1px;right:2px;font-size:.62em;line-height:1;pointer-events:none}
+.map-cell.is-hazard-fire .map-hazard{animation:hazard-flicker 1.6s ease-in-out infinite}
+@keyframes hazard-flicker{50%{opacity:.55;transform:scale(.9)}}
+@media (prefers-reduced-motion:reduce){.map-cell.is-hazard-fire .map-hazard{animation:none}}
 .map-cell.is-reach{box-shadow:inset 0 0 0 2px var(--green);background:var(--green-dim)}
 .map-cell.is-dash{box-shadow:inset 0 0 0 1px var(--green)}
 .map-cell.is-area{background:rgba(229,57,53,.35)!important;border-color:var(--red)}
