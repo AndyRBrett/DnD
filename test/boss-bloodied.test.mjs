@@ -31,11 +31,21 @@ test("only bosses, only bloodied, and no attribution without an applied hit", ()
   assert.equal(shows[0].say, "Ogre Chief 2 is bloodied!");
 });
 
+test("a manual HP drop never credits an old hit", () => {
+  const old = hit("Mira", "🎯 hit Grax for 8 damage");
+  const t = 500000;
+  const shows = bossBloodied([foe("g", "Grax", "bloodied")], new Set(), [old], ["Grax"], new Map([[String(old.id), t - 60000]]), t);
+  assert.equal(shows[0].role, "The tide is turning");
+  assert.equal(shows[0].say, "Grax is bloodied!");
+  const fresh = bossBloodied([foe("g", "Grax", "bloodied")], new Set(), [old], ["Grax"], new Map([[String(old.id), t - 1500]]), t);
+  assert.equal(fresh[0].role, "Drawn by Mira · 8 damage");
+});
+
 test("the TV notes who was already hurt on a fresh load, and styles it text only", () => {
   const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
   assert.match(app, /board\.blood = new Set\(foes\.filter\(enemy => enemy\?\.status && enemy\.status !== "ok"\)\.map\(enemy => enemy\.id\)\);/);
-  assert.match(app, /for \(const show of ended \? \[\] : bossBloodied\(foes, board\.blood, state\.actions \?\? \[\], bosses, board\.applied\)\) boardShow\(\{ type: "hero", \.\.\.show \}\);/);
+  assert.match(app, /for \(const show of ended \? \[\] : bossBloodied\(foes, board\.blood, state\.actions \?\? \[\], bosses, board\.appliedAt, now\)\) boardShow\(\{ type: "hero", \.\.\.show \}\);/);
   assert.match(app, /classList\.toggle\("is-blood", item\.variant === "blood"\)/);
   assert.match(css, /prefers-reduced-motion:reduce\)\{[^{}]*\.board-hero\.is-blood \.hero-emblem\{animation:none\}/);
 });
