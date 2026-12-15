@@ -1373,13 +1373,15 @@ export function levelUpShow(member, post) {
 // When a boss (one the DM gave a walkout) or the last enemy standing goes
 // down, the TV plays it on the hero card: who landed the final blow and for
 // how much, from a "🎯 hit <enemy> for N damage" post the DM applied (a
-// pending or dismissed report never counts). The TV notes when it first saw
-// each hit applied; only one applied in the last few seconds gets the credit,
-// the most recent first, so a manual HP change never credits an old hit.
+// pending or dismissed report never counts). Only a hit that itself knocked
+// the enemy out gets the credit (the DM's screen marks it 💀 when it applies
+// it), so a manual HP change never credits a hit that didn't do it. The TV
+// also notes when it first saw each hit applied and credits only one applied
+// in the last few seconds, the most recent first.
 // Ordinary foes going down mid-fight don't interrupt the board. No Claude call.
 const foeKey = name => String(name ?? "").trim().toLowerCase().replace(/^the\s+/, "").replace(/\s+\d+$/, "");
 const foeName = name => String(name ?? "").trim().toLowerCase().replace(/^the\s+/, "");
-const APPLIED = / · ✓ DM applied$/u;
+const APPLIED = / · ✓ DM applied(?: (🩸|💀))?$/u;
 export const BLOW_WINDOW_MS = 10000;
 export function newlyDown(enemies, seen) {
   return (Array.isArray(enemies) ? enemies : []).filter(enemy => enemy?.status === "down" && enemy.id != null && !seen.has(enemy.id));
@@ -1394,13 +1396,16 @@ export function noteApplied(seen, actions, at) {
   for (const id of appliedHits(actions)) if (!seen.has(id)) seen.set(id, at);
   return seen;
 }
-export function finalBlow(name, actions, seen = null, now = Date.now()) {
+// need: the mark the hit must carry, "💀" (it knocked the enemy out) or "🩸"
+// (it took the enemy past half its hit points).
+export function finalBlow(name, actions, seen = null, now = Date.now(), need = "💀") {
   const want = foeName(name);
   const list = Array.isArray(actions) ? actions : [];
   let best = null, bestAt = -Infinity;
   for (let at = list.length - 1; at >= 0; at--) {
     const text = String(list[at]?.text ?? "");
-    if (!APPLIED.test(text)) continue;
+    const mark = text.match(APPLIED);
+    if (!mark || mark[1] !== need) continue;
     const hit = parseHitReport(text);
     if (!hit || foeName(hit.enemy) !== want) continue;
     const blow = { who: String(list[at].name ?? ""), amount: hit.amount, crit: hit.crit };
@@ -1443,7 +1448,8 @@ export function finishingBlows(enemies, seen, actions, bosses = [], appliedSeen 
 // ── 🩸 A boss bloodied on the TV ──────────────────────────────────────────
 // The first time a boss (one the DM gave a walkout) drops to half its hit
 // points, the TV marks the turn of the fight on the hero card, naming whose
-// applied hit drew the blood. Only bosses, once each, and never one that went
+// applied hit drew the blood (only a hit that itself crossed half, marked 🩸).
+// Only bosses, once each, and never one that went
 // straight from healthy to down (the finishing blow plays that). No Claude call.
 export function bossBloodied(enemies, seen, actions, bosses = [], appliedSeen = null, now = Date.now()) {
   const bossKeys = new Set((bosses ?? []).map(foeKey).filter(Boolean));
@@ -1452,7 +1458,7 @@ export function bossBloodied(enemies, seen, actions, bosses = [], appliedSeen = 
     .filter(enemy => enemy?.status === "bloodied" && enemy.id != null && !seen.has(enemy.id) && bossKeys.has(foeKey(enemy.name)))
     .slice(-1)
     .map(enemy => {
-      const blow = finalBlow(enemy.name, actions, appliedSeen, now);
+      const blow = finalBlow(enemy.name, actions, appliedSeen, now, "🩸");
       const who = blow ? short(blow.who) : "";
       return {
         kicker: "Bloodied!",
