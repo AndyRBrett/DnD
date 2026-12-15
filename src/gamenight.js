@@ -1340,3 +1340,31 @@ export function heroEntrance(member, { title = "", hall = null } = {}) {
     say: "Now entering: " + short(name) + "!"
   };
 }
+
+// ── ⬆️ Level up on the TV ─────────────────────────────────────────────────
+// When the host applies a level-up, the table's feed gets "⬆️ reaches level
+// N: what changed; …". The TV plays it on the roll call's hero card, with the
+// new level in the emblem and what changed under the name. No Claude call.
+export function parseLevelUp(text) {
+  const match = String(text ?? "").trim().match(/^⬆️ reaches level (\d{1,2})(?::\s*([\s\S]+))?$/u);
+  if (!match) return null;
+  const level = Number(match[1]);
+  if (!(level >= 2 && level <= 20)) return null;
+  const changes = String(match[2] ?? "").split(/;\s*/).map(part => part.trim()).filter(Boolean).slice(0, 3);
+  return { level, changes };
+}
+export function levelUpShow(member, post) {
+  const name = String(member?.name ?? "").trim();
+  if (!name || !post) return null;
+  const role = String(member?.role ?? "").split(" · ").map(part => part.trim()).filter(Boolean).slice(0, 3).join(" · ");
+  return {
+    kicker: "Level up!",
+    icon: "⬆️",
+    variant: "level",
+    name,
+    initials: String(post.level),
+    role: role || "Level " + post.level,
+    lines: post.changes.length ? post.changes : ["Now level " + post.level],
+    say: short(name) + " reaches level " + post.level + "!"
+  };
+}
