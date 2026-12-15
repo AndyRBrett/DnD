@@ -3,10 +3,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { newlyDown, finalBlow, finishingBlows } from "../src/gamenight.js";
+import { newlyDown, finalBlow, finishingBlows, appliedHits, terminalFoes } from "../src/gamenight.js";
 
 const foe = (id, name, status) => ({ id, name, status });
-const hit = (name, text) => ({ name, text });
+let nextId = 1;
+const hit = (name, text, how = "applied") => ({ id: nextId++, name, text: text + (how ? " · ✓ DM " + how : "") });
 
 test("only enemies newly down", () => {
   const seen = new Set(["a"]);
@@ -59,10 +60,46 @@ test("the TV plays it from the fight's own state, text only, never on a fresh lo
   const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
   assert.match(app, /if \(!board\.down \|\| first \|\| !board\.combat\) board\.down = new Set\(newlyDown\(foes, new Set\(\)\)\.map\(enemy => enemy\.id\)\);/);
-  assert.match(app, /for \(const show of ended \? \[\] : finishingBlows\(foes, board\.down, state\.actions \?\? \[\], bosses\)\) boardShow\(\{ type: "hero", \.\.\.show \}\);/);
+  assert.match(app, /for \(const show of ended \? \[\] : finishingBlows\(foes, board\.down, state\.actions \?\? \[\], fightBosses\(\), board\.applied\)\) boardShow\(\{ type: "hero", \.\.\.show \}\);/);
+  assert.match(app, /const last = terminalFoes\(board\.foes, state\.actions \?\? \[\], board\.applied\);/);
+  assert.match(app, /last\.every\(enemy => enemy\.status === "down"\)/);
   assert.match(app, /filter\(scene => !sceneAudience\(scene\.text\)\)\.map\(scene => parseBoss\(sceneText\(scene\)\)\?\.name\)/);
   const show = app.slice(app.indexOf("function showHero("), app.indexOf("function showCredits("));
   assert.ok(!/innerHTML/.test(show));
   assert.match(show, /classList\.toggle\("is-down", item\.variant === "down"\)/);
   assert.match(css, /\.board-hero\.is-down \.hero-emblem\{animation:none\}/);
+});
+
+test("only a hit the DM applied counts, never a pending or dismissed report", () => {
+  const actions = [hit("Mira", "🎯 hit Ogre for 9 damage"), hit("Roan", "🎯 hit Ogre for 20 damage", "dismissed"), hit("Kael", "🎯 hit Ogre for 5 damage", null)];
+  assert.deepEqual(finalBlow("Ogre", actions), { who: "Mira", amount: 9, crit: false });
+  assert.equal(finalBlow("Ogre", [hit("Kael", "🎯 hit Ogre for 5 damage", null)]), null);
+  assert.deepEqual([...appliedHits(actions)], [String(actions[0].id)]);
+});
+
+test("the hit applied since the TV's last look gets the credit", () => {
+  const older = hit("Mira", "🎯 hit Ogre for 9 damage");
+  const newer = hit("Roan", "🎯 hit Ogre for 6 damage");
+  const actions = [older, newer];
+  // The DM applied Roan's newer report first, then Mira's killing hit.
+  assert.equal(finalBlow("Ogre", actions, new Set([String(newer.id)])).who, "Mira");
+  assert.equal(finalBlow("Ogre", actions, new Set([String(older.id), String(newer.id)])).who, "Roan");
+  const shows = finishingBlows([foe("o", "Ogre", "down")], new Set(), actions, [], new Set([String(newer.id)]));
+  assert.equal(shows[0].role, "Final blow: Mira · 9 damage");
+});
+
+test("combat ended before the TV saw the last enemy fall still plays the victory", () => {
+  const earlier = hit("Roan", "🎯 hit Orc 1 for 8 damage");
+  const killing = hit("Mira", "🎯 hit Orc 2 for 7 damage");
+  const before = appliedHits([earlier]);
+  const last = terminalFoes([foe("o", "Orc 1", "down"), foe("p", "Orc 2", "ok")], [earlier, killing], before);
+  assert.deepEqual(last.map(e => e.status), ["down", "down"]);
+  const shows = finishingBlows(last, new Set(["o"]), [earlier, killing], [], before);
+  assert.equal(shows.length, 1);
+  assert.equal(shows[0].kicker, "Victory!");
+  assert.equal(shows[0].role, "Final blow: Mira · 7 damage");
+  // Ended with an enemy still up and no new hit on it: nothing to play.
+  assert.deepEqual(terminalFoes([foe("p", "Orc 2", "ok")], [earlier], before).map(e => e.status), ["ok"]);
+  // A pending report since the last look doesn't count as a kill.
+  assert.deepEqual(terminalFoes([foe("p", "Orc 2", "ok")], [hit("Mira", "🎯 hit Orc 2 for 7 damage", null)], before).map(e => e.status), ["ok"]);
 });
