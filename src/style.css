@@ -1491,8 +1491,12 @@ body.board-dying-on .board-stage,body.board-dying-on .board-moments{filter:satur
 .board-hero.is-blood{background:radial-gradient(ellipse at 50% 30%,color-mix(in srgb,var(--red) 22%,#0b0606),#000 80%)}
 .board-hero.is-blood .hero-kicker{color:var(--red)}
 .board-hero.is-blood .hero-emblem{border-color:var(--red);background:radial-gradient(circle at 50% 30%,color-mix(in srgb,var(--red) 25%,#1c0606),#080404);animation:blood-drip 1s ease-out .2s both}
+.board-hero.is-crest .hero-emblem{border:0;background:none;box-shadow:none;filter:drop-shadow(0 0 40px color-mix(in srgb,var(--gold) 45%,transparent))}
+.hero-crest{display:block;width:100%;height:100%;object-fit:contain}
+.hero-sweep{position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover;mix-blend-mode:screen;pointer-events:none}
 @keyframes blood-drip{0%{transform:translateY(-40%);opacity:0;filter:blur(4px)}60%{transform:translateY(6%);opacity:1;filter:none}to{transform:none}}
 @media (prefers-reduced-motion:reduce){.board-hero,.hero-emblem,.hero-name,.hero-role,.hero-lines,.board-hero.is-level::before,.board-hero.is-level .hero-emblem,.board-hero.is-down .hero-emblem,.board-hero.is-blood .hero-emblem{animation:none}}
+@media (prefers-reduced-motion:reduce){.hero-sweep{display:none}}
 /* End credits: film credits roll up the TV and "To be continued…" holds. */
 .board-credits{position:absolute;inset:0;z-index:11;overflow:hidden;background:#000;animation:cine-rise .8s ease-out both}
 .board-credits::before,.board-credits::after{content:"";position:absolute;left:0;right:0;height:16vh;z-index:1;pointer-events:none}

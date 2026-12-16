@@ -10975,14 +10975,66 @@ function showHero(item) {
   $("board-hero").classList.toggle("is-level", item.variant === "level");
   $("board-hero").classList.toggle("is-down", item.variant === "down");
   $("board-hero").classList.toggle("is-blood", item.variant === "blood");
+  $("board-hero").classList.toggle("is-crest", Boolean(item.crest));
   $("board-hero-kicker").textContent = (item.icon ?? "⚔️") + " " + item.kicker;
-  $("board-hero-emblem").textContent = item.initials;
+  const emblem = $("board-hero-emblem");
+  emblem.textContent = item.initials;
+  // A roll-call entrance shows Dot's crest for the hero's class (the
+  // initials if it can't load); the name stays text below it.
+  if (item.crest) {
+    const crest = new Image();
+    crest.className = "hero-crest";
+    crest.alt = "";
+    crest.onerror = () => { if (board.show === item) { $("board-hero").classList.remove("is-crest"); emblem.textContent = item.initials; } };
+    crest.src = "art/crests/" + encodeURIComponent(item.crest) + ".svg";
+    emblem.replaceChildren(crest);
+  }
   $("board-hero-name").textContent = item.name;
   $("board-hero-role").textContent = item.role;
   $("board-hero-role").hidden = !item.role;
   renderInto($("board-hero-lines"), item.lines.map(line => element("li", "", line)));
-  if (boardSoundOn()) boom();
+  heroSweep(item);
+  if (boardSoundOn() && !(item.crest && rollCallSting(item))) boom();
   setTimeout(() => { if (board.show === item) showSay(item.say); }, 900);
+}
+// Dot's gold sword sweep over a roll-call entrance (2.5 seconds, decorative).
+// None under Reduce Motion, where the still crest stands alone. Screen-blended,
+// so a browser that drops the video's transparency shows no black box.
+function heroSweep(item) {
+  const sweep = $("board-hero-sweep");
+  sweep.onended = null;
+  sweep.pause();
+  sweep.hidden = true;
+  if (!item.crest || matchMedia("(prefers-reduced-motion: reduce)").matches || !sweep.canPlayType('video/webm; codecs="vp9"')) return;
+  if (!sweep.getAttribute("src")) sweep.src = "art/roll-call-sweep.webm";
+  sweep.currentTime = 0;
+  sweep.hidden = false;
+  sweep.onended = () => { sweep.hidden = true; };
+  sweep.play().catch(() => { sweep.hidden = true; });
+}
+// Dot's entrance sting, once per entrance: only with the TV's sound on and
+// audio already unlocked by a tap (it never plays on a fresh load, which
+// shows no entrances). False when it can't play, so the usual boom plays.
+let stingBuffer = null;
+function rollCallSting(item) {
+  const ctx = audioContext();
+  if (!ctx || ctx.state !== "running") return false;
+  const play = buffer => {
+    if (board.show !== item) return;
+    const source = ctx.createBufferSource();
+    const level = ctx.createGain();
+    level.gain.value = 0.8;
+    source.buffer = buffer;
+    source.connect(level).connect(ctx.destination);
+    source.start();
+  };
+  if (stingBuffer) { play(stingBuffer); return true; }
+  fetch("art/roll-call-sting.mp3")
+    .then(response => response.ok ? response.arrayBuffer() : Promise.reject(new Error("no sting")))
+    .then(data => ctx.decodeAudioData(data))
+    .then(buffer => { stingBuffer = buffer; play(buffer); })
+    .catch(() => { if (board.show === item) boom(); });
+  return true;
 }
 // The end credits: the night's cast and moments roll up the screen like a
 // film's, then "To be continued…" holds. Text only.

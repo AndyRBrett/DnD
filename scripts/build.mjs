@@ -17,7 +17,8 @@ const worker = await readFile("src/worker.js", "utf8");
 // The web fonts and home-screen icons (base64; the worker decodes them when served).
 const binary = async (folder, extension) => (await readdir("src/" + folder)).filter(name => name.endsWith(extension))
   .map(async name => [folder + "/" + name, (await readFile("src/" + folder + "/" + name)).toString("base64")]);
-const fonts = Object.fromEntries(await Promise.all([...await binary("fonts", ".woff2"), ...await binary("icons", ".png"), ...await binary("art", ".webp")]));
+const fonts = Object.fromEntries(await Promise.all([...await binary("fonts", ".woff2"), ...await binary("icons", ".png"), ...await binary("art", ".webp"),
+  ...await binary("art", ".webm"), ...await binary("art", ".mp3"), ...await binary("art/crests", ".svg")]));
 await writeFile("dist/server/index.js", "const assets = " + JSON.stringify(assets) + ";\nconst fonts = " + JSON.stringify(fonts) + ";\n" + shared + "\n" + worker);
 try {
   await copyFile(".openai/hosting.json", "dist/.openai/hosting.json");
