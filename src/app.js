@@ -12,7 +12,7 @@ const PRACTICE_MARK = "PRACTICE TABLE";
 import { backend, storage } from "./backend.js";
 import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan, seasonalStory, withSeasonalStory } from "./gamenight.js";
 import { seatsFor, firstMoves, fightRecap } from "./gamenight.js";
-import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound, mapPiecesOf, enemyMove, turnMapPlan, inReach, enemyFlee, coverOn, withCover, FIGHT_OVER } from "./autopilot.js";
+import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound, mapPiecesOf, enemyMove, turnMapPlan, inReach, enemyFlee, coverOn, withCover, strikeFrom, strikesFromAfar, noStrikeLine, FIGHT_OVER } from "./autopilot.js";
 import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
@@ -10417,6 +10417,18 @@ function enemyCard(enemy) {
       // walls, through difficult terrain at double cost), and its zone follows.
       const step = state?.combat && !mapMissing ? enemyMove({ tokens: visibleTokens(), terrain: mapTerrain }, state, enemies, latest, index) : null;
       if (step) moveToken(step.key, step.to);
+      // From where it ends up it has to stand beside a melee target, or see a
+      // ranged one past the walls; otherwise no roll this turn (the DM can
+      // move it by hand and tap again to overrule).
+      const ranged = strikesFromAfar(latest);
+      if (state?.combat && !mapMissing && !strikeFrom(mapTokens["en:" + enemy.id], mapTokens["pc:" + partyName(index)], mapTerrain.walls ?? [], ranged)) {
+        setTurnTaken(enemy.id, latest.spent ?? [], Number(state.combat.round) || 1);
+        const line = noStrikeLine(latest, who, ranged) + moraleNote + (step ? " · " + step.note : "") + ".";
+        tellTable(index, line);
+        result.replaceChildren(element("strong", "verdict", line));
+        result.hidden = false;
+        return;
+      }
       // Cover from walls, from where it ends up (its swings use the same).
       const covered = state?.combat && !mapMissing ? coverWord(coverOn({ tokens: mapTokens, terrain: mapTerrain }, "en:" + enemy.id, "pc:" + partyName(index))) : "";
       const auto = { rolls: [], damage: 0, open: false };
