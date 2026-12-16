@@ -10964,11 +10964,44 @@ function showReport(item) {
     row.append(element("b", "", (bar.mvp ? "👑 " : "") + bar.name), fill, element("em", "", bar.dealt + (bar.crits ? " · " + bar.crits + "💥" : "")));
     return row;
   }));
+  // Dot's art (Dec 16): the victory crest behind the title, only for a won
+  // fight; the MVP crown glints (a still crown under Reduce Motion or where
+  // the WebM can't play). Media that fails to load just stays hidden.
+  const won = item.title === "Victory";
+  const crest = $("board-report-crest");
+  crest.hidden = !won;
+  crest.onerror = () => { crest.hidden = true; };
+  if (won && !crest.getAttribute("src")) crest.src = "art/battle-report/victory-crest.svg";
+  reportCrown(item);
   $("board-report-mvp").hidden = !item.mvp;
   $("board-report-mvp").textContent = item.mvp ? "🌟 Fight MVP: " + item.mvp.name + (item.mvp.why ? " (" + item.mvp.why + ")" : "") : "";
   renderInto($("board-report-lines"), item.lines.map(line => element("li", "", line)));
-  if (boardSoundOn()) SOUNDS.gold();
+  // A won fight gets Dot's four-second victory sting (sound on and audio
+  // already unlocked; else the usual chime). A retreat or truce never does.
+  if (boardSoundOn() && !(won && playSting("art/battle-report/victory-sting.mp3", item, 0.8, SOUNDS.gold))) SOUNDS.gold();
   setTimeout(() => { if (board.show === item) showSay(item.say); }, 1500);
+}
+function reportCrown(item) {
+  const crown = $("board-report-crown");
+  crown.replaceChildren();
+  crown.hidden = !item.mvp;
+  if (!item.mvp) return;
+  const still = () => {
+    const image = new Image();
+    image.alt = "";
+    image.onerror = () => { crown.hidden = true; };
+    image.src = "art/battle-report/mvp-crown-static.png";
+    crown.replaceChildren(image);
+  };
+  const probe = document.createElement("video");
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !probe.canPlayType('video/webm; codecs="vp9"')) { still(); return; }
+  Object.assign(probe, { muted: true, playsInline: true, autoplay: true, loop: false, src: "art/battle-report/mvp-crown-loop.webm" });
+  probe.setAttribute("aria-hidden", "true");
+  probe.onerror = () => { if (board.show === item) still(); };
+  probe.onended = () => { if (board.show === item) still(); };
+  crown.replaceChildren(probe);
+  // The glint plays as the MVP line rises (see .report-mvp's delay).
+  setTimeout(() => { if (board.show === item) probe.play().catch(() => still()); }, 1800);
 }
 // A hero's entrance: their emblem, name and class, then what they're known for.
 function showHero(item) {
@@ -11015,25 +11048,31 @@ function heroSweep(item) {
 // Dot's entrance sting, once per entrance: only with the TV's sound on and
 // audio already unlocked by a tap (it never plays on a fresh load, which
 // shows no entrances). False when it can't play, so the usual boom plays.
-let stingBuffer = null;
 function rollCallSting(item) {
+  return playSting("art/roll-call-sting.mp3", item, 0.8);
+}
+// A short sting from art/: only while its show is up, with the TV's audio
+// already unlocked (false when it can't play, so the caller's own sound plays).
+// Each file is fetched and decoded once.
+const stingBuffers = new Map();
+function playSting(url, item, gain = 0.8, fallback = boom) {
   const ctx = audioContext();
   if (!ctx || ctx.state !== "running") return false;
   const play = buffer => {
     if (board.show !== item) return;
     const source = ctx.createBufferSource();
     const level = ctx.createGain();
-    level.gain.value = 0.8;
+    level.gain.value = gain;
     source.buffer = buffer;
     source.connect(level).connect(ctx.destination);
     source.start();
   };
-  if (stingBuffer) { play(stingBuffer); return true; }
-  fetch("art/roll-call-sting.mp3")
+  if (stingBuffers.has(url)) { play(stingBuffers.get(url)); return true; }
+  fetch(url)
     .then(response => response.ok ? response.arrayBuffer() : Promise.reject(new Error("no sting")))
     .then(data => ctx.decodeAudioData(data))
-    .then(buffer => { stingBuffer = buffer; play(buffer); })
-    .catch(() => { if (board.show === item) boom(); });
+    .then(buffer => { stingBuffers.set(url, buffer); play(buffer); })
+    .catch(() => { if (board.show === item) fallback(); });
   return true;
 }
 // The end credits: the night's cast and moments roll up the screen like a
