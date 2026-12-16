@@ -1326,6 +1326,14 @@ export function rollCallNew(seen, here, size) {
   }
   return out;
 }
+// Dot's class crests (src/art/crests/<class>.svg): the first class named in
+// the character's role ("Elf Wizard 7", "Fighter 3 / Rogue 2"), or the
+// adventurer crest when it names none we know.
+export const CREST_CLASSES = ["artificer", "barbarian", "bard", "cleric", "druid", "fighter", "monk", "paladin", "ranger", "rogue", "sorcerer", "warlock", "wizard"];
+export function crestFor(member) {
+  const words = String(member?.role ?? "").toLowerCase().match(/[a-z]+/g) ?? [];
+  return words.find(word => CREST_CLASSES.includes(word)) ?? "adventurer";
+}
 export function heroEntrance(member, { title = "", hall = null } = {}) {
   const lines = heroCardLines(member, { title, hall });
   if (!lines.length) return null;
@@ -1337,6 +1345,7 @@ export function heroEntrance(member, { title = "", hall = null } = {}) {
     initials: (words.length > 1 ? words[0][0] + words.at(-1)[0] : (words[0] ?? "?").slice(0, 2)).toUpperCase(),
     role: lines.find(line => line.kind === "where")?.text ?? "",
     lines: lines.filter(line => line.kind === "item" || line.kind === "story").slice(0, 4).map(line => line.text),
+    crest: crestFor(member),
     say: "Now entering: " + short(name) + "!"
   };
 }
