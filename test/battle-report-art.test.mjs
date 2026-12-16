@@ -31,6 +31,11 @@ test("the report shows the crest only for a victory, and the crown only with an 
   assert.match(show, /probe\.onerror = \(\) => \{ if \(board\.show === item\) still\(\); \};/);
   const css = await read("src/style.css");
   assert.match(css, /\.report-lines,\.report-crest,\.report-crown\{animation:none!important\}/);
+  // A 720p TV with five bars still fits: the crest is drawn behind the title,
+  // sized off it, and the crown is bounded by the screen's height.
+  assert.match(css, /\.report-crest\{position:absolute;[^}]*height:2\.2em;/);
+  assert.match(css, /\.report-banner\{position:relative;[^}]*font-size:clamp\(2\.4rem,6vw,6rem\);padding-block:\.45em\}/);
+  assert.match(css, /\.report-crown\{width:clamp\(3rem,min\(9vw,9vh\),9rem\)/);
 });
 
 test("stings share one player: only once unlocked, only while their show is up", async () => {
