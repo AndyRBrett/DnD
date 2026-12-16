@@ -3,7 +3,7 @@
 // the database has it. Pure functions only (no network, no storage), so the
 // app's tests run them and supabase/functions/dnd-advise/autopilot.js is a
 // copy (npm test checks).
-import { mapLines, zoneFromMap, withZone, enemyStep, canStrike, coverBonus, coverWord, enemyOut, moraleDue, moraleCheck, fleeStep, isFleeing, onMapEdge, FLEEING, FLED, MORALE_DC, enemyRanged, readMapChanges, mapChangePlan, mapChangesEmpty, cleanMap, squareName, twistLines, favorLines, FAVOR_MARK, strongholdUseLines, STRONGHOLD_MARK, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
+import { mapLines, zoneFromMap, withZone, enemyStep, canStrike, lineOfSight, mapFeet, coverBonus, coverWord, enemyOut, moraleDue, moraleCheck, fleeStep, isFleeing, onMapEdge, FLEEING, FLED, MORALE_DC, enemyRanged, readMapChanges, mapChangePlan, mapChangesEmpty, cleanMap, squareName, twistLines, favorLines, FAVOR_MARK, strongholdUseLines, STRONGHOLD_MARK, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
   mergeJournal, addressScene, tidyModelText, coinAmount, setGold, readInventory, createEnemies, rollInitiative,
   publicEnemies, combatOrder, isSittingOut, parseAttackAsk, attackVerdictText, parseHitReport, hitHandledText, hitMark,
   applyHp, enemySave, planTurn, isSaveSpell, swingCount, enemyAttackMode, storyConditions, attackOutcome, acRange,
@@ -207,6 +207,18 @@ export function enemyMove({ tokens = {}, terrain = {} } = {}, room, enemies, ene
   return { key: "en:" + enemy.id, to: step.to, feet: step.feet,
     note: "🗺️ moved " + step.feet + " ft to " + squareName(step.to) };
 }
+// After its step, can the enemy at spot strike the target at goal this turn?
+// A melee one has to stand beside them, a ranged one needs a line of sight
+// past the walls. Off the map (either square unknown) the map has no say.
+// Dot, Dec 14: an archer that couldn't walk to a clear shot still scored the
+// hit through a solid wall.
+export function strikeFrom(spot, goal, walls = [], ranged = false) {
+  if (!spot || !goal) return true;
+  if (mapFeet(spot, goal) <= 5) return true;
+  return Boolean(ranged) && lineOfSight(spot, goal, new Set((walls ?? []).map(([x, y]) => x + "," + y)));
+}
+// What its turn says instead of an attack when it can't strike from there.
+export const noStrikeLine = (enemy, who, ranged) => "🧱 " + enemy.name + (ranged ? " has no clear shot at " : " can't reach ") + who + " this turn";
 // The AI DM's battlemap line on this map: { moves: [[key, x, y]], terrain }
 // or null when it changes nothing.
 export function turnMapPlan({ tokens = {}, terrain = {} } = {}, enemies = [], battlemap = "") {

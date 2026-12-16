@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { canStrike, cleanTerrain, cleanHazards, hazardAt, hazardIcon, HAZARDS_MAX, enemyStep, mapLines, readMapChanges, mapChangePlan, mapChangesEmpty } from "../src/encounter.js";
-import { enemyTarget, inReach, turnMapPlan } from "../src/autopilot.js";
+import { enemyTarget, inReach, turnMapPlan, enemyMove, strikeFrom, noStrikeLine } from "../src/autopilot.js";
 import { aiDmSystem } from "../src/advice.js";
 
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
@@ -108,4 +108,32 @@ test("hazards: brush, drawing, storage and the TV's movement trails", async () =
   assert.match(worker, /hazards: terrain\.hazards \?\? \[\]/);
   assert.match(sql, /'hazards', coalesce\(p_terrain->'hazards', '\[\]'::jsonb\)/);
   assert.match(sql, /jsonb_typeof\(coalesce\(p_terrain->'hazards', '\[\]'::jsonb\)\) <> 'array'/);
+});
+
+// Dot, Dec 14: a solid wall across the grid, the archer on one side and the
+// hero on the other. It can't walk round to a clear shot, so it can't shoot.
+test("after its move an enemy strikes only from beside its target or with a clear shot", () => {
+  const walls = Array.from({ length: 8 }, (_, y) => [5, y]);
+  const tokens = { "pc:Arcturus": [1, 1], "pc:Seraphine": [1, 6], "en:2": [9, 1] };
+  const move = enemyMove({ tokens, terrain: { walls } }, room, [archer], archer, 0);
+  const spot = move ? move.to : tokens["en:2"];
+  assert.equal(strikeFrom(spot, tokens["pc:Arcturus"], walls, true), false, "no line of sight through the wall: no shot");
+  assert.equal(strikeFrom([9, 1], [1, 1], [], true), true, "open ground: a shot");
+  assert.equal(strikeFrom([9, 1], [1, 1], walls, false), false, "a melee enemy across the room can't swing");
+  assert.equal(strikeFrom([2, 1], [1, 1], walls, false), true, "beside the target: a swing");
+  assert.equal(strikeFrom([4, 1], [3, 1], walls, true), true, "an archer beside its target still shoots");
+  assert.equal(strikeFrom(undefined, [1, 1], walls, true), true, "off the map: the map has no say");
+  assert.equal(noStrikeLine(archer, "Arcturus", true), "🧱 Goblin Archer has no clear shot at Arcturus this turn");
+  assert.equal(noStrikeLine(goblin, "Arcturus", false), "🧱 Goblin 1 can't reach Arcturus this turn");
+});
+
+test("the server and the host screen check the shot after the move, before any roll", async () => {
+  const index = await read("supabase/functions/dnd-advise/index.ts");
+  const strike = index.slice(index.indexOf("const strike = async"), index.indexOf("const run = enemyTurn({ enemy, room, index"));
+  assert.match(strike, /const at = moved \? move\.to : tokens\["en:" \+ enemy\.id\];/);
+  assert.match(strike, /if \(battle && !strikeFrom\(at, tokens\[target\], terrain\.walls \?\? \[\], ranged\)\)[\s\S]*return \{ line, damage: 0, held: true \};/);
+  assert.match(index, /log\(run\.fled \|\| run\.held \? run\.line :/);
+  const app = await read("src/app.js");
+  const run = app.slice(app.indexOf("if (step) moveToken(step.key, step.to);"), app.indexOf("const plan = planTurn(latest);"));
+  assert.match(run, /!strikeFrom\(mapTokens\["en:" \+ enemy\.id\], mapTokens\["pc:" \+ partyName\(index\)\], mapTerrain\.walls \?\? \[\], ranged\)[\s\S]*return;/);
 });

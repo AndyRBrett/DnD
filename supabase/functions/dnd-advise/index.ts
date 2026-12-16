@@ -9,8 +9,8 @@ import { storyReady, newestActionId, tableText, turnPosts, tauntPost, lootPlan, 
   fightMemory, attackCalls, hitPlans, hitLine, handledText, initiativeStep, nextStep, turnEnded, enemyTarget, enemyTurn, landHit,
   saveAnswer, saveAskText, narrationDue, roundDue, alreadyRan, conditionLine, turnEndCursor,
   lairTurn, lairDamage, phaseStep, fightUsed, shieldFromUsed, reactionSpent, usedAsk, reactionsDue, usedSettle, reactionWaitText,
-  lairDueUsed, legendaryDueUsed, fightLayout, enemyMove, turnMapPlan, mapPiecesOf, mapZones, enemyFlee, coverOn, FIGHT_OVER } from "./autopilot.js";
-import { enemyTurnCheck, fightTurnNow, freshFight, zoneFromMap, withZone, zoneOf, cleanMap, cleanTerrain, OPPORTUNITY, enemyOut } from "./encounter.js";
+  lairDueUsed, legendaryDueUsed, fightLayout, enemyMove, turnMapPlan, mapPiecesOf, mapZones, enemyFlee, coverOn, strikeFrom, noStrikeLine, FIGHT_OVER } from "./autopilot.js";
+import { enemyTurnCheck, fightTurnNow, freshFight, zoneFromMap, withZone, zoneOf, cleanMap, cleanTerrain, OPPORTUNITY, enemyOut, enemyRanged } from "./encounter.js";
 import { RULES } from "./rules-version.js";
 import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish, MERCHANT_MODE, merchantRequest, readMerchant, NPC_MODE, NPC_PROMPT_CHARS, npcRequest, readNpc, readRiddle, readBallad, SIDE_QUEST_MODE, SIDE_QUEST_STEPS, sideQuestWeek, sideQuestNext, sideQuestPrompt, sideQuestRequest, readSideQuest } from "./advice.js";
 
@@ -804,7 +804,8 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
       // Walls between them give the target cover from where it ends up.
       const target = "pc:" + String(room.party?.[index]?.name ?? "");
       cover = battle ? coverOn({ tokens: move ? { ...tokens, [move.key]: move.to } : tokens, terrain }, "en:" + enemy.id, target) : 0;
-      if (move && await asHost(code, "map_move", { key: move.key, x: move.to[0], y: move.to[1] }).then(() => true, () => false)) {
+      const moved = Boolean(move) && await asHost(code, "map_move", { key: move.key, x: move.to[0], y: move.to[1] }).then(() => true, () => false);
+      if (moved) {
         note += " · " + move.note;
         const party = mapPiecesOf(room, enemies).filter(piece => piece.key.startsWith("pc:") && !piece.down && tokens[piece.key]).map(piece => tokens[piece.key]);
         const zone = zoneFromMap(move.to, party);
@@ -813,6 +814,17 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
           enemy = { ...enemy, conditions: withZone(enemy.conditions, zone) };
           enemies = enemies.map(foe => foe.id === enemy.id ? enemy : foe);
         }
+      }
+      // After its move it has to stand beside a melee target, or see a ranged
+      // one past the walls; otherwise no roll and no damage this turn.
+      const at = moved ? move.to : tokens["en:" + enemy.id];
+      const ranged = enemyRanged(enemy);
+      if (battle && !strikeFrom(at, tokens[target], terrain.walls ?? [], ranged)) {
+        enemies = enemies.map(foe => foe.id === enemy.id ? { ...foe, ran: round } : foe);
+        await asHost(code, "encounter_save", { enemies });
+        const line = noStrikeLine(enemy, String(room.party?.[index]?.name ?? "").replace(/^The /, ""), ranged) + note + ".";
+        await tell(index, line);
+        return { line, damage: 0, held: true };
       }
     }
     const run = enemyTurn({ enemy, room, index, random: undefined, legendary, cover,
@@ -986,7 +998,7 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
         continue;
       }
       const run = await strike(enemy, index, false);
-      log(run.fled ? run.line : enemy.name + " attacks " + String(party[index].name).replace(/^The /, "") + (run.damage ? " (" + run.damage + " damage)." : "."));
+      log(run.fled || run.held ? run.line : enemy.name + " attacks " + String(party[index].name).replace(/^The /, "") + (run.damage ? " (" + run.damage + " damage)." : "."));
       continue;
     }
     if (roundDue(room, mark)) {
