@@ -217,6 +217,10 @@ export function strikeFrom(spot, goal, walls = [], ranged = false) {
   if (mapFeet(spot, goal) <= 5) return true;
   return Boolean(ranged) && lineOfSight(spot, goal, new Set((walls ?? []).map(([x, y]) => x + "," + y)));
 }
+// Does this turn reach from afar? A ranged routine, or a recharge move that's
+// ready before any roll (a dragon's breath), which planTurn picks first.
+export const strikesFromAfar = enemy => enemyRanged(enemy)
+  || (enemy?.attacks ?? []).some((attack, index) => rechargeOf(attack) > 0 && !(enemy.spent ?? []).includes(index));
 // What its turn says instead of an attack when it can't strike from there.
 export const noStrikeLine = (enemy, who, ranged) => "🧱 " + enemy.name + (ranged ? " has no clear shot at " : " can't reach ") + who + " this turn";
 // The AI DM's battlemap line on this map: { moves: [[key, x, y]], terrain }

@@ -9,8 +9,8 @@ import { storyReady, newestActionId, tableText, turnPosts, tauntPost, lootPlan, 
   fightMemory, attackCalls, hitPlans, hitLine, handledText, initiativeStep, nextStep, turnEnded, enemyTarget, enemyTurn, landHit,
   saveAnswer, saveAskText, narrationDue, roundDue, alreadyRan, conditionLine, turnEndCursor,
   lairTurn, lairDamage, phaseStep, fightUsed, shieldFromUsed, reactionSpent, usedAsk, reactionsDue, usedSettle, reactionWaitText,
-  lairDueUsed, legendaryDueUsed, fightLayout, enemyMove, turnMapPlan, mapPiecesOf, mapZones, enemyFlee, coverOn, strikeFrom, noStrikeLine, FIGHT_OVER } from "./autopilot.js";
-import { enemyTurnCheck, fightTurnNow, freshFight, zoneFromMap, withZone, zoneOf, cleanMap, cleanTerrain, OPPORTUNITY, enemyOut, enemyRanged } from "./encounter.js";
+  lairDueUsed, legendaryDueUsed, fightLayout, enemyMove, turnMapPlan, mapPiecesOf, mapZones, enemyFlee, coverOn, strikeFrom, strikesFromAfar, noStrikeLine, FIGHT_OVER } from "./autopilot.js";
+import { enemyTurnCheck, fightTurnNow, freshFight, zoneFromMap, withZone, zoneOf, cleanMap, cleanTerrain, OPPORTUNITY, enemyOut } from "./encounter.js";
 import { RULES } from "./rules-version.js";
 import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish, MERCHANT_MODE, merchantRequest, readMerchant, NPC_MODE, NPC_PROMPT_CHARS, npcRequest, readNpc, readRiddle, readBallad, SIDE_QUEST_MODE, SIDE_QUEST_STEPS, sideQuestWeek, sideQuestNext, sideQuestPrompt, sideQuestRequest, readSideQuest } from "./advice.js";
 
@@ -818,7 +818,7 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
       // After its move it has to stand beside a melee target, or see a ranged
       // one past the walls; otherwise no roll and no damage this turn.
       const at = moved ? move.to : tokens["en:" + enemy.id];
-      const ranged = enemyRanged(enemy);
+      const ranged = strikesFromAfar(enemy);
       if (battle && !strikeFrom(at, tokens[target], terrain.walls ?? [], ranged)) {
         enemies = enemies.map(foe => foe.id === enemy.id ? { ...foe, ran: round } : foe);
         await asHost(code, "encounter_save", { enemies });
