@@ -10907,13 +10907,16 @@ function drawMomentum(combat, first) {
 }
 // 🤝 Tag teams: two heroes landing hits on the same foe back to back flash
 // "TAG TEAM", a third joining "PILE-ON", four or more "FULL ASSAULT". Each
-// combo is called once, by the id of the post that made it; a TV that opens
-// mid-fight notes the combos already made rather than calling them.
+// combo is called once, by the id of the post that made it (the id alone: a
+// TV that opened mid-fight reads the room's latest posts, so an old combo
+// can shrink as its first hit leaves that window, and must not come back as
+// new); a TV that opens mid-fight notes the combos already made rather than
+// calling them.
 function drawTagTeams(combat, first) {
   if (!combat) { board.tagSeen = null; return; }
   const posts = board.fightLog?.size ? [...board.fightLog.entries()].sort((a, b) => a[0] - b[0]).map(([, action]) => action) : board.fightFrom != null ? [] : state.actions ?? [];
   const combos = tagTeams(posts, (state.party ?? []).map(member => member.name)).filter(combo => combo.id != null);
-  const key = combo => combo.id + ":" + combo.size;
+  const key = combo => combo.id;
   if (!board.tagSeen || first) { board.tagSeen = new Set(combos.map(key)); return; }
   const fresh = combos.filter(combo => !board.tagSeen.has(key(combo)));
   for (const combo of fresh) board.tagSeen.add(key(combo));

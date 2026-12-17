@@ -49,6 +49,15 @@ test("what breaks a chain and what doesn't", () => {
   assert.deepEqual(tagTeams(null, party), []);
 });
 
+test("a combo seen whole keeps its post id when its first hit leaves the window", () => {
+  const posts = [A("Roan", "🎯 hit Ogre for 4 damage"), A("Theo", "🎯 hit Ogre for 4 damage"), A("Mira", "🎯 hit Ogre for 4 damage")];
+  const whole = tagTeams(posts, party), later = tagTeams(posts.slice(1), party);
+  // The same post makes the combo either way; only its size changes.
+  assert.equal(later.length, 1);
+  assert.equal(later[0].id, whole[1].id);
+  assert.notEqual(later[0].size, whole[1].size);
+});
+
 test("a long foe name is cut short on the TV", () => {
   const [combo] = tagTeams([A("Roan", "🎯 hit Archmage of the Sunken Obsidian Spire for 4 damage"), A("Theo", "🎯 hit Archmage of the Sunken Obsidian Spire for 4 damage")], party);
   assert.equal(tagTeamFlash(combo).text, "TAG TEAM · ROAN & THEO ON ARCHMAGE OF THE SUNKEN…");
@@ -65,6 +74,8 @@ test("the TV calls each combo once, by post id, and never on its first frame", (
   assert.match(draw, /if \(!combat\) \{ board\.tagSeen = null; return; \}/);
   assert.match(draw, /if \(!board\.tagSeen \|\| first\) \{ board\.tagSeen = new Set\(combos\.map\(key\)\); return; \}/);
   assert.match(draw, /filter\(combo => combo\.id != null\)/);
+  // Keyed by post id alone, so a combo shrinking as the window moves isn't new.
+  assert.match(draw, /const key = combo => combo\.id;/);
   assert.match(app, /drawMomentum\(combat, first\);\n  drawTagTeams\(combat, first\);/);
   assert.ok(!/innerHTML/.test(draw));
 });
