@@ -1481,3 +1481,101 @@ export function bossBloodied(enemies, seen, actions, bosses = [], appliedSeen = 
       };
     });
 }
+
+// ── 🏅 Feats of legend: one-night feats, unlocked live on the TV ─────────
+// The Hall of Heroes keeps lifetime totals (10 natural 20s, 1,000 damage).
+// Feats are the night's own stories: two natural 20s in a row, a hit for
+// 30+, a natural 20 on a death save. Read from tonight's posts only, so every
+// screen agrees and a reload never replays one (the TV notes what it has
+// already shown).
+export const FEATS = [
+  { id: "lucky", icon: "🍀", name: "Lucky Streak", why: "Two natural 20s in a row" },
+  { id: "hotdice", icon: "🔥", name: "Hot Dice", why: "Three natural 20s in one night" },
+  { id: "snake", icon: "🐍", name: "Snake Eyes", why: "Two natural 1s in a row" },
+  { id: "overkill", icon: "💥", name: "Overkill", why: "One hit for 30 or more damage" },
+  { id: "centurion", icon: "💯", name: "Centurion", why: "100 damage dealt in one night" },
+  { id: "hattrick", icon: "🎩", name: "Hat Trick", why: "Knocked out three enemies" },
+  { id: "medic", icon: "🩹", name: "Field Medic", why: "Healed allies for 30 HP in one night" },
+  { id: "defied", icon: "🕯️", name: "Defied Death", why: "Stabilized on death saves" },
+  { id: "brink", icon: "✨", name: "Back from the Brink", why: "A natural 20 on a death save" },
+  { id: "phoenix", icon: "🌅", name: "Phoenix", why: "Back from the brink, then knocked an enemy out" }
+];
+const FEAT_APPLIED_KO = / · ✓ DM applied 💀$/u;
+const featById = id => FEATS.find(feat => feat.id === id) ?? null;
+const inARow = (list, face) => list.some((value, at) => value === face && list[at + 1] === face);
+// Each hero's d20 faces from the app's dice and death saves, in order (the
+// same lines sessionStats counts; a die rolled at the table says only its
+// total's face, so streaks read the app's dice).
+function d20Faces(list, names) {
+  const faces = new Map(names.map(name => [name, []]));
+  for (const action of list) {
+    const text = String(action?.text ?? "");
+    const face = text.match(/^🎲 .*?\(d20: (\d+)/u)?.[1] ?? text.match(/^💀 death save (\d+)/u)?.[1];
+    if (face && faces.has(action?.name)) faces.get(action.name).push(Number(face));
+  }
+  return faces;
+}
+// Every feat each hero in `names` has earned in `actions` (the night's posts,
+// oldest first), in party order and then FEATS order:
+// [{ hero, id, icon, name, why }].
+export function earnedFeats(actions = [], names = []) {
+  const list = Array.isArray(actions) ? actions : [];
+  const { rows } = sessionStats(list, names);
+  const faces = d20Faces(list, names);
+  const knockouts = new Map(), revived = new Map(), stable = new Set(), phoenix = new Set();
+  for (const action of list) {
+    const name = action?.name, text = String(action?.text ?? "");
+    if (!names.includes(name)) continue;
+    if (/^💀 death save 20\b.*back up/u.test(text)) { revived.set(name, true); continue; }
+    if (/^💀 death save \d+: succeeds — stable/u.test(text)) { stable.add(name); continue; }
+    if (FEAT_APPLIED_KO.test(text) && parseHitReport(text)) {
+      knockouts.set(name, (knockouts.get(name) ?? 0) + 1);
+      if (revived.get(name)) phoenix.add(name);
+    }
+  }
+  const out = [];
+  for (const row of rows) {
+    const has = {
+      lucky: inARow(faces.get(row.name) ?? [], 20),
+      hotdice: row.nat20 >= 3,
+      snake: inARow(faces.get(row.name) ?? [], 1),
+      overkill: row.biggest >= 30,
+      centurion: row.dealt >= 100,
+      hattrick: (knockouts.get(row.name) ?? 0) >= 3,
+      medic: row.healed >= 30,
+      defied: stable.has(row.name),
+      brink: revived.has(row.name),
+      phoenix: phoenix.has(row.name)
+    };
+    for (const feat of FEATS) if (has[feat.id]) out.push({ hero: row.name, ...feat });
+  }
+  return out;
+}
+// "hero|id" for each earned feat, so the TV can spot a new one.
+export const featKeys = feats => (Array.isArray(feats) ? feats : []).map(feat => feat.hero + "|" + feat.id);
+// The feats in `feats` the TV hasn't shown yet (a couple at most, so a busy
+// minute never floods the board; the rest wait for the next read). Marks
+// the ones it returns as seen.
+export function newFeats(seen, feats, max = 2) {
+  const fresh = (Array.isArray(feats) ? feats : []).filter(feat => !seen.has(feat.hero + "|" + feat.id)).slice(0, max);
+  for (const feat of fresh) seen.add(feat.hero + "|" + feat.id);
+  return fresh;
+}
+// The hero card for an unlocked feat.
+export function featShow(member, feat) {
+  const name = String(member?.name ?? feat?.hero ?? "").trim();
+  const known = featById(feat?.id);
+  if (!name || !known) return null;
+  return {
+    kicker: "Feat unlocked!",
+    icon: "🏅",
+    variant: "feat",
+    name,
+    initials: known.icon,
+    role: known.name,
+    lines: [known.why],
+    say: short(name) + " earns " + known.name + "!"
+  };
+}
+// One line per feat for the host's stats panel: "🍀 Mira: Lucky Streak".
+export const featLine = feat => feat.icon + " " + short(feat.hero) + ": " + feat.name;
