@@ -1240,6 +1240,8 @@ export function fightRecap(actions = [], names = [], { rounds = 0, won = true } 
   if (medic) lines.push("🩹 Healing: " + short(medic.name) + " (" + medic.healed + " HP)");
   const wall = top(row => row.taken);
   if (wall) lines.push("🛡️ Took the most: " + short(wall.name) + " (" + wall.taken + ")");
+  const combo = bestTagTeam(tagTeams(actions, names));
+  if (combo) lines.push(tagTeamLine(combo));
   const turns = Math.max(0, Math.floor(Number(rounds) || 0));
   const total = busy.reduce((sum, row) => sum + row.dealt, 0);
   return {
@@ -1248,7 +1250,7 @@ export function fightRecap(actions = [], names = [], { rounds = 0, won = true } 
     total,
     bars,
     mvp: mvp ? { name: short(mvp.name), why: why(mvp) } : null,
-    lines: lines.slice(0, 4),
+    lines: lines.slice(0, 5),
     say: (won ? "Victory! " : "The fight is over. ") + (mvp ? "Fight MVP: " + short(mvp.name) + "." : "")
   };
 }
@@ -1634,3 +1636,59 @@ export function momentumSurge(value, armed) {
 }
 // The knob's place on the bar, 0 (foes' end) to 100 (party's end).
 export const momentumPercent = value => Math.round((Math.max(-MOMENTUM_MAX, Math.min(MOMENTUM_MAX, Number(value) || 0)) + MOMENTUM_MAX) / (2 * MOMENTUM_MAX) * 1000) / 10;
+
+// ── 🤝 Tag teams: heroes landing hits on the same foe back to back ────────
+// Two different heroes hitting the same foe one after the other is a tag
+// team; a third (or more) joining before anyone switches foes is a pile-on,
+// four or more a full assault. A hit the DM dismissed is skipped (it neither
+// counts nor breaks the chain), a hit on another foe starts a new chain, and
+// the same hero hitting twice in a row starts over with that hero. Each
+// combo is returned once, at the post that made it, with that post's id.
+const TAG_ENEMY_MAX = 24;
+export function tagTeams(actions = [], names = []) {
+  const combos = [];
+  let chain = null;
+  (Array.isArray(actions) ? actions : []).forEach((action, at) => {
+    if (!names.includes(action?.name)) return;
+    const raw = String(action?.text ?? "");
+    if (/ · ✓ DM dismissed/u.test(raw)) return;
+    // Read like the session stats: a typed report may not follow the attack
+    // card's "— detail" form.
+    const hit = raw.match(/^🎯 hit (.+?) for (\d+) damage/u);
+    if (!hit || !Number(hit[2])) return;
+    const enemy = hit[1].trim();
+    const key = enemy.toLowerCase();
+    if (!chain || chain.key !== key || chain.last === action.name) {
+      chain = { key, enemy, heroes: [action.name], last: action.name };
+      return;
+    }
+    chain.last = action.name;
+    if (chain.heroes.includes(action.name)) return;
+    chain.heroes.push(action.name);
+    combos.push({ at, id: action.id ?? null, enemy: chain.enemy, heroes: chain.heroes.slice(), size: chain.heroes.length });
+  });
+  return combos;
+}
+const tagFoe = enemy => {
+  const name = String(enemy ?? "").replace(/\s+/g, " ").trim();
+  return name.length > TAG_ENEMY_MAX ? name.slice(0, TAG_ENEMY_MAX - 1).trimEnd() + "…" : name;
+};
+const tagNames = heroes => {
+  const list = heroes.map(short);
+  return list.length > 1 ? list.slice(0, -1).join(", ") + " & " + list[list.length - 1] : list.join("");
+};
+// What the TV flashes for a combo, and its line in the battle report.
+export function tagTeamFlash(combo) {
+  const foe = tagFoe(combo.enemy);
+  if (combo.size >= 4) return { text: ("Full assault · " + combo.size + " heroes on " + foe).toUpperCase(), kind: "red" };
+  return { text: ((combo.size === 3 ? "Pile-on · " : "Tag team · ") + tagNames(combo.heroes) + " on " + foe).toUpperCase(), kind: "gold" };
+}
+export function tagTeamLine(combo) {
+  const foe = tagFoe(combo.enemy);
+  if (combo.size >= 4) return "⚡ Full assault: " + combo.size + " heroes on " + foe;
+  return (combo.size === 3 ? "🔥 Pile-on: " : "🤝 Tag team: ") + tagNames(combo.heroes) + " on " + foe;
+}
+// The fight's best combo: the most heroes, the earliest on a tie.
+export function bestTagTeam(combos = []) {
+  return combos.reduce((best, combo) => (!best || combo.size > best.size ? combo : best), null);
+}
