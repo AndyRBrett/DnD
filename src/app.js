@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, earnedFeats, featKeys, newFeats, featShow, featLine } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, earnedFeats, featKeys, newFeats, featShow, featLine } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -10882,6 +10882,29 @@ function boardShow(item) {
   board.shows.push(item);
   if (!board.show) nextShow();
 }
+// ⚖️ Momentum: a tug-of-war bar over the stage in a fight. It reads the
+// fight's own posts (all of them, kept by id, when the TV saw the fight
+// begin; the room's latest otherwise). When the knob reaches either end the
+// TV calls it once ("THE PARTY SURGES" / "THE TIDE TURNS"); the next call
+// waits until the knob has come back toward the middle.
+function drawMomentum(combat, first) {
+  const bar = $("board-momentum");
+  if (!combat) { bar.hidden = true; board.momentumArmed = true; return; }
+  const posts = board.fightLog?.size ? [...board.fightLog.entries()].sort((a, b) => a[0] - b[0]).map(([, action]) => action) : board.fightFrom != null ? [] : state.actions ?? [];
+  const { value, moves } = momentum(posts, (state.party ?? []).map(member => member.name));
+  bar.hidden = !moves;
+  const share = momentumPercent(value);
+  $("board-momentum-knob").style.left = share + "%";
+  $("board-momentum-fill").style.setProperty("--from", Math.min(share, 50) + "%");
+  $("board-momentum-fill").style.setProperty("--to", Math.max(share, 50) + "%");
+  bar.classList.toggle("is-party", value > 0);
+  bar.classList.toggle("is-foes", value < 0);
+  bar.setAttribute("aria-label", "Momentum: " + (value >= 4 ? "the party has it" : value <= -4 ? "the foes have it" : "even"));
+  const { surge, armed } = momentumSurge(value, board.momentumArmed ?? true);
+  board.momentumArmed = armed;
+  // A TV opening mid-surge notes it rather than calling it.
+  if (surge && !first) boardFlash(surge === "party" ? "THE PARTY SURGES" : "THE TIDE TURNS", surge === "party" ? "gold" : "dark");
+}
 // This fight's posts, kept by id as they arrive (see drawBoard).
 function keepFightPosts(actions) {
   // A read whose oldest post is newer than every post kept so far may have
@@ -11890,6 +11913,7 @@ function drawBoard() {
   // server), the newest post the TV saw while the fight was still on.
   if (combat && board.fightFrom != null) board.fightTo = Math.max(board.fightTo ?? board.fightFrom, ...(state.actions ?? []).map(action => Number(action?.id) || 0));
   if (combat) board.fightRound = Number(combat.round) || 0;
+  drawMomentum(combat, first);
   if (!combat && board.combat && board.fightFrom != null) {
     const ended = Number(state.fightEnd);
     const to = Number.isFinite(ended) && state.fightEnd != null && ended >= board.fightFrom ? ended : board.fightTo ?? null;
