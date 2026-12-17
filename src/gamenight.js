@@ -1599,7 +1599,8 @@ export function momentumPull(text) {
   }
   if (/^🎯 missed .+ \(natural 1\)$/u.test(raw)) return -3;
   if (/^🎯 missed /u.test(raw)) return -1;
-  if (/^💚 heals .+? for \d+ HP/u.test(raw)) return 1;
+  // Healing someone else, or a hero's own (a potion, Second Wind, a spell on themselves).
+  if (/^💚 heals .+? for \d+ HP/u.test(raw) || /^💚 regains \d+ HP/u.test(raw)) return 1;
   const hurt = raw.match(/^🩸 takes (\d+)/u);
   if (hurt) return Number(hurt[1]) >= 15 ? -2 : -1;
   if (/^💀 took \d+ damage while down/u.test(raw) || /^💀 takes \d+ damage: massive/u.test(raw)) return -3;

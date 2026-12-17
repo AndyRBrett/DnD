@@ -14,6 +14,7 @@ test("each post pulls the right way", () => {
   assert.equal(momentumPull("🎯 missed Goblin with Dagger (natural 1)"), -3);
   assert.ok(momentumPull("🎯 missed Goblin with Dagger") < 0);
   assert.equal(momentumPull("💚 heals Ash for 9 HP (Cure Wounds)"), 1);
+  assert.equal(momentumPull("💚 regains 7 HP (Second Wind)"), 1, "a hero's own healing counts too");
   assert.equal(momentumPull("🩸 takes 6 damage"), -1);
   assert.equal(momentumPull("🩸 takes 18 damage"), -2);
   assert.ok(momentumPull("💀 took 7 damage while down: a death save failure (1 ✗)") < 0);
