@@ -51,6 +51,14 @@ test("only the party earns feats, in party order then feat order", () => {
   assert.deepEqual(earnedFeats(night, []), []);
   assert.deepEqual(earnedFeats(null, names), []);
 });
+test("feats count across the whole night, not just the room's latest posts", () => {
+  // The room read keeps only the latest posts; the TV accumulates them. Two
+  // reads' worth of hits, joined, make a Centurion neither read makes alone.
+  const early = Array.from({ length: 4 }, (_, i) => ({ id: i + 1, name: "The Brute", text: "🎯 hit Ogre for 20 damage" }));
+  const late = [{ id: 5, name: "The Brute", text: "🎯 hit Ogre for 20 damage" }];
+  assert.deepEqual(ids(earnedFeats(late, names), "The Brute"), []);
+  assert.deepEqual(ids(earnedFeats([...early, ...late], names), "The Brute"), ["centurion"]);
+});
 test("the TV shows a new feat once, two at a time at most, the rest on the next read", () => {
   const feats = earnedFeats([post("Mira", "💀 death save 14: succeeds — stable"), post("Ash", "🎯 hit Ogre for 31 damage"), post("The Brute", "🎯 hit Ogre for 32 damage")], names);
   const seen = new Set();
@@ -74,9 +82,14 @@ test("feat card and stats line", () => {
 test("app wiring: the TV plays feats on the hero card and the host's stats list them", async () => {
   const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
   const css = await readFile(new URL("../src/style.css", import.meta.url), "utf8");
-  assert.match(app, /if \(!board\.feats \|\| first\) board\.feats = new Set\(featKeys\(feats\)\);/, "what was earned before the TV opened isn't replayed");
-  assert.match(app, /for \(const feat of newFeats\(board\.feats, feats\)\)/);
-  assert.match(app, /boardShow\(\{ type: "hero", \.\.\.show \}\);\n  \}/);
+  const feats = app.slice(app.indexOf("function boardFeats("), app.indexOf("function drawBoard("));
+  assert.match(app, /\n  boardFeats\(first\);\n/, "the TV reads feats on every board read");
+  assert.match(feats, /backend\.sessionLog\(room\)/, "the TV backfills the night from the session log when it opens");
+  assert.match(feats, /if \(id && !log\.has\(id\)\) log\.set\(id, action\);/, "the backfill never overwrites a newer copy of a post");
+  assert.match(feats, /board\.feats = new Set\(featKeys\(featLogFeats\(log\)\)\);/, "what was earned before the TV opened is noted, not replayed");
+  assert.match(feats, /board\.featLog\.set\(String\(action\.id\), action\)/, "posts accumulate by id past the room's window");
+  assert.match(feats, /if \(!board\.feats\) return;/, "nothing plays before the backfill is in");
+  assert.match(feats, /for \(const feat of newFeats\(board\.feats, featLogFeats\(board\.featLog\)\)\)/);
   assert.match(app, /classList\.toggle\("is-feat", item\.variant === "feat"\)/);
   assert.match(app, /feats\.className = "stats-feats";/);
   assert.match(css, /\.board-hero\.is-feat \.hero-emblem\{[^}]*animation:feat-spin/);

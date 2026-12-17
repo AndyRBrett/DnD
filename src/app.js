@@ -11704,6 +11704,34 @@ $("scene-listen").onclick = () => {
   else sayScene(scene);
   drawListen();
 };
+// 🏅 Feats of legend: a feat a hero earns tonight plays on the hero card,
+// once. The room read keeps only the latest posts, so the TV keeps every post
+// it has seen by id (a later edit, like the DM's ✓ applied mark, replaces the
+// older copy) and, when it opens, backfills the night from the session log.
+// Feats already earned by then are noted, not replayed; none play until the
+// backfill is in, so an early post can't replay as new.
+const featLogFeats = log => earnedFeats([...log.values()].sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0)), (state?.party ?? []).map(member => member.name));
+function boardFeats(first) {
+  if (first || !board.featLog) {
+    const log = board.featLog = new Map();
+    board.feats = null;
+    const fill = backend.sessionLog && !isPractice() ? backend.sessionLog(room).catch(() => null) : Promise.resolve(null);
+    fill.then(read => {
+      if (board.featLog !== log) return;
+      for (const action of read?.actions ?? []) {
+        const id = String(action?.id ?? "");
+        if (id && !log.has(id)) log.set(id, action);
+      }
+      board.feats = new Set(featKeys(featLogFeats(log)));
+    });
+  }
+  for (const action of state.actions ?? []) if (action?.id != null) board.featLog.set(String(action.id), action);
+  if (!board.feats) return;
+  for (const feat of newFeats(board.feats, featLogFeats(board.featLog))) {
+    const show = featShow(state.party?.find(member => member.name === feat.hero) ?? { name: feat.hero }, feat);
+    if (show) boardShow({ type: "hero", ...show });
+  }
+}
 function drawBoard() {
   if (!boardMode || !state) return;
   const first = board.seen === null;
@@ -11890,14 +11918,7 @@ function drawBoard() {
     board.blood = null;
   }
   if (!combat) { board.fightFrom = null; board.fightLog = null; }
-  // 🏅 Feats of legend: a feat a hero earns tonight plays on the hero card,
-  // once. What was already earned when the TV opened is noted, not replayed.
-  const feats = earnedFeats(state.actions ?? [], (state.party ?? []).map(member => member.name));
-  if (!board.feats || first) board.feats = new Set(featKeys(feats));
-  else for (const feat of newFeats(board.feats, feats)) {
-    const show = featShow(state.party?.find(member => member.name === feat.hero) ?? { name: feat.hero }, feat);
-    if (show) boardShow({ type: "hero", ...show });
-  }
+  boardFeats(first);
   board.combat = Boolean(combat);
   let currentName = "";
   if (combat) {
