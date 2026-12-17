@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, tagTeams, tagTeamFlash, bestTagTeam, earnedFeats, featKeys, newFeats, featShow, featLine } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, earnedFeats, featKeys, newFeats, featShow, featLine } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -10882,6 +10882,15 @@ function boardShow(item) {
   board.shows.push(item);
   if (!board.show) nextShow();
 }
+// This fight's posts, oldest first: the ones the TV kept since it saw the
+// fight begin; or, for a TV that opened mid-fight, the room's latest posts
+// after the last fight ended (fightEnd), so the last fight's hits never count
+// toward this one (see fightPostsAfter).
+function currentFightPosts() {
+  if (board.fightLog?.size) return [...board.fightLog.entries()].sort((a, b) => a[0] - b[0]).map(([, action]) => action);
+  if (board.fightFrom != null) return [];
+  return fightPostsAfter(state.actions, state.fightEnd);
+}
 // ⚖️ Momentum: a tug-of-war bar over the stage in a fight. It reads the
 // fight's own posts (all of them, kept by id, when the TV saw the fight
 // begin; the room's latest otherwise). When the knob reaches either end the
@@ -10890,7 +10899,7 @@ function boardShow(item) {
 function drawMomentum(combat, first) {
   const bar = $("board-momentum");
   if (!combat) { bar.hidden = true; board.momentumArmed = true; return; }
-  const posts = board.fightLog?.size ? [...board.fightLog.entries()].sort((a, b) => a[0] - b[0]).map(([, action]) => action) : board.fightFrom != null ? [] : state.actions ?? [];
+  const posts = currentFightPosts();
   const { value, moves } = momentum(posts, (state.party ?? []).map(member => member.name));
   bar.hidden = !moves;
   const share = momentumPercent(value);
@@ -10914,7 +10923,7 @@ function drawMomentum(combat, first) {
 // calling them.
 function drawTagTeams(combat, first) {
   if (!combat) { board.tagSeen = null; return; }
-  const posts = board.fightLog?.size ? [...board.fightLog.entries()].sort((a, b) => a[0] - b[0]).map(([, action]) => action) : board.fightFrom != null ? [] : state.actions ?? [];
+  const posts = currentFightPosts();
   const combos = tagTeams(posts, (state.party ?? []).map(member => member.name)).filter(combo => combo.id != null);
   const key = combo => combo.id;
   if (!board.tagSeen || first) { board.tagSeen = new Set(combos.map(key)); return; }
