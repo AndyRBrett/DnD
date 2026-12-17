@@ -1693,3 +1693,14 @@ export function tagTeamLine(combo) {
 export function bestTagTeam(combos = []) {
   return combos.reduce((best, combo) => (!best || combo.size > best.size ? combo : best), null);
 }
+
+// ── The current fight's posts on a TV that opened mid-fight ─────────────
+// The room keeps fightEnd, the newest post id when its last fight ended
+// (migration 0054). Posts at or before it belong to that fight (or earlier),
+// so they never feed this fight's Momentum bar or tag teams. With no
+// fightEnd (null: no fight has ended in this room yet) every post counts.
+export function fightPostsAfter(actions = [], fightEnd = null) {
+  const list = Array.isArray(actions) ? actions : [];
+  const end = fightEnd == null || fightEnd === "" ? NaN : Number(fightEnd);
+  return Number.isFinite(end) ? list.filter(action => (Number(action?.id) || 0) > end) : list.slice();
+}
