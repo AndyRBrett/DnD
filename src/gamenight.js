@@ -1572,6 +1572,7 @@ export function featShow(member, feat) {
     kicker: "Feat unlocked!",
     icon: "🏅",
     variant: "feat",
+    medal: known.id,
     name,
     initials: known.icon,
     role: known.name,

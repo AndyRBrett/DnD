@@ -95,3 +95,24 @@ test("app wiring: the TV plays feats on the hero card and the host's stats list 
   assert.match(css, /\.board-hero\.is-feat \.hero-emblem\{[^}]*animation:feat-spin/);
   assert.match(css, /prefers-reduced-motion:reduce\)\{\.board-hero\.is-feat \.hero-emblem\{animation:none\}/);
 });
+test("Dot's medallions: one plain SVG per feat, shown on the TV card and in the host's stats, with the unlock sting", async () => {
+  const { existsSync } = await import("node:fs");
+  for (const feat of FEATS) {
+    const svg = await readFile(new URL("../src/art/feats/" + feat.id + ".svg", import.meta.url), "utf8");
+    assert.match(svg, /^<svg [^>]*viewBox="0 0 512 512"/, feat.id);
+    assert.ok(!/<script|href|on[a-z]+=|<foreignObject|<image/i.test(svg), feat.id + " medallion is plain shapes");
+  }
+  assert.ok(existsSync(new URL("../src/art/feats/unlock.mp3", import.meta.url)));
+  const [feat] = earnedFeats([post("The Brute", "🎯 hit Ogre for 33 damage")], names);
+  assert.equal(featShow({ name: "The Brute" }, feat).medal, "overkill");
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+  const show = app.slice(app.indexOf("function showHero("), app.indexOf("function showCredits("));
+  assert.match(show, /medal\.src = "art\/feats\/" \+ encodeURIComponent\(item\.medal\) \+ "\.svg";/);
+  assert.match(show, /medal\.alt = "";/, "decorative: the feat's name is text below");
+  assert.match(show, /medal\.onerror = \(\) => \{ if \(board\.show === item\) \{ \$\("board-hero"\)\.classList\.remove\("is-crest"\); emblem\.textContent = item\.initials; \} \};/, "falls back to the emoji");
+  assert.match(show, /!\(item\.medal && playSting\("art\/feats\/unlock\.mp3", item, 0\.8\)\)\) boom\(\);/, "the sting only with sound on and unlocked, else the usual boom");
+  assert.match(app, /medal\.className = "stats-medal";\n    medal\.alt = "";\n    medal\.setAttribute\("aria-hidden", "true"\);/);
+  const build = await readFile(new URL("../scripts/build.mjs", import.meta.url), "utf8");
+  assert.match(build, /binary\("art\/feats", "\.svg"\)/);
+  assert.match(build, /binary\("art\/feats", "\.mp3"\)/);
+});
