@@ -755,6 +755,16 @@ select.voice-pick{background:var(--card);color:var(--text);opacity:1;max-width:2
 .track-chip.is-down{opacity:.35;text-decoration:line-through}
 .track-chip.is-turn{background:var(--red);border-color:var(--red);color:var(--on-accent);transform:scale(1.12);box-shadow:0 0 28px var(--red-glow)}
 .track-chip.is-turn b,.track-chip.is-turn em{color:inherit}
+/* ⚖️ Momentum: the tug-of-war bar over the stage in a fight. */
+.board-momentum{display:flex;align-items:center;gap:clamp(8px,1.2vw,16px);width:min(70vw,900px);margin:0 auto clamp(8px,2vh,20px);font:700 clamp(.75rem,1vw,1rem)/1 var(--font-display);letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.board-momentum[hidden]{display:none}
+.mom-side{white-space:nowrap}.board-momentum.is-party .mom-side.is-party{color:var(--gold)}.board-momentum.is-foes .mom-side.is-foes{color:var(--red)}
+.mom-track{position:relative;flex:1;height:clamp(10px,1.4vh,16px);border-radius:999px;background:linear-gradient(90deg,color-mix(in srgb,var(--red) 22%,transparent),rgba(255,255,255,.06) 50%,color-mix(in srgb,var(--gold) 22%,transparent));box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.mom-track::after{content:"";position:absolute;left:50%;top:-4px;bottom:-4px;width:2px;background:rgba(255,255,255,.35)}
+.mom-fill{position:absolute;top:0;bottom:0;left:var(--from,50%);right:calc(100% - var(--to,50%));border-radius:999px;background:var(--gold);transition:left .6s ease,right .6s ease}
+.board-momentum.is-foes .mom-fill{background:var(--red)}
+.mom-knob{position:absolute;top:50%;left:50%;translate:-50% -50%;font-size:clamp(1.2rem,2vw,2rem);filter:drop-shadow(0 0 10px rgba(0,0,0,.8));transition:left .6s cubic-bezier(.3,1.4,.5,1)}
+@media (prefers-reduced-motion:reduce){.mom-fill,.mom-knob{transition:none}}
 .board-stage{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;min-height:0;max-width:min(1400px,100%);margin:0 auto;width:100%}
 .board-turn{margin:0 0 2vh;font:700 clamp(2rem,5vw,4.6rem)/1 var(--font-display);text-transform:uppercase;letter-spacing:.02em;color:var(--text);text-shadow:0 0 40px var(--red-glow)}
 .board-turn.is-enemy{color:var(--red)}

@@ -1579,3 +1579,58 @@ export function featShow(member, feat) {
 }
 // One line per feat for the host's stats panel: "🍀 Mira: Lucky Streak".
 export const featLine = feat => feat.icon + " " + short(feat.hero) + ": " + feat.name;
+
+// ── ⚖️ Momentum: a tug-of-war bar across the TV in a fight ──────────────
+// Every party post in the fight pulls the knob: hits, crits, knockouts the DM
+// applied, natural 20s and healing pull toward the party; misses, natural 1s,
+// a hero taking damage or going down pull toward the foes. Older swings fade
+// (each post keeps 85% of the pull so far), so the bar shows who has the
+// fight right now. -10 (the foes' end) to 10 (the party's end).
+export const MOMENTUM_MAX = 10;
+export const MOMENTUM_SURGE = 8;   // a surge at ±8 or beyond
+export const MOMENTUM_REARM = 4;   // the next surge needs the knob back inside ±4
+const MOMENTUM_KEEP = 0.85;
+export function momentumPull(text) {
+  const raw = String(text ?? "");
+  const hit = parseHitReport(raw);
+  if (hit) {
+    if (/ · ✓ DM dismissed/u.test(raw)) return 0;
+    return 1 + (hit.crit ? 2 : 0) + (/ · ✓ DM applied 💀$/u.test(raw) ? 2 : 0) + (hit.amount >= 20 ? 1 : 0);
+  }
+  if (/^🎯 missed .+ \(natural 1\)$/u.test(raw)) return -3;
+  if (/^🎯 missed /u.test(raw)) return -1;
+  // Healing someone else, or a hero's own (a potion, Second Wind, a spell on themselves).
+  if (/^💚 heals .+? for \d+ HP/u.test(raw) || /^💚 regains \d+ HP/u.test(raw)) return 1;
+  const hurt = raw.match(/^🩸 takes (\d+)/u);
+  if (hurt) return Number(hurt[1]) >= 15 ? -2 : -1;
+  if (/^💀 took \d+ damage while down/u.test(raw) || /^💀 takes \d+ damage: massive/u.test(raw)) return -3;
+  if (/^💀 death save 20\b/u.test(raw)) return 3;
+  if (/^💀 death save \d+: fails — dead/u.test(raw)) return -4;
+  const face = raw.match(/^🎲 .*?\(d20: (\d+)/u)?.[1];
+  if (face === "20") return 2;
+  if (face === "1") return -2;
+  return 0;
+}
+// The knob's place after this fight's `actions` (oldest first) by the party
+// in `names`, and how many posts moved it.
+export function momentum(actions = [], names = []) {
+  let value = 0, moves = 0;
+  for (const action of Array.isArray(actions) ? actions : []) {
+    if (!names.includes(action?.name)) continue;
+    const pull = momentumPull(action?.text);
+    if (!pull) continue;
+    value = Math.max(-MOMENTUM_MAX, Math.min(MOMENTUM_MAX, value * MOMENTUM_KEEP + pull));
+    moves++;
+  }
+  return { value: Math.round(value * 10) / 10, moves };
+}
+// "party" or "foes" when the knob reaches a surge it isn't already in, else
+// null. `armed` says whether the last surge has re-armed (the knob came back
+// inside ±MOMENTUM_REARM); returns the new armed state too.
+export function momentumSurge(value, armed) {
+  if (armed && value >= MOMENTUM_SURGE) return { surge: "party", armed: false };
+  if (armed && value <= -MOMENTUM_SURGE) return { surge: "foes", armed: false };
+  return { surge: null, armed: armed || Math.abs(value) <= MOMENTUM_REARM };
+}
+// The knob's place on the bar, 0 (foes' end) to 100 (party's end).
+export const momentumPercent = value => Math.round((Math.max(-MOMENTUM_MAX, Math.min(MOMENTUM_MAX, Number(value) || 0)) + MOMENTUM_MAX) / (2 * MOMENTUM_MAX) * 1000) / 10;
