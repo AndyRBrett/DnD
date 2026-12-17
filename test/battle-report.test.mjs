@@ -21,7 +21,7 @@ test("the report: bars by damage dealt, the fight's MVP and its biggest moments"
   assert.equal(report.total, 41);
   assert.deepEqual(report.bars.map(bar => [bar.name, bar.dealt, bar.share, bar.mvp]), [["White Wizard", 24, 100, true], ["Roan", 17, 71, false]]);
   assert.deepEqual(report.mvp, { name: "White Wizard", why: "24 dealt · 7 healed · 1 crit" });
-  assert.deepEqual(report.lines, ["💥 Biggest hit: White Wizard (24)", "🎯 Crits: White Wizard ×1", "🩹 Healing: White Wizard (7 HP)", "🛡️ Took the most: Roan (9)"]);
+  assert.deepEqual(report.lines, ["💥 Biggest hit: White Wizard (24)", "🎯 Crits: White Wizard ×1", "🩹 Healing: White Wizard (7 HP)", "🛡️ Took the most: Roan (9)", "🤝 Tag team: Roan & White Wizard on Ogre"]);
   assert.equal(report.say, "Victory! Fight MVP: White Wizard.");
 });
 

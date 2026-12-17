@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, earnedFeats, featKeys, newFeats, featShow, featLine } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, tagTeams, tagTeamFlash, bestTagTeam, earnedFeats, featKeys, newFeats, featShow, featLine } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -10905,6 +10905,21 @@ function drawMomentum(combat, first) {
   // A TV opening mid-surge notes it rather than calling it.
   if (surge && !first) boardFlash(surge === "party" ? "THE PARTY SURGES" : "THE TIDE TURNS", surge === "party" ? "gold" : "dark");
 }
+// 🤝 Tag teams: two heroes landing hits on the same foe back to back flash
+// "TAG TEAM", a third joining "PILE-ON", four or more "FULL ASSAULT". Each
+// combo is called once, by the id of the post that made it; a TV that opens
+// mid-fight notes the combos already made rather than calling them.
+function drawTagTeams(combat, first) {
+  if (!combat) { board.tagSeen = null; return; }
+  const posts = board.fightLog?.size ? [...board.fightLog.entries()].sort((a, b) => a[0] - b[0]).map(([, action]) => action) : board.fightFrom != null ? [] : state.actions ?? [];
+  const combos = tagTeams(posts, (state.party ?? []).map(member => member.name)).filter(combo => combo.id != null);
+  const key = combo => combo.id + ":" + combo.size;
+  if (!board.tagSeen || first) { board.tagSeen = new Set(combos.map(key)); return; }
+  const fresh = combos.filter(combo => !board.tagSeen.has(key(combo)));
+  for (const combo of fresh) board.tagSeen.add(key(combo));
+  const best = bestTagTeam(fresh);
+  if (best) { const flash = tagTeamFlash(best); boardFlash(flash.text, flash.kind); }
+}
 // This fight's posts, kept by id as they arrive (see drawBoard).
 function keepFightPosts(actions) {
   // A read whose oldest post is newer than every post kept so far may have
@@ -11914,6 +11929,7 @@ function drawBoard() {
   if (combat && board.fightFrom != null) board.fightTo = Math.max(board.fightTo ?? board.fightFrom, ...(state.actions ?? []).map(action => Number(action?.id) || 0));
   if (combat) board.fightRound = Number(combat.round) || 0;
   drawMomentum(combat, first);
+  drawTagTeams(combat, first);
   if (!combat && board.combat && board.fightFrom != null) {
     const ended = Number(state.fightEnd);
     const to = Number.isFinite(ended) && state.fightEnd != null && ended >= board.fightFrom ? ended : board.fightTo ?? null;
