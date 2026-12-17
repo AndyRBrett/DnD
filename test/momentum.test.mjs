@@ -64,7 +64,8 @@ test("TV wiring: the bar reads the fight's posts and calls a surge once", async 
   assert.match(app, /\n  drawMomentum\(combat, first\);\n/);
   const fn = app.slice(app.indexOf("function drawMomentum("), app.indexOf("function keepFightPosts("));
   assert.match(fn, /if \(!combat\) \{ bar\.hidden = true; board\.momentumArmed = true; return; \}/, "hidden and re-armed out of a fight");
-  assert.match(fn, /board\.fightLog\?\.size/, "reads the whole fight when the TV saw it begin");
+  assert.match(fn, /const posts = currentFightPosts\(\);/, "reads this fight's posts only (see fight-start.test.mjs)");
+  assert.match(app, /function currentFightPosts\(\) \{\n  if \(board\.fightLog\?\.size\)/, "the whole fight when the TV saw it begin");
   assert.match(fn, /if \(surge && !first\) boardFlash\(/, "a TV opening mid-surge doesn't call it");
   assert.match(css, /prefers-reduced-motion:reduce\)\{\.mom-fill,\.mom-knob\{transition:none\}/);
 });
