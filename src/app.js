@@ -11780,12 +11780,14 @@ $("scene-listen").onclick = () => {
 // once. The room read keeps only the latest posts, so the TV keeps every post
 // it has seen by id (a later edit, like the DM's ✓ applied mark, replaces the
 // older copy) and, when it opens, backfills the night from the session log.
-// Feats already earned by then are noted, not replayed; none play until the
-// backfill is in, so an early post can't replay as new.
+// The first room read is the silent baseline. The backfill restores older
+// history, but must not mark rolls or applied hits from later reads as seen.
 const featLogFeats = log => earnedFeats([...log.values()].sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0)), (state?.party ?? []).map(member => member.name));
 function boardFeats(first) {
   if (first || !board.featLog) {
     const log = board.featLog = new Map();
+    const baseline = new Map((state.actions ?? []).filter(action => action?.id != null).map(action => [String(action.id), action]));
+    const cutoff = Math.max(0, ...[...baseline.keys()].map(id => Number(id) || 0));
     board.feats = null;
     const fill = backend.sessionLog && !isPractice() ? backend.sessionLog(room).catch(() => null) : Promise.resolve(null);
     fill.then(read => {
@@ -11793,8 +11795,9 @@ function boardFeats(first) {
       for (const action of read?.actions ?? []) {
         const id = String(action?.id ?? "");
         if (id && !log.has(id)) log.set(id, action);
+        if (id && Number(id) <= cutoff && !baseline.has(id)) baseline.set(id, action);
       }
-      board.feats = new Set(featKeys(featLogFeats(log)));
+      board.feats = new Set(featKeys(featLogFeats(baseline)));
     });
   }
   for (const action of state.actions ?? []) if (action?.id != null) board.featLog.set(String(action.id), action);

@@ -86,7 +86,7 @@ test("app wiring: the TV plays feats on the hero card and the host's stats list 
   assert.match(app, /\n  boardFeats\(first\);\n/, "the TV reads feats on every board read");
   assert.match(feats, /backend\.sessionLog\(room\)/, "the TV backfills the night from the session log when it opens");
   assert.match(feats, /if \(id && !log\.has\(id\)\) log\.set\(id, action\);/, "the backfill never overwrites a newer copy of a post");
-  assert.match(feats, /board\.feats = new Set\(featKeys\(featLogFeats\(log\)\)\);/, "what was earned before the TV opened is noted, not replayed");
+  assert.match(feats, /board\.feats = new Set\(featKeys\(featLogFeats\(baseline\)\)\);/, "what was earned before the TV opened is noted, not replayed");
   assert.match(feats, /board\.featLog\.set\(String\(action\.id\), action\)/, "posts accumulate by id past the room's window");
   assert.match(feats, /if \(!board\.feats\) return;/, "nothing plays before the backfill is in");
   assert.match(feats, /for \(const feat of newFeats\(board\.feats, featLogFeats\(board\.featLog\)\)\)/);
