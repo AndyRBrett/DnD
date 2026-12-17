@@ -1,0 +1,97 @@
+// 🏅 Feats of legend: one-night feats read from tonight's posts, unlocked
+// live on the TV's hero card once each, and listed in the host's stats.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { FEATS, earnedFeats, featKeys, newFeats, featShow, featLine } from "../src/gamenight.js";
+
+const names = ["Mira", "The Brute", "Ash"];
+const post = (name, text) => ({ name, text });
+const ids = (list, hero) => list.filter(feat => feat.hero === hero).map(feat => feat.id);
+
+test("two natural 20s in a row is a Lucky Streak; apart they aren't", () => {
+  assert.deepEqual(ids(earnedFeats([post("Mira", "🎲 Attack roll: 25 (d20: 20 + 5)"), post("Mira", "🎲 Perception: 24 (d20: 20 + 4)")], names), "Mira"), ["lucky"]);
+  assert.deepEqual(ids(earnedFeats([post("Mira", "🎲 Attack roll: 25 (d20: 20 + 5)"), post("Mira", "🎲 Perception: 9 (d20: 5 + 4)"), post("Mira", "🎲 Stealth: 24 (d20: 20 + 4)")], names), "Mira"), []);
+});
+test("another hero's roll in between doesn't break a streak", () => {
+  const night = [post("Mira", "🎲 Attack roll: 25 (d20: 20 + 5)"), post("Ash", "🎲 Attack roll: 9 (d20: 4 + 5)"), post("Mira", "🎲 Attack roll: 25 (d20: 20 + 5)")];
+  assert.deepEqual(ids(earnedFeats(night, names), "Mira"), ["lucky"]);
+});
+test("three natural 20s is Hot Dice; two natural 1s in a row is Snake Eyes", () => {
+  const twenty = "🎲 Check: 21 (d20: 20 + 1)", one = "🎲 Check: 2 (d20: 1 + 1)", mid = "🎲 Check: 11 (d20: 10 + 1)";
+  assert.deepEqual(ids(earnedFeats([post("Ash", twenty), post("Ash", mid), post("Ash", twenty), post("Ash", mid), post("Ash", twenty)], names), "Ash"), ["hotdice"]);
+  assert.deepEqual(ids(earnedFeats([post("Ash", one), post("Ash", one)], names), "Ash"), ["snake"]);
+});
+test("damage feats: Overkill at 30 in one hit, Centurion at 100 in a night", () => {
+  assert.deepEqual(ids(earnedFeats([post("The Brute", "🎯 hit Ogre for 30 damage")], names), "The Brute"), ["overkill"]);
+  assert.deepEqual(ids(earnedFeats([post("The Brute", "🎯 hit Ogre for 29 damage")], names), "The Brute"), []);
+  const hits = Array.from({ length: 5 }, () => post("The Brute", "🎯 hit Ogre for 20 damage"));
+  assert.deepEqual(ids(earnedFeats(hits, names), "The Brute"), ["centurion"]);
+});
+test("Hat Trick counts knockouts the DM applied, not every hit", () => {
+  const ko = post("Ash", "🎯 hit Goblin for 7 damage · ✓ DM applied 💀");
+  assert.deepEqual(ids(earnedFeats([ko, ko, post("Ash", "🎯 hit Goblin for 7 damage · ✓ DM applied 🩸"), post("Ash", "🎯 hit Goblin for 7 damage")], names), "Ash"), []);
+  assert.deepEqual(ids(earnedFeats([ko, ko, ko], names), "Ash"), ["hattrick"]);
+  assert.deepEqual(ids(earnedFeats([ko, ko, post("Ash", "🎯 hit Goblin for 7 damage · ✓ DM dismissed 💀")], names), "Ash"), [], "a dismissed hit isn't a knockout");
+});
+test("healing allies for 30 is Field Medic", () => {
+  assert.deepEqual(ids(earnedFeats([post("Mira", "💚 heals Ash for 18 HP (Cure Wounds)"), post("Mira", "💚 heals Ash for 12 HP (Healing Word)")], names), "Mira"), ["medic"]);
+});
+test("death saves: stable is Defied Death; a natural 20 is Back from the Brink; then a knockout is Phoenix", () => {
+  assert.deepEqual(ids(earnedFeats([post("Ash", "💀 death save 14: succeeds — stable")], names), "Ash"), ["defied"]);
+  const knockoutFirst = [post("Ash", "🎯 hit Goblin for 7 damage · ✓ DM applied 💀"), post("Ash", "💀 death save 20: natural 20 — back up with 1 HP!")];
+  assert.deepEqual(ids(earnedFeats(knockoutFirst, names), "Ash"), ["brink"], "a knockout before the comeback isn't a Phoenix");
+  assert.deepEqual(ids(earnedFeats([...knockoutFirst, post("Ash", "🎯 hit Orc for 9 damage · ✓ DM applied 💀")], names), "Ash"), ["brink", "phoenix"]);
+});
+test("only the party earns feats, in party order then feat order", () => {
+  const night = [post("Ogre", "🎯 hit Ash for 40 damage"), post("Ash", "🎯 hit Ogre for 31 damage"), post("Mira", "🎲 A: 21 (d20: 20 + 1)"), post("Mira", "🎲 B: 21 (d20: 20 + 1)"), post("Mira", "🎯 hit Ogre for 30 damage")];
+  const feats = earnedFeats(night, names);
+  assert.deepEqual(feats.map(feat => feat.hero + ":" + feat.id), ["Mira:lucky", "Mira:overkill", "Ash:overkill"]);
+  assert.deepEqual(featKeys(feats), ["Mira|lucky", "Mira|overkill", "Ash|overkill"]);
+  assert.deepEqual(earnedFeats(night, []), []);
+  assert.deepEqual(earnedFeats(null, names), []);
+});
+test("feats count across the whole night, not just the room's latest posts", () => {
+  // The room read keeps only the latest posts; the TV accumulates them. Two
+  // reads' worth of hits, joined, make a Centurion neither read makes alone.
+  const early = Array.from({ length: 4 }, (_, i) => ({ id: i + 1, name: "The Brute", text: "🎯 hit Ogre for 20 damage" }));
+  const late = [{ id: 5, name: "The Brute", text: "🎯 hit Ogre for 20 damage" }];
+  assert.deepEqual(ids(earnedFeats(late, names), "The Brute"), []);
+  assert.deepEqual(ids(earnedFeats([...early, ...late], names), "The Brute"), ["centurion"]);
+});
+test("the TV shows a new feat once, two at a time at most, the rest on the next read", () => {
+  const feats = earnedFeats([post("Mira", "💀 death save 14: succeeds — stable"), post("Ash", "🎯 hit Ogre for 31 damage"), post("The Brute", "🎯 hit Ogre for 32 damage")], names);
+  const seen = new Set();
+  assert.equal(newFeats(seen, feats).length, 2);
+  assert.deepEqual(newFeats(seen, feats).map(feat => feat.hero), ["Ash"]);
+  assert.deepEqual(newFeats(seen, feats), [], "never twice");
+});
+test("feat card and stats line", () => {
+  const [feat] = earnedFeats([post("The Brute", "🎯 hit Ogre for 33 damage")], names);
+  const show = featShow({ name: "The Brute" }, feat);
+  assert.equal(show.kicker, "Feat unlocked!");
+  assert.equal(show.variant, "feat");
+  assert.equal(show.initials, "💥");
+  assert.equal(show.role, "Overkill");
+  assert.deepEqual(show.lines, ["One hit for 30 or more damage"]);
+  assert.equal(show.say, "Brute earns Overkill!");
+  assert.equal(featLine(feat), "💥 Brute: Overkill");
+  assert.equal(featShow({ name: "Ash" }, { id: "nope" }), null);
+  assert.equal(new Set(FEATS.map(f => f.id)).size, FEATS.length, "feat ids are unique");
+});
+test("app wiring: the TV plays feats on the hero card and the host's stats list them", async () => {
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+  const css = await readFile(new URL("../src/style.css", import.meta.url), "utf8");
+  const feats = app.slice(app.indexOf("function boardFeats("), app.indexOf("function drawBoard("));
+  assert.match(app, /\n  boardFeats\(first\);\n/, "the TV reads feats on every board read");
+  assert.match(feats, /backend\.sessionLog\(room\)/, "the TV backfills the night from the session log when it opens");
+  assert.match(feats, /if \(id && !log\.has\(id\)\) log\.set\(id, action\);/, "the backfill never overwrites a newer copy of a post");
+  assert.match(feats, /board\.feats = new Set\(featKeys\(featLogFeats\(log\)\)\);/, "what was earned before the TV opened is noted, not replayed");
+  assert.match(feats, /board\.featLog\.set\(String\(action\.id\), action\)/, "posts accumulate by id past the room's window");
+  assert.match(feats, /if \(!board\.feats\) return;/, "nothing plays before the backfill is in");
+  assert.match(feats, /for \(const feat of newFeats\(board\.feats, featLogFeats\(board\.featLog\)\)\)/);
+  assert.match(app, /classList\.toggle\("is-feat", item\.variant === "feat"\)/);
+  assert.match(app, /feats\.className = "stats-feats";/);
+  assert.match(css, /\.board-hero\.is-feat \.hero-emblem\{[^}]*animation:feat-spin/);
+  assert.match(css, /prefers-reduced-motion:reduce\)\{\.board-hero\.is-feat \.hero-emblem\{animation:none\}/);
+});

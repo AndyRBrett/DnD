@@ -468,6 +468,7 @@ button.is-armed{background:var(--red-dim);border:1px solid var(--red-border);col
 .stats-body table{width:100%;border-collapse:collapse;font-size:.8rem}
 .stats-body th,.stats-body td{padding:6px 3px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--border)}
 .stats-body th:first-child,.stats-body td:first-child{text-align:left;white-space:normal;min-width:4.5em}
+.stats-feats{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:4px;color:var(--gold)}
 .stats-awards{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:4px;font-weight:600}
 .undo-toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:12px;max-width:calc(100% - 32px);padding:10px 14px;border-radius:999px;background:var(--card);border:1px solid var(--gold-border);box-shadow:0 8px 24px rgba(0,0,0,.4)}
 .undo-toast span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1500,6 +1501,15 @@ body.board-dying-on .board-stage,body.board-dying-on .board-moments{filter:satur
 .board-hero.is-blood{background:radial-gradient(ellipse at 50% 30%,color-mix(in srgb,var(--red) 22%,#0b0606),#000 80%)}
 .board-hero.is-blood .hero-kicker{color:var(--red)}
 .board-hero.is-blood .hero-emblem{border-color:var(--red);background:radial-gradient(circle at 50% 30%,color-mix(in srgb,var(--red) 25%,#1c0606),#080404);animation:blood-drip 1s ease-out .2s both}
+/* 🏅 Feat unlocked: a gold medallion spins in and a shine passes over it once. */
+.board-hero.is-feat{background:radial-gradient(ellipse at 50% 38%,color-mix(in srgb,var(--gold) 24%,#0b0910),#000 78%)}
+.board-hero.is-feat .hero-kicker{color:var(--gold)}
+.board-hero.is-feat .hero-emblem{position:relative;overflow:hidden;font-size:clamp(3rem,7vw,7rem);border-color:var(--gold);background:radial-gradient(circle at 50% 30%,color-mix(in srgb,var(--gold) 38%,#1a1406),#0a0804);box-shadow:0 0 70px color-mix(in srgb,var(--gold) 55%,transparent),inset 0 0 40px rgba(0,0,0,.6);animation:feat-spin .9s cubic-bezier(.2,1.3,.4,1) .15s both}
+.board-hero.is-feat .hero-emblem::after{content:"";position:absolute;inset:-20%;background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.55) 50%,transparent 60%);transform:translateX(-120%);animation:feat-shine 1.1s ease-out 1s both;pointer-events:none}
+.board-hero.is-feat .hero-role{color:var(--gold);font-weight:700}
+@keyframes feat-spin{from{transform:rotateY(540deg) scale(.4);opacity:0}to{transform:none;opacity:1}}
+@keyframes feat-shine{to{transform:translateX(120%)}}
+@media (prefers-reduced-motion:reduce){.board-hero.is-feat .hero-emblem{animation:none}.board-hero.is-feat .hero-emblem::after{display:none}}
 .board-hero.is-crest .hero-emblem{border:0;background:none;box-shadow:none;filter:drop-shadow(0 0 40px color-mix(in srgb,var(--gold) 45%,transparent))}
 .hero-crest{display:block;width:100%;height:100%;object-fit:contain}
 .hero-sweep{position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover;mix-blend-mode:screen;pointer-events:none}

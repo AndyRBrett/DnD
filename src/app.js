@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, earnedFeats, featKeys, newFeats, featShow, featLine } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -1992,7 +1992,13 @@ async function drawStats() {
     for (const value of [row.dealt, row.taken, row.crits, row.rolls, row.average ?? "—", row.nat20, row.nat1]) line.append(element("td", "", String(value)));
     return line;
   }));
-  $("stats-body").replaceChildren(...(lastStats.awards.length ? [awards] : []), table);
+  // 🏅 Tonight's feats (the ones the TV unlocks live), under the awards.
+  const earned = earnedFeats(actions, (state?.party ?? []).map(member => member.name));
+  const feats = document.createElement("ul");
+  feats.className = "stats-feats";
+  feats.setAttribute("aria-label", "Tonight's feats");
+  feats.append(...earned.map(feat => element("li", "", featLine(feat) + " (" + feat.why.toLowerCase() + ")")));
+  $("stats-body").replaceChildren(...(lastStats.awards.length ? [awards] : []), ...(earned.length ? [feats] : []), table);
   $("stats-post").disabled = !lastStats.awards.length;
   $("stats-status").textContent = log ? "" : "From the latest updates only (the full session couldn't be read).";
 }
@@ -11008,6 +11014,7 @@ function showHero(item) {
   $("board-hero").classList.toggle("is-level", item.variant === "level");
   $("board-hero").classList.toggle("is-down", item.variant === "down");
   $("board-hero").classList.toggle("is-blood", item.variant === "blood");
+  $("board-hero").classList.toggle("is-feat", item.variant === "feat");
   $("board-hero").classList.toggle("is-crest", Boolean(item.crest));
   $("board-hero-kicker").textContent = (item.icon ?? "⚔️") + " " + item.kicker;
   const emblem = $("board-hero-emblem");
@@ -11697,6 +11704,34 @@ $("scene-listen").onclick = () => {
   else sayScene(scene);
   drawListen();
 };
+// 🏅 Feats of legend: a feat a hero earns tonight plays on the hero card,
+// once. The room read keeps only the latest posts, so the TV keeps every post
+// it has seen by id (a later edit, like the DM's ✓ applied mark, replaces the
+// older copy) and, when it opens, backfills the night from the session log.
+// Feats already earned by then are noted, not replayed; none play until the
+// backfill is in, so an early post can't replay as new.
+const featLogFeats = log => earnedFeats([...log.values()].sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0)), (state?.party ?? []).map(member => member.name));
+function boardFeats(first) {
+  if (first || !board.featLog) {
+    const log = board.featLog = new Map();
+    board.feats = null;
+    const fill = backend.sessionLog && !isPractice() ? backend.sessionLog(room).catch(() => null) : Promise.resolve(null);
+    fill.then(read => {
+      if (board.featLog !== log) return;
+      for (const action of read?.actions ?? []) {
+        const id = String(action?.id ?? "");
+        if (id && !log.has(id)) log.set(id, action);
+      }
+      board.feats = new Set(featKeys(featLogFeats(log)));
+    });
+  }
+  for (const action of state.actions ?? []) if (action?.id != null) board.featLog.set(String(action.id), action);
+  if (!board.feats) return;
+  for (const feat of newFeats(board.feats, featLogFeats(board.featLog))) {
+    const show = featShow(state.party?.find(member => member.name === feat.hero) ?? { name: feat.hero }, feat);
+    if (show) boardShow({ type: "hero", ...show });
+  }
+}
 function drawBoard() {
   if (!boardMode || !state) return;
   const first = board.seen === null;
@@ -11883,6 +11918,7 @@ function drawBoard() {
     board.blood = null;
   }
   if (!combat) { board.fightFrom = null; board.fightLog = null; }
+  boardFeats(first);
   board.combat = Boolean(combat);
   let currentName = "";
   if (combat) {
