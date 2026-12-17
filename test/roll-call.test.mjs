@@ -59,7 +59,7 @@ test("the TV shows the crest, the sweep only with motion, and the sting only wit
   assert.match(show, /crest\.src = "art\/crests\/" \+ encodeURIComponent\(item\.crest\) \+ "\.svg";/);
   assert.match(show, /crest\.onerror = \(\) => \{ if \(board\.show === item\) \{ \$\("board-hero"\)\.classList\.remove\("is-crest"\); emblem\.textContent = item\.initials; \} \};/);
   assert.match(show, /if \(!item\.crest \|\| matchMedia\("\(prefers-reduced-motion: reduce\)"\)\.matches/);
-  assert.match(show, /if \(boardSoundOn\(\) && !\(item\.crest && rollCallSting\(item\)\)\) boom\(\);/);
+  assert.match(show, /if \(boardSoundOn\(\) && !\(item\.crest && rollCallSting\(item\)\)( && [^;]*)?\) boom\(\);/);
   assert.match(show, /if \(!ctx \|\| ctx\.state !== "running"\) return false;/);
   assert.match(html, /<video id="board-hero-sweep" class="hero-sweep" muted playsinline preload="none" aria-hidden="true" hidden><\/video>/);
   assert.match(css, /\.hero-sweep\{[^}]*mix-blend-mode:screen;pointer-events:none\}/);

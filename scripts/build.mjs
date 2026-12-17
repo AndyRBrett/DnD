@@ -18,7 +18,7 @@ const worker = await readFile("src/worker.js", "utf8");
 const binary = async (folder, extension) => (await readdir("src/" + folder)).filter(name => name.endsWith(extension))
   .map(async name => [folder + "/" + name, (await readFile("src/" + folder + "/" + name)).toString("base64")]);
 const fonts = Object.fromEntries(await Promise.all([...await binary("fonts", ".woff2"), ...await binary("icons", ".png"), ...await binary("art", ".webp"),
-  ...await binary("art", ".webm"), ...await binary("art", ".mp3"), ...await binary("art/crests", ".svg"),
+  ...await binary("art", ".webm"), ...await binary("art", ".mp3"), ...await binary("art/crests", ".svg"), ...await binary("art/feats", ".svg"), ...await binary("art/feats", ".mp3"),
   ...(await Promise.all([".svg", ".webm", ".png", ".mp3"].map(extension => binary("art/battle-report", extension)))).flat()]));
 await writeFile("dist/server/index.js", "const assets = " + JSON.stringify(assets) + ";\nconst fonts = " + JSON.stringify(fonts) + ";\n" + shared + "\n" + worker);
 try {

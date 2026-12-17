@@ -1997,7 +1997,19 @@ async function drawStats() {
   const feats = document.createElement("ul");
   feats.className = "stats-feats";
   feats.setAttribute("aria-label", "Tonight's feats");
-  feats.append(...earned.map(feat => element("li", "", featLine(feat) + " (" + feat.why.toLowerCase() + ")")));
+  feats.append(...earned.map(feat => {
+    const line = element("li", "", featLine(feat) + " (" + feat.why.toLowerCase() + ")");
+    // Dot's medallion before the line, decorative: the line names the feat.
+    const medal = new Image();
+    medal.className = "stats-medal";
+    medal.alt = "";
+    medal.setAttribute("aria-hidden", "true");
+    medal.decoding = "async";
+    medal.onerror = () => medal.remove();
+    medal.src = "art/feats/" + encodeURIComponent(feat.id) + ".svg";
+    line.prepend(medal);
+    return line;
+  }));
   $("stats-body").replaceChildren(...(lastStats.awards.length ? [awards] : []), ...(earned.length ? [feats] : []), table);
   $("stats-post").disabled = !lastStats.awards.length;
   $("stats-status").textContent = log ? "" : "From the latest updates only (the full session couldn't be read).";
@@ -11065,7 +11077,7 @@ function showHero(item) {
   $("board-hero").classList.toggle("is-down", item.variant === "down");
   $("board-hero").classList.toggle("is-blood", item.variant === "blood");
   $("board-hero").classList.toggle("is-feat", item.variant === "feat");
-  $("board-hero").classList.toggle("is-crest", Boolean(item.crest));
+  $("board-hero").classList.toggle("is-crest", Boolean(item.crest || item.medal));
   $("board-hero-kicker").textContent = (item.icon ?? "⚔️") + " " + item.kicker;
   const emblem = $("board-hero-emblem");
   emblem.textContent = item.initials;
@@ -11079,12 +11091,22 @@ function showHero(item) {
     crest.src = "art/crests/" + encodeURIComponent(item.crest) + ".svg";
     emblem.replaceChildren(crest);
   }
+  // A feat shows Dot's medallion for it (the feat's emoji if it can't load);
+  // the feat's name stays text below, so the art is decorative.
+  if (item.medal) {
+    const medal = new Image();
+    medal.className = "hero-crest hero-medal";
+    medal.alt = "";
+    medal.onerror = () => { if (board.show === item) { $("board-hero").classList.remove("is-crest"); emblem.textContent = item.initials; } };
+    medal.src = "art/feats/" + encodeURIComponent(item.medal) + ".svg";
+    emblem.replaceChildren(medal);
+  }
   $("board-hero-name").textContent = item.name;
   $("board-hero-role").textContent = item.role;
   $("board-hero-role").hidden = !item.role;
   renderInto($("board-hero-lines"), item.lines.map(line => element("li", "", line)));
   heroSweep(item);
-  if (boardSoundOn() && !(item.crest && rollCallSting(item))) boom();
+  if (boardSoundOn() && !(item.crest && rollCallSting(item)) && !(item.medal && playSting("art/feats/unlock.mp3", item, 0.8))) boom();
   setTimeout(() => { if (board.show === item) showSay(item.say); }, 900);
 }
 // Dot's gold sword sweep over a roll-call entrance (2.5 seconds, decorative).
