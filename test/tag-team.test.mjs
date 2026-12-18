@@ -74,6 +74,8 @@ test("the TV calls each combo once, by post id, and never on its first frame", (
   assert.match(draw, /if \(!combat\) \{ board\.tagSeen = null; return; \}/);
   assert.match(draw, /if \(!board\.tagSeen \|\| first\) \{ board\.tagSeen = new Set\(combos\.map\(key\)\); return; \}/);
   assert.match(draw, /filter\(combo => combo\.id != null\)/);
+  // A full assault is held a moment for the finishing-blow card (see finishing-blow tests).
+  assert.match(draw, /const best = bestTagTeam\(fresh\);/);
   // Keyed by post id alone, so a combo shrinking as the window moves isn't new.
   assert.match(draw, /const key = combo => combo\.id;/);
   assert.match(app, /drawMomentum\(combat, first\);\n  drawTagTeams\(combat, first\);/);

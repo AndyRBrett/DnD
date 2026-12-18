@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { newlyDown, finalBlow, finishingBlows, appliedHits, noteApplied, BLOW_WINDOW_MS } from "../src/gamenight.js";
+import { newlyDown, finalBlow, finishingBlows, appliedHits, noteApplied, BLOW_WINDOW_MS, assaultOn, tagTeams, ASSAULT_HOLD_MS } from "../src/gamenight.js";
 import { hitHandledText, hitMark, parseHitReport } from "../src/encounter.js";
 import { hitPlans, handledText } from "../src/autopilot.js";
 
@@ -63,7 +63,8 @@ test("the TV plays it from the fight's own state, text only, never on a fresh lo
   const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
   assert.match(app, /if \(!board\.down \|\| first \|\| !board\.combat\) \{\n\s+board\.down = new Set\(newlyDown\(foes, new Set\(\)\)\.map\(enemy => enemy\.id\)\);/);
-  assert.match(app, /for \(const show of ended \? \[\] : finishingBlows\(foes, board\.down, state\.actions \?\? \[\], bosses, board\.appliedAt, now\)\) boardShow\(\{ type: "hero", \.\.\.show \}\);/);
+  assert.match(app, /for \(const show of ended \? \[\] : finishingBlows\(foes, board\.down, state\.actions \?\? \[\], bosses, board\.appliedAt, now, combos\)\) \{ foldAssault\(show\); boardShow\(\{ type: "hero", \.\.\.show \}\); \}/);
+  assert.match(app, /const combos = tagTeams\(currentFightPosts\(\), \(state\.party \?\? \[\]\)\.map\(member => member\.name\)\);/);
   assert.match(app, /board\.appliedAt = noteApplied\(board\.appliedAt \?\? new Map\(\), state\.actions \?\? \[\], board\.appliedAt \? now : 0\);/);
   assert.match(app, /filter\(scene => !sceneAudience\(scene\.text\)\)\.map\(scene => parseBoss\(sceneText\(scene\)\)\?\.name\)/);
   const show = app.slice(app.indexOf("function showHero("), app.indexOf("function showCredits("));
@@ -158,4 +159,33 @@ test("the DM's screen and the server mark what each applied hit did", () => {
   // The host screen marks it from the HP before and after.
   const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
   assert.match(app, /const after = enemies\.find\(enemy => enemy\.id === target\.id\);[^]*?markHit\(action, "applied", hitMark\(before, after\)\);/);
+});
+
+test("⚡ a full assault on the foe rides on its finishing-blow card", () => {
+  const party = ["Mira", "Roan", "Ash", "The Brute"];
+  const posts = [
+    { id: 1, name: "Mira", text: "🎯 hit Grax for 5 damage" },
+    { id: 2, name: "Roan", text: "🎯 hit Grax for 6 damage" },
+    { id: 3, name: "Ash", text: "🎯 hit Grax for 4 damage" },
+    { id: 4, name: "The Brute", text: "🎯 hit Grax for 12 damage · ✓ DM applied 💀" }
+  ];
+  const combos = tagTeams(posts, party);
+  assert.equal(assaultOn(combos, "the grax")?.id, 4);
+  assert.equal(assaultOn(combos, "Orc"), null);
+  assert.equal(assaultOn(combos.filter(c => c.size < 4), "Grax"), null, "a pile-on isn't a full assault");
+  const [card] = finishingBlows([foe("g", "Grax", "down")], new Set(), posts, ["Grax"], null, Date.now(), combos);
+  assert.deepEqual(card.lines, ["The last enemy falls, and it was the boss", "⚡ Full assault: 4 heroes on it"]);
+  assert.equal(card.assault, 4);
+  assert.equal(card.say, "Grax is down! Final blow, Brute. Full assault!");
+  const [plain] = finishingBlows([foe("g", "Grax", "down")], new Set(), posts, ["Grax"]);
+  assert.equal(plain.assault, undefined, "no combos passed: the card is as before");
+  assert.ok(ASSAULT_HOLD_MS > 0 && ASSAULT_HOLD_MS < BLOW_WINDOW_MS);
+});
+
+test("the TV holds a full assault flash so the card can carry it, and plays it otherwise", () => {
+  const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  const draw = app.slice(app.indexOf("function drawTagTeams("), app.indexOf("function keepFightPosts("));
+  assert.match(draw, /if \(best\.size < 4\) \{ boardFlash\(flash\.text, flash\.kind\); return; \}/);
+  assert.match(draw, /setTimeout\(\(\) => \{ board\.assaultHold = null; boardFlash\(flash\.text, flash\.kind\); \}, ASSAULT_HOLD_MS\)/);
+  assert.match(draw, /function foldAssault\(show\) \{\n  if \(show\.assault == null \|\| board\.assaultHold\?\.id !== show\.assault\) return;\n  clearTimeout\(board\.assaultHold\.timer\);/);
 });

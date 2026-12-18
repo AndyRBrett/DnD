@@ -1427,7 +1427,16 @@ export function finalBlow(name, actions, seen = null, now = Date.now(), need = "
   }
   return best;
 }
-export function finishingBlows(enemies, seen, actions, bosses = [], appliedSeen = null, now = Date.now()) {
+// The fight's latest full assault (four or more heroes back to back, see
+// tagTeams) on this foe, for the finishing-blow card to carry.
+export function assaultOn(combos = [], name) {
+  const want = foeName(name);
+  return (Array.isArray(combos) ? combos : []).filter(combo => combo?.size >= 4 && foeName(combo.enemy) === want).at(-1) ?? null;
+}
+// How long the TV holds a full-assault flash, so a finishing blow on the
+// same foe can carry it on its card instead of the two playing back to back.
+export const ASSAULT_HOLD_MS = 4000;
+export function finishingBlows(enemies, seen, actions, bosses = [], appliedSeen = null, now = Date.now(), combos = []) {
   const fresh = newlyDown(enemies, seen);
   if (!fresh.length) return [];
   const all = (Array.isArray(enemies) ? enemies : []).filter(Boolean);
@@ -1443,6 +1452,7 @@ export function finishingBlows(enemies, seen, actions, bosses = [], appliedSeen 
   return out.slice(-2).map(({ enemy, boss, last }) => {
     const blow = finalBlow(enemy.name, actions, appliedSeen, now);
     const who = blow ? short(blow.who) : "";
+    const assault = assaultOn(combos, enemy.name);
     return {
       kicker: last ? "Victory!" : "Boss down!",
       icon: "💀",
@@ -1450,8 +1460,9 @@ export function finishingBlows(enemies, seen, actions, bosses = [], appliedSeen 
       name: String(enemy.name),
       initials: "☠",
       role: blow ? "Final blow: " + who + " · " + blow.amount + " damage" + (blow.crit ? " · critical!" : "") : "Defeated",
-      lines: [last ? "The last enemy falls" + (boss ? ", and it was the boss" : "") : left === 1 ? "1 enemy still standing" : left + " enemies still standing"],
-      say: String(enemy.name).replace(/^The /, "") + " is down!" + (who ? " Final blow, " + who + "." : "")
+      lines: [last ? "The last enemy falls" + (boss ? ", and it was the boss" : "") : left === 1 ? "1 enemy still standing" : left + " enemies still standing", ...(assault ? ["⚡ Full assault: " + assault.size + " heroes on it"] : [])],
+      say: String(enemy.name).replace(/^The /, "") + " is down!" + (who ? " Final blow, " + who + "." : "") + (assault ? " Full assault!" : ""),
+      ...(assault ? { assault: assault.id } : {})
     };
   });
 }
