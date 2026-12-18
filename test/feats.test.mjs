@@ -2,8 +2,9 @@
 // live on the TV's hero card once each, and listed in the host's stats.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { hitHandledText, parseHitReport } from "../src/encounter.js";
 import { readFile } from "node:fs/promises";
-import { FEATS, FEAT_ART, PARTY, everyoneIn, earnedFeats, featKeys, newFeats, featShow, featLine } from "../src/gamenight.js";
+import { withFeatRound, inspireShown, FEATS, FEAT_ART, PARTY, everyoneIn, earnedFeats, featKeys, newFeats, featShow, featLine } from "../src/gamenight.js";
 
 const names = ["Mira", "The Brute", "Ash"];
 const post = (name, text) => ({ name, text });
@@ -118,14 +119,19 @@ test("Dot's medallions: one plain SVG per feat, shown on the TV card and in the 
 });
 
 test("Everyone In: every hero at the table lands a hit or a heal in one round", () => {
-  const hit = (name, foe = "Ogre", n = 5) => post(name, "🎯 hit " + foe + " for " + n + " damage — Longsword");
-  const heal = (name, who = "Mira") => post(name, "💚 heals " + who + " for 7 HP (Cure Wounds)");
+  const stamp = (text, round = 1, cutoff = null) => withFeatRound(text, { fightEnd: cutoff, combat: { round, turn: "pc:Mira", enemies: [{ id: "ogre-x" }] } });
+  const hit = (name, round = 1, cutoff = null) => post(name, stamp("🎯 hit Ogre for 5 damage — Longsword", round, cutoff) + " · ✓ DM applied");
+  const heal = (name, who = "Mira") => post(name, stamp("💚 heals " + who + " for 7 HP (Cure Wounds)"));
   assert.equal(everyoneIn([hit("Mira"), hit("The Brute"), heal("Ash")], names), true);
-  // Extra Attack: two hits back to back are one turn, not a new round.
-  assert.equal(everyoneIn([hit("Mira"), hit("Mira"), hit("The Brute"), hit("Ash")], names), true);
-  // Mira coming back before Ash acts means a new round began.
-  assert.equal(everyoneIn([hit("Mira"), hit("The Brute"), hit("Mira"), hit("Ash")], names), false);
-  assert.equal(everyoneIn([hit("Mira"), hit("The Brute"), hit("Mira"), hit("Ash"), hit("The Brute")], names), true, "the new round completes");
+  assert.equal(everyoneIn([hit("Mira"), hit("The Brute"), hit("Mira"), hit("Ash")], names), true, "Extra Attack or reactions don't start a round");
+  assert.equal(everyoneIn([hit("Mira"), hit("The Brute"), hit("Ash", 2)], names), false, "rounds cannot mix");
+  assert.equal(everyoneIn([hit("Mira"), hit("The Brute"), hit("Ash", 1, 42)], names), false, "fights cannot mix");
+  assert.equal(everyoneIn([hit("Mira"), hit("The Brute"), heal("Ash", "Ash")], names), false, "self-healing is not ally healing");
+  const pending = post("Ash", stamp("🎯 hit Ogre for 5 damage"));
+  assert.equal(everyoneIn([hit("Mira"), hit("The Brute"), pending], names), false, "unapplied hit");
+  assert.equal(everyoneIn([hit("Mira"), hit("The Brute"), post("Ash", "🎯 hit Ogre for 5 damage · ✓ DM applied")], names), false, "round unknown");
+  assert.equal(parseHitReport(hitHandledText(pending.text)).amount, 5, "manual and autopilot use the same hit parser");
+  assert.doesNotMatch(inspireShown(hitHandledText(pending.text)), /feat/);
   // A dismissed hit or a zero isn't a contribution; misses and chatter don't break the round.
   assert.equal(everyoneIn([hit("Mira"), post("The Brute", "🎯 hit Ogre for 9 damage — Axe · ✓ DM dismissed"), hit("Ash")], names), false);
   assert.equal(everyoneIn([hit("Mira"), post("Ash", "❌ missed Ogre"), hit("The Brute"), hit("Ash")], names), true);

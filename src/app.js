@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, momentumPin, momentumHeld, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, ASSAULT_HOLD_MS, earnedFeats, featKeys, newFeats, featShow, featLine, FEAT_ART } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, momentumPin, momentumHeld, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, ASSAULT_HOLD_MS, withFeatRound, earnedFeats, featKeys, newFeats, featShow, featLine, FEAT_ART } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -7823,7 +7823,8 @@ function healingBlock(index, sheet, res) {
     if (key) saveRes(index, spendResource(sheet, readRes(index), key));
     adjustHp(target, total, status);
     status.textContent = "💚 " + partyName(target).replace(/^The /, "") + " regains " + total + " HP (" + what + ").";
-    tellTable(index, "💚 " + (target === index ? "regains " : "heals " + partyName(target) + " for ") + total + " HP (" + what + ")");
+    const healText = "💚 " + (target === index ? "regains " : "heals " + partyName(target) + " for ") + total + " HP (" + what + ")";
+    tellTable(index, target === index ? healText : withFeatRound(healText, state));
     drawHp();
   };
   // A sheet that tracks its potions spends one per drink.
@@ -8068,7 +8069,7 @@ $("hit-report").onsubmit = async event => {
   const button = $("hit-report").querySelector("button[type=submit]");
   button.disabled = true;
   try {
-    await backend.postAction(room, Number($("character").value), hitReportText(enemy, amount));
+    await backend.postAction(room, Number($("character").value), withFeatRound(hitReportText(enemy, amount), state));
     $("hit-status").textContent = "Sent: " + amount + " damage to " + enemy + ". The DM applies it.";
     $("hit-amount").value = "";
     sync();
@@ -8976,7 +8977,7 @@ function drawAttack() {
         const sentList = attackFlow.sent;
         try {
           for (const name of waiting) {
-            await backend.postAction(room, me, hitReportText(name, damage, detail));
+            await backend.postAction(room, me, withFeatRound(hitReportText(name, damage, detail), state));
             sentList.push(name);
           }
           sync();
@@ -9000,7 +9001,7 @@ function drawAttack() {
         if (attackFlow.sent.includes(name) || (!built.save && attackFlow.sent.length)) return; // once
         send.disabled = true;
         try {
-          await backend.postAction(room, me, hitReportText(name, attackFlow.damage, detail));
+          await backend.postAction(room, me, withFeatRound(hitReportText(name, attackFlow.damage, detail), state));
           attackFlow.sent.push(name);
           sync();
           drawAttack();
@@ -12011,7 +12012,7 @@ function drawBoard() {
       const bosses = state.scenes.filter(scene => !sceneAudience(scene.text)).map(scene => parseBoss(sceneText(scene))?.name).filter(Boolean);
       for (const show of ended ? [] : bossBloodied(foes, board.blood, state.actions ?? [], bosses, board.appliedAt, now)) boardShow({ type: "hero", ...show });
       // A full assault the TV already flashed isn't called again on the card.
-      const combos = tagTeams(currentFightPosts(), (state.party ?? []).map(member => member.name)).filter(combo => !board.assaultPlayed?.has(combo.id));
+      const combos = tagTeams(currentFightPosts(), (state.party ?? []).map(member => member.name)).filter(combo => combo.id === board.assaultHold?.id);
       for (const show of ended ? [] : finishingBlows(foes, board.down, state.actions ?? [], bosses, board.appliedAt, now, combos)) { foldAssault(show); boardShow({ type: "hero", ...show }); }
       for (const enemy of newlyDown(foes, board.down)) board.down.add(enemy.id);
       for (const enemy of foes) if (enemy?.status && enemy.status !== "ok") board.blood.add(enemy.id);

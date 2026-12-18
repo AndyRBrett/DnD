@@ -64,7 +64,7 @@ test("the TV plays it from the fight's own state, text only, never on a fresh lo
   const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
   assert.match(app, /if \(!board\.down \|\| first \|\| !board\.combat\) \{\n\s+board\.down = new Set\(newlyDown\(foes, new Set\(\)\)\.map\(enemy => enemy\.id\)\);/);
   assert.match(app, /for \(const show of ended \? \[\] : finishingBlows\(foes, board\.down, state\.actions \?\? \[\], bosses, board\.appliedAt, now, combos\)\) \{ foldAssault\(show\); boardShow\(\{ type: "hero", \.\.\.show \}\); \}/);
-  assert.match(app, /const combos = tagTeams\(currentFightPosts\(\), \(state\.party \?\? \[\]\)\.map\(member => member\.name\)\)\.filter\(combo => !board\.assaultPlayed\?\.has\(combo\.id\)\);/, "an assault already flashed isn't called again on the card");
+  assert.match(app, /const combos = tagTeams\(currentFightPosts\(\), \(state\.party \?\? \[\]\)\.map\(member => member\.name\)\)\.filter\(combo => combo\.id === board\.assaultHold\?\.id\);/, "an assault already flashed isn't called again on the card");
   assert.match(app, /board\.appliedAt = noteApplied\(board\.appliedAt \?\? new Map\(\), state\.actions \?\? \[\], board\.appliedAt \? now : 0\);/);
   assert.match(app, /filter\(scene => !sceneAudience\(scene\.text\)\)\.map\(scene => parseBoss\(sceneText\(scene\)\)\?\.name\)/);
   const show = app.slice(app.indexOf("function showHero("), app.indexOf("function showCredits("));
@@ -177,6 +177,11 @@ test("⚡ a full assault on the foe rides on its finishing-blow card", () => {
   assert.deepEqual(card.lines, ["The last enemy falls, and it was the boss", "⚡ Full assault: 4 heroes on it"]);
   assert.equal(card.assault, 4);
   assert.equal(card.say, "Grax is down! Final blow, Brute. Full assault!");
+  const foeDown = [foe("g", "Grax", "down")];
+  const manual = posts.map(p => ({ ...p, text: p.text.replace(" · ✓ DM applied 💀", "") }));
+  assert.equal(finishingBlows(foeDown, new Set(), manual, ["Grax"], null, Date.now(), combos)[0].assault, undefined, "manual HP has no finishing hit");
+  const later = [...manual, { ...posts[3], id: 5 }];
+  assert.equal(finishingBlows(foeDown, new Set(), later, ["Grax"], null, Date.now(), combos)[0].assault, undefined, "a later KO is not the hit that completed the combo");
   const [plain] = finishingBlows([foe("g", "Grax", "down")], new Set(), posts, ["Grax"]);
   assert.equal(plain.assault, undefined, "no combos passed: the card is as before");
   assert.ok(ASSAULT_HOLD_MS > 0 && ASSAULT_HOLD_MS < BLOW_WINDOW_MS);
