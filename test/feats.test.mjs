@@ -133,6 +133,10 @@ test("Everyone In: every hero at the table lands a hit or a heal in one round", 
   assert.equal(everyoneIn([hit("Mira"), hit("The Brute")], names), false, "two at a table of three isn't the whole party");
   const four = [...names, "Dot"];
   assert.equal(everyoneIn([hit("Mira"), hit("The Brute"), hit("Ash")], four), true, "Dot hasn't posted tonight: the three at the table count");
+  // Dot sitting down later can't take back a feat the TV already called.
+  assert.equal(everyoneIn([hit("Mira"), hit("The Brute"), hit("Ash"), post("Dot", "Hello")], four), true, "a later arrival keeps the earned feat");
+  // But a hero already at the table has to be part of the round.
+  assert.equal(everyoneIn([post("Dot", "Hello"), hit("Mira"), hit("The Brute"), hit("Ash")], four), false, "Dot was at the table and sat it out");
   assert.equal(everyoneIn([hit("Mira"), hit("Ash")], ["Mira", "Ash"]), true, "a party of two");
   assert.equal(everyoneIn([hit("Mira"), hit("Mira")], names), false);
   const feats = earnedFeats([hit("Mira"), hit("The Brute"), heal("Ash")], names);

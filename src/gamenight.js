@@ -1515,19 +1515,22 @@ export const FEAT_ART = new Set(["lucky", "hotdice", "snake", "overkill", "centu
 // with them. A hit the DM dismissed doesn't count.
 export function everyoneIn(actions = [], names = []) {
   const list = Array.isArray(actions) ? actions : [];
-  const table = names.filter(name => list.some(action => action?.name === name));
-  if (table.length < Math.max(2, Math.min(3, names.length))) return false;
+  const need = Math.max(2, Math.min(3, names.length));
+  // The table is the heroes who have posted so far, counted as the night goes,
+  // so a hero who first posts after the run can't take an earned feat back.
+  const table = new Set();
   let run = new Set(), last = null;
   for (const action of list) {
     const name = action?.name, text = String(action?.text ?? "");
-    if (!table.includes(name)) continue;
+    if (!names.includes(name)) continue;
+    table.add(name);
     const hit = !/ · ✓ DM dismissed/u.test(text) && Number(text.match(/^🎯 hit .+? for (\d+) damage/u)?.[1]) > 0;
     const heal = Number(text.match(/^💚 heals .+? for (\d+) HP/u)?.[1]) > 0;
     if (!hit && !heal) continue;
     if (name !== last && run.has(name)) run = new Set();
     run.add(name);
     last = name;
-    if (run.size === table.length) return true;
+    if (table.size >= need && run.size === table.size) return true;
   }
   return false;
 }
