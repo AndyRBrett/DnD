@@ -1511,8 +1511,40 @@ export const FEATS = [
   { id: "medic", icon: "🩹", name: "Field Medic", why: "Healed allies for 30 HP in one night" },
   { id: "defied", icon: "🕯️", name: "Defied Death", why: "Stabilized on death saves" },
   { id: "brink", icon: "✨", name: "Back from the Brink", why: "A natural 20 on a death save" },
-  { id: "phoenix", icon: "🌅", name: "Phoenix", why: "Back from the brink, then knocked an enemy out" }
+  { id: "phoenix", icon: "🌅", name: "Phoenix", why: "Back from the brink, then knocked an enemy out" },
+  { id: "everyone", icon: "🙌", name: "Everyone In", why: "Every hero landed a hit or a heal in one round" }
 ];
+// The whole party's feat, earned together, so it isn't any one hero's.
+export const PARTY = "The party";
+// Feats with one of Dot's medallions (src/art/feats/<id>.svg).
+export const FEAT_ART = new Set(["lucky", "hotdice", "snake", "overkill", "centurion", "hattrick", "medic", "defied", "brink", "phoenix"]);
+// 🙌 Everyone In: every hero at the table (anyone who's posted tonight: three
+// or more, or the whole party when it's smaller) lands a hit or heals an ally in one round. Posts carry no round,
+// so a round is read as a run in which no hero contributes twice: a hero's
+// back-to-back posts are one turn (Extra Attack), but a hero coming back
+// after someone else did means a new round has begun, so the run starts over
+// with them. A hit the DM dismissed doesn't count.
+export function everyoneIn(actions = [], names = []) {
+  const list = Array.isArray(actions) ? actions : [];
+  const need = Math.max(2, Math.min(3, names.length));
+  // The table is the heroes who have posted so far, counted as the night goes,
+  // so a hero who first posts after the run can't take an earned feat back.
+  const table = new Set();
+  let run = new Set(), last = null;
+  for (const action of list) {
+    const name = action?.name, text = String(action?.text ?? "");
+    if (!names.includes(name)) continue;
+    table.add(name);
+    const hit = !/ · ✓ DM dismissed/u.test(text) && Number(text.match(/^🎯 hit .+? for (\d+) damage/u)?.[1]) > 0;
+    const heal = Number(text.match(/^💚 heals .+? for (\d+) HP/u)?.[1]) > 0;
+    if (!hit && !heal) continue;
+    if (name !== last && run.has(name)) run = new Set();
+    run.add(name);
+    last = name;
+    if (table.size >= need && run.size === table.size) return true;
+  }
+  return false;
+}
 const FEAT_APPLIED_KO = / · ✓ DM applied 💀$/u;
 const featById = id => FEATS.find(feat => feat.id === id) ?? null;
 const inARow = (list, face) => list.some((value, at) => value === face && list[at + 1] === face);
@@ -1562,6 +1594,7 @@ export function earnedFeats(actions = [], names = []) {
     };
     for (const feat of FEATS) if (has[feat.id]) out.push({ hero: row.name, ...feat });
   }
+  if (everyoneIn(list, names)) out.push({ hero: PARTY, ...featById("everyone") });
   return out;
 }
 // "hero|id" for each earned feat, so the TV can spot a new one.
@@ -1583,16 +1616,16 @@ export function featShow(member, feat) {
     kicker: "Feat unlocked!",
     icon: "🏅",
     variant: "feat",
-    medal: known.id,
-    name,
+    medal: FEAT_ART.has(known.id) ? known.id : null,
+    name: name === PARTY ? "The whole party" : name,
     initials: known.icon,
     role: known.name,
     lines: [known.why],
-    say: short(name) + " earns " + known.name + "!"
+    say: name === PARTY ? "Everyone's in! The whole party earns " + known.name + "!" : short(name) + " earns " + known.name + "!"
   };
 }
 // One line per feat for the host's stats panel: "🍀 Mira: Lucky Streak".
-export const featLine = feat => feat.icon + " " + short(feat.hero) + ": " + feat.name;
+export const featLine = feat => feat.icon + " " + (feat.hero === PARTY ? "Whole party" : short(feat.hero)) + ": " + feat.name;
 
 // ── ⚖️ Momentum: a tug-of-war bar across the TV in a fight ──────────────
 // Every party post in the fight pulls the knob: hits, crits, knockouts the DM
@@ -1645,6 +1678,23 @@ export function momentumSurge(value, armed) {
   if (armed && value >= MOMENTUM_SURGE) return { surge: "party", armed: false };
   if (armed && value <= -MOMENTUM_SURGE) return { surge: "foes", armed: false };
   return { surge: null, armed: armed || Math.abs(value) <= MOMENTUM_REARM };
+}
+// ⏳ How long one side has held the fight: `pin` is { side, since } (the
+// combat round the knob reached that end of the bar), kept while it stays
+// there (±MOMENTUM_SURGE or beyond) and dropped when it leaves. Returns the
+// new pin, or null.
+export function momentumPin(pin, value, round) {
+  const side = value >= MOMENTUM_SURGE ? "party" : value <= -MOMENTUM_SURGE ? "foes" : null;
+  const now = Number(round) || 0;
+  if (!side || now <= 0) return null;
+  return pin?.side === side && pin.since <= now ? pin : { side, since: now };
+}
+// The quiet tag beside that end of the bar ("3 rounds") once a side has
+// held it into a third round, else "".
+export const MOMENTUM_HELD = 3;
+export function momentumHeld(pin, round) {
+  const held = pin ? (Number(round) || 0) - pin.since + 1 : 0;
+  return held >= MOMENTUM_HELD ? held + " rounds" : "";
 }
 // The knob's place on the bar, 0 (foes' end) to 100 (party's end).
 export const momentumPercent = value => Math.round((Math.max(-MOMENTUM_MAX, Math.min(MOMENTUM_MAX, Number(value) || 0)) + MOMENTUM_MAX) / (2 * MOMENTUM_MAX) * 1000) / 10;

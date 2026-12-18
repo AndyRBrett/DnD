@@ -765,7 +765,9 @@ select.voice-pick{background:var(--card);color:var(--text);opacity:1;max-width:2
 .mom-fill{position:absolute;top:0;bottom:0;left:var(--from,50%);right:calc(100% - var(--to,50%));border-radius:999px;background:var(--gold);transition:left .6s ease,right .6s ease}
 .board-momentum.is-foes .mom-fill{background:var(--red)}
 .mom-knob{position:absolute;top:50%;left:50%;translate:-50% -50%;font-size:clamp(1.2rem,2vw,2rem);filter:drop-shadow(0 0 10px rgba(0,0,0,.8));transition:left .6s cubic-bezier(.3,1.4,.5,1)}
-@media (prefers-reduced-motion:reduce){.mom-fill,.mom-knob{transition:none}}
+.mom-held{white-space:nowrap;font-size:.8em;letter-spacing:.12em;opacity:.75;animation:mom-held-in .8s ease}.mom-held[hidden]{display:none}.mom-held.is-foes{order:-1;color:var(--red)}.mom-held.is-party{color:var(--gold)}
+@keyframes mom-held-in{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.mom-fill,.mom-knob{transition:none}.mom-held{animation:none}}
 .board-stage{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;min-height:0;max-width:min(1400px,100%);margin:0 auto;width:100%}
 .board-turn{margin:0 0 2vh;font:700 clamp(2rem,5vw,4.6rem)/1 var(--font-display);text-transform:uppercase;letter-spacing:.02em;color:var(--text);text-shadow:0 0 40px var(--red-glow)}
 .board-turn.is-enemy{color:var(--red)}

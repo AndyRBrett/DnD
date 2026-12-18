@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, ASSAULT_HOLD_MS, earnedFeats, featKeys, newFeats, featShow, featLine } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, momentumPin, momentumHeld, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, ASSAULT_HOLD_MS, earnedFeats, featKeys, newFeats, featShow, featLine, FEAT_ART } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -2007,7 +2007,7 @@ async function drawStats() {
     medal.decoding = "async";
     medal.onerror = () => medal.remove();
     medal.src = "art/feats/" + encodeURIComponent(feat.id) + ".svg";
-    line.prepend(medal);
+    if (FEAT_ART.has(feat.id)) line.prepend(medal);
     return line;
   }));
   $("stats-body").replaceChildren(...(lastStats.awards.length ? [awards] : []), ...(earned.length ? [feats] : []), table);
@@ -10910,7 +10910,7 @@ function currentFightPosts() {
 // waits until the knob has come back toward the middle.
 function drawMomentum(combat, first) {
   const bar = $("board-momentum");
-  if (!combat) { bar.hidden = true; board.momentumArmed = true; return; }
+  if (!combat) { bar.hidden = true; board.momentumArmed = true; board.momentumPin = null; return; }
   const posts = currentFightPosts();
   const { value, moves } = momentum(posts, (state.party ?? []).map(member => member.name));
   bar.hidden = !moves;
@@ -10920,7 +10920,17 @@ function drawMomentum(combat, first) {
   $("board-momentum-fill").style.setProperty("--to", Math.max(share, 50) + "%");
   bar.classList.toggle("is-party", value > 0);
   bar.classList.toggle("is-foes", value < 0);
-  bar.setAttribute("aria-label", "Momentum: " + (value >= 4 ? "the party has it" : value <= -4 ? "the foes have it" : "even"));
+  // ⏳ A side that keeps the knob pinned into a third round gets a quiet tag
+  // at its end of the bar: no flash, no voice.
+  const round = Number(combat.round) || 0;
+  board.momentumPin = momentumPin(board.momentumPin, value, round);
+  const held = momentumHeld(board.momentumPin, round);
+  const tag = $("board-momentum-held");
+  tag.hidden = !held;
+  tag.textContent = held;
+  tag.classList.toggle("is-party", board.momentumPin?.side === "party");
+  tag.classList.toggle("is-foes", board.momentumPin?.side === "foes");
+  bar.setAttribute("aria-label", "Momentum: " + (value >= 4 ? "the party has it" : value <= -4 ? "the foes have it" : "even") + (held ? ", held " + held : ""));
   const { surge, armed } = momentumSurge(value, board.momentumArmed ?? true);
   board.momentumArmed = armed;
   // A TV opening mid-surge notes it rather than calling it.
