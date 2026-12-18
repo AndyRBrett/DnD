@@ -10,7 +10,8 @@ function tv() {
   const shown = [];
   let resolve;
   const fill = new Promise(done => { resolve = done; });
-  const state = { party: [{ name: "Mira" }, { name: "Ash" }], actions: [] };
+  // Three in the party (Brute never posts), so two heroes hitting isn't Everyone In.
+  const state = { party: [{ name: "Mira" }, { name: "Ash" }, { name: "Brute" }], actions: [] };
   const draw = new Function("board", "state", "backend", "room", "isPractice", "earnedFeats", "featKeys", "newFeats", "featShow", "boardShow",
     source + "\nreturn boardFeats;"
   )(board, state, { sessionLog: () => fill }, "test", () => false, earnedFeats, featKeys, newFeats, featShow, card => shown.push(card.medal));
