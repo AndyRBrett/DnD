@@ -63,9 +63,33 @@ test("TV wiring: the bar reads the fight's posts and calls a surge once", async 
   assert.match(html, /id="board-momentum" class="board-momentum" hidden role="img" aria-label="Momentum"/);
   assert.match(app, /\n  drawMomentum\(combat, first\);\n/);
   const fn = app.slice(app.indexOf("function drawMomentum("), app.indexOf("function keepFightPosts("));
-  assert.match(fn, /if \(!combat\) \{ bar\.hidden = true; board\.momentumArmed = true; return; \}/, "hidden and re-armed out of a fight");
+  assert.match(fn, /if \(!combat\) \{ bar\.hidden = true; board\.momentumArmed = true; board\.momentumPin = null; return; \}/, "hidden and re-armed out of a fight");
   assert.match(fn, /const posts = currentFightPosts\(\);/, "reads this fight's posts only (see fight-start.test.mjs)");
   assert.match(app, /function currentFightPosts\(\) \{\n  if \(board\.fightLog\?\.size\)/, "the whole fight when the TV saw it begin");
   assert.match(fn, /if \(surge && !first\) boardFlash\(/, "a TV opening mid-surge doesn't call it");
   assert.match(css, /prefers-reduced-motion:reduce\)\{\.mom-fill,\.mom-knob\{transition:none\}/);
+});
+
+test("⏳ a side that holds the knob pinned into a third round gets a quiet tag", async () => {
+  const { momentumPin, momentumHeld, MOMENTUM_SURGE } = await import("../src/gamenight.js");
+  let pin = momentumPin(null, MOMENTUM_SURGE, 2);
+  assert.deepEqual(pin, { side: "party", since: 2 });
+  assert.equal(momentumHeld(pin, 2), "");
+  pin = momentumPin(pin, 9.5, 3);
+  assert.equal(momentumHeld(pin, 3), "", "two rounds isn't the tag yet");
+  pin = momentumPin(pin, 10, 4);
+  assert.equal(momentumHeld(pin, 4), "3 rounds");
+  assert.equal(momentumHeld(momentumPin(pin, 9, 5), 5), "4 rounds", "it counts up");
+  assert.equal(momentumPin(pin, 7.9, 5), null, "leaving the end drops it");
+  const flipped = momentumPin(pin, -MOMENTUM_SURGE, 5);
+  assert.deepEqual(flipped, { side: "foes", since: 5 }, "the other side starts its own count");
+  assert.equal(momentumPin(null, 10, 0), null, "no round, no count");
+  assert.equal(momentumHeld(null, 9), "");
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+  const draw = app.slice(app.indexOf("function drawMomentum("), app.indexOf("function drawTagTeams("));
+  assert.match(draw, /board\.momentumPin = momentumPin\(board\.momentumPin, value, round\);/);
+  assert.match(draw, /tag\.textContent = held;/);
+  assert.ok(!/boardFlash\([^)]*held/.test(draw), "quiet: no flash");
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+  assert.match(html, /<span id="board-momentum-held" class="mom-held" hidden><\/span>/);
 });
