@@ -64,7 +64,7 @@ test("the TV plays it from the fight's own state, text only, never on a fresh lo
   const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
   assert.match(app, /if \(!board\.down \|\| first \|\| !board\.combat\) \{\n\s+board\.down = new Set\(newlyDown\(foes, new Set\(\)\)\.map\(enemy => enemy\.id\)\);/);
   assert.match(app, /for \(const show of ended \? \[\] : finishingBlows\(foes, board\.down, state\.actions \?\? \[\], bosses, board\.appliedAt, now, combos\)\) \{ foldAssault\(show\); boardShow\(\{ type: "hero", \.\.\.show \}\); \}/);
-  assert.match(app, /const combos = tagTeams\(currentFightPosts\(\), \(state\.party \?\? \[\]\)\.map\(member => member\.name\)\);/);
+  assert.match(app, /const combos = tagTeams\(currentFightPosts\(\), \(state\.party \?\? \[\]\)\.map\(member => member\.name\)\)\.filter\(combo => !board\.assaultPlayed\?\.has\(combo\.id\)\);/, "an assault already flashed isn't called again on the card");
   assert.match(app, /board\.appliedAt = noteApplied\(board\.appliedAt \?\? new Map\(\), state\.actions \?\? \[\], board\.appliedAt \? now : 0\);/);
   assert.match(app, /filter\(scene => !sceneAudience\(scene\.text\)\)\.map\(scene => parseBoss\(sceneText\(scene\)\)\?\.name\)/);
   const show = app.slice(app.indexOf("function showHero("), app.indexOf("function showCredits("));
@@ -186,6 +186,9 @@ test("the TV holds a full assault flash so the card can carry it, and plays it o
   const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
   const draw = app.slice(app.indexOf("function drawTagTeams("), app.indexOf("function keepFightPosts("));
   assert.match(draw, /if \(best\.size < 4\) \{ boardFlash\(flash\.text, flash\.kind\); return; \}/);
-  assert.match(draw, /setTimeout\(\(\) => \{ board\.assaultHold = null; boardFlash\(flash\.text, flash\.kind\); \}, ASSAULT_HOLD_MS\)/);
+  assert.match(draw, /const play = \(\) => \{ board\.assaultHold = null; \(board\.assaultPlayed \?\?= new Set\(\)\)\.add\(best\.id\); boardFlash\(flash\.text, flash\.kind\); \};/);
+  assert.match(draw, /board\.assaultHold = \{ id: best\.id, play, timer: setTimeout\(play, ASSAULT_HOLD_MS\) \};/);
+  assert.match(draw, /if \(board\.assaultHold\) \{ clearTimeout\(board\.assaultHold\.timer\); board\.assaultHold\.play\(\); \}/, "a second assault never drops the first");
+  assert.match(draw, /if \(!combat\) \{ board\.tagSeen = null; board\.assaultPlayed = null; return; \}/);
   assert.match(draw, /function foldAssault\(show\) \{\n  if \(show\.assault == null \|\| board\.assaultHold\?\.id !== show\.assault\) return;\n  clearTimeout\(board\.assaultHold\.timer\);/);
 });

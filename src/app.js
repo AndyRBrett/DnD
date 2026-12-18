@@ -10934,7 +10934,7 @@ function drawMomentum(combat, first) {
 // new); a TV that opens mid-fight notes the combos already made rather than
 // calling them.
 function drawTagTeams(combat, first) {
-  if (!combat) { board.tagSeen = null; return; }
+  if (!combat) { board.tagSeen = null; board.assaultPlayed = null; return; }
   const posts = currentFightPosts();
   const combos = tagTeams(posts, (state.party ?? []).map(member => member.name)).filter(combo => combo.id != null);
   const key = combo => combo.id;
@@ -10947,8 +10947,10 @@ function drawTagTeams(combat, first) {
   // ⚡ A full assault waits a moment: if its foe goes down as a boss or the
   // last enemy, the finishing-blow card carries it instead (see drawBoard).
   if (best.size < 4) { boardFlash(flash.text, flash.kind); return; }
-  clearTimeout(board.assaultHold?.timer);
-  board.assaultHold = { id: best.id, timer: setTimeout(() => { board.assaultHold = null; boardFlash(flash.text, flash.kind); }, ASSAULT_HOLD_MS) };
+  // A second one landing while the first still waits plays the first now.
+  if (board.assaultHold) { clearTimeout(board.assaultHold.timer); board.assaultHold.play(); }
+  const play = () => { board.assaultHold = null; (board.assaultPlayed ??= new Set()).add(best.id); boardFlash(flash.text, flash.kind); };
+  board.assaultHold = { id: best.id, play, timer: setTimeout(play, ASSAULT_HOLD_MS) };
 }
 // A finishing-blow card that carries the held full assault plays it, once.
 function foldAssault(show) {
@@ -11998,7 +12000,8 @@ function drawBoard() {
     } else {
       const bosses = state.scenes.filter(scene => !sceneAudience(scene.text)).map(scene => parseBoss(sceneText(scene))?.name).filter(Boolean);
       for (const show of ended ? [] : bossBloodied(foes, board.blood, state.actions ?? [], bosses, board.appliedAt, now)) boardShow({ type: "hero", ...show });
-      const combos = tagTeams(currentFightPosts(), (state.party ?? []).map(member => member.name));
+      // A full assault the TV already flashed isn't called again on the card.
+      const combos = tagTeams(currentFightPosts(), (state.party ?? []).map(member => member.name)).filter(combo => !board.assaultPlayed?.has(combo.id));
       for (const show of ended ? [] : finishingBlows(foes, board.down, state.actions ?? [], bosses, board.appliedAt, now, combos)) { foldAssault(show); boardShow({ type: "hero", ...show }); }
       for (const enemy of newlyDown(foes, board.down)) board.down.add(enemy.id);
       for (const enemy of foes) if (enemy?.status && enemy.status !== "ok") board.blood.add(enemy.id);
