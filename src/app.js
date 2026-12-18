@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, momentumPin, momentumHeld, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, earnedFeats, featKeys, newFeats, featShow, featLine, FEAT_ART } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, momentumPin, momentumHeld, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, ASSAULT_HOLD_MS, earnedFeats, featKeys, newFeats, featShow, featLine, FEAT_ART } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -10944,7 +10944,7 @@ function drawMomentum(combat, first) {
 // new); a TV that opens mid-fight notes the combos already made rather than
 // calling them.
 function drawTagTeams(combat, first) {
-  if (!combat) { board.tagSeen = null; return; }
+  if (!combat) { board.tagSeen = null; board.assaultPlayed = null; return; }
   const posts = currentFightPosts();
   const combos = tagTeams(posts, (state.party ?? []).map(member => member.name)).filter(combo => combo.id != null);
   const key = combo => combo.id;
@@ -10952,7 +10952,21 @@ function drawTagTeams(combat, first) {
   const fresh = combos.filter(combo => !board.tagSeen.has(key(combo)));
   for (const combo of fresh) board.tagSeen.add(key(combo));
   const best = bestTagTeam(fresh);
-  if (best) { const flash = tagTeamFlash(best); boardFlash(flash.text, flash.kind); }
+  if (!best) return;
+  const flash = tagTeamFlash(best);
+  // ⚡ A full assault waits a moment: if its foe goes down as a boss or the
+  // last enemy, the finishing-blow card carries it instead (see drawBoard).
+  if (best.size < 4) { boardFlash(flash.text, flash.kind); return; }
+  // A second one landing while the first still waits plays the first now.
+  if (board.assaultHold) { clearTimeout(board.assaultHold.timer); board.assaultHold.play(); }
+  const play = () => { board.assaultHold = null; (board.assaultPlayed ??= new Set()).add(best.id); boardFlash(flash.text, flash.kind); };
+  board.assaultHold = { id: best.id, play, timer: setTimeout(play, ASSAULT_HOLD_MS) };
+}
+// A finishing-blow card that carries the held full assault plays it, once.
+function foldAssault(show) {
+  if (show.assault == null || board.assaultHold?.id !== show.assault) return;
+  clearTimeout(board.assaultHold.timer);
+  board.assaultHold = null;
 }
 // This fight's posts, kept by id as they arrive (see drawBoard).
 function keepFightPosts(actions) {
@@ -11996,7 +12010,9 @@ function drawBoard() {
     } else {
       const bosses = state.scenes.filter(scene => !sceneAudience(scene.text)).map(scene => parseBoss(sceneText(scene))?.name).filter(Boolean);
       for (const show of ended ? [] : bossBloodied(foes, board.blood, state.actions ?? [], bosses, board.appliedAt, now)) boardShow({ type: "hero", ...show });
-      for (const show of ended ? [] : finishingBlows(foes, board.down, state.actions ?? [], bosses, board.appliedAt, now)) boardShow({ type: "hero", ...show });
+      // A full assault the TV already flashed isn't called again on the card.
+      const combos = tagTeams(currentFightPosts(), (state.party ?? []).map(member => member.name)).filter(combo => !board.assaultPlayed?.has(combo.id));
+      for (const show of ended ? [] : finishingBlows(foes, board.down, state.actions ?? [], bosses, board.appliedAt, now, combos)) { foldAssault(show); boardShow({ type: "hero", ...show }); }
       for (const enemy of newlyDown(foes, board.down)) board.down.add(enemy.id);
       for (const enemy of foes) if (enemy?.status && enemy.status !== "ok") board.blood.add(enemy.id);
     }

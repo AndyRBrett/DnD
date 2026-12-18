@@ -71,9 +71,11 @@ test("the battle report names the fight's best combo", () => {
 test("the TV calls each combo once, by post id, and never on its first frame", () => {
   const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
   const draw = app.slice(app.indexOf("function drawTagTeams("), app.indexOf("function keepFightPosts("));
-  assert.match(draw, /if \(!combat\) \{ board\.tagSeen = null; return; \}/);
+  assert.match(draw, /if \(!combat\) \{ board\.tagSeen = null; board\.assaultPlayed = null; return; \}/);
   assert.match(draw, /if \(!board\.tagSeen \|\| first\) \{ board\.tagSeen = new Set\(combos\.map\(key\)\); return; \}/);
   assert.match(draw, /filter\(combo => combo\.id != null\)/);
+  // A full assault is held a moment for the finishing-blow card (see finishing-blow tests).
+  assert.match(draw, /const best = bestTagTeam\(fresh\);/);
   // Keyed by post id alone, so a combo shrinking as the window moves isn't new.
   assert.match(draw, /const key = combo => combo\.id;/);
   assert.match(app, /drawMomentum\(combat, first\);\n  drawTagTeams\(combat, first\);/);
