@@ -1635,6 +1635,23 @@ export function momentumSurge(value, armed) {
   if (armed && value <= -MOMENTUM_SURGE) return { surge: "foes", armed: false };
   return { surge: null, armed: armed || Math.abs(value) <= MOMENTUM_REARM };
 }
+// ⏳ How long one side has held the fight: `pin` is { side, since } (the
+// combat round the knob reached that end of the bar), kept while it stays
+// there (±MOMENTUM_SURGE or beyond) and dropped when it leaves. Returns the
+// new pin, or null.
+export function momentumPin(pin, value, round) {
+  const side = value >= MOMENTUM_SURGE ? "party" : value <= -MOMENTUM_SURGE ? "foes" : null;
+  const now = Number(round) || 0;
+  if (!side || now <= 0) return null;
+  return pin?.side === side && pin.since <= now ? pin : { side, since: now };
+}
+// The quiet tag beside that end of the bar ("3 rounds") once a side has
+// held it into a third round, else "".
+export const MOMENTUM_HELD = 3;
+export function momentumHeld(pin, round) {
+  const held = pin ? (Number(round) || 0) - pin.since + 1 : 0;
+  return held >= MOMENTUM_HELD ? held + " rounds" : "";
+}
 // The knob's place on the bar, 0 (foes' end) to 100 (party's end).
 export const momentumPercent = value => Math.round((Math.max(-MOMENTUM_MAX, Math.min(MOMENTUM_MAX, Number(value) || 0)) + MOMENTUM_MAX) / (2 * MOMENTUM_MAX) * 1000) / 10;
 
