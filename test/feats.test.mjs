@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { FEATS, earnedFeats, featKeys, newFeats, featShow, featLine } from "../src/gamenight.js";
+import { FEATS, FEAT_ART, PARTY, everyoneIn, earnedFeats, featKeys, newFeats, featShow, featLine } from "../src/gamenight.js";
 
 const names = ["Mira", "The Brute", "Ash"];
 const post = (name, text) => ({ name, text });
@@ -97,7 +97,7 @@ test("app wiring: the TV plays feats on the hero card and the host's stats list 
 });
 test("Dot's medallions: one plain SVG per feat, shown on the TV card and in the host's stats, with the unlock sting", async () => {
   const { existsSync } = await import("node:fs");
-  for (const feat of FEATS) {
+  for (const feat of FEATS.filter(f => FEAT_ART.has(f.id))) {
     const svg = await readFile(new URL("../src/art/feats/" + feat.id + ".svg", import.meta.url), "utf8");
     assert.match(svg, /^<svg [^>]*viewBox="0 0 512 512"/, feat.id);
     assert.ok(!/<script|href|on[a-z]+=|<foreignObject|<image/i.test(svg), feat.id + " medallion is plain shapes");
@@ -115,4 +115,33 @@ test("Dot's medallions: one plain SVG per feat, shown on the TV card and in the 
   const build = await readFile(new URL("../scripts/build.mjs", import.meta.url), "utf8");
   assert.match(build, /binary\("art\/feats", "\.svg"\)/);
   assert.match(build, /binary\("art\/feats", "\.mp3"\)/);
+});
+
+test("Everyone In: every hero at the table lands a hit or a heal in one round", () => {
+  const hit = (name, foe = "Ogre", n = 5) => post(name, "🎯 hit " + foe + " for " + n + " damage — Longsword");
+  const heal = (name, who = "Mira") => post(name, "💚 heals " + who + " for 7 HP (Cure Wounds)");
+  assert.equal(everyoneIn([hit("Mira"), hit("The Brute"), heal("Ash")], names), true);
+  // Extra Attack: two hits back to back are one turn, not a new round.
+  assert.equal(everyoneIn([hit("Mira"), hit("Mira"), hit("The Brute"), hit("Ash")], names), true);
+  // Mira coming back before Ash acts means a new round began.
+  assert.equal(everyoneIn([hit("Mira"), hit("The Brute"), hit("Mira"), hit("Ash")], names), false);
+  assert.equal(everyoneIn([hit("Mira"), hit("The Brute"), hit("Mira"), hit("Ash"), hit("The Brute")], names), true, "the new round completes");
+  // A dismissed hit or a zero isn't a contribution; misses and chatter don't break the round.
+  assert.equal(everyoneIn([hit("Mira"), post("The Brute", "🎯 hit Ogre for 9 damage — Axe · ✓ DM dismissed"), hit("Ash")], names), false);
+  assert.equal(everyoneIn([hit("Mira"), post("Ash", "❌ missed Ogre"), hit("The Brute"), hit("Ash")], names), true);
+  // Only heroes at the table count; a table of one never earns it.
+  assert.equal(everyoneIn([hit("Mira"), hit("The Brute")], names), false, "two at a table of three isn't the whole party");
+  const four = [...names, "Dot"];
+  assert.equal(everyoneIn([hit("Mira"), hit("The Brute"), hit("Ash")], four), true, "Dot hasn't posted tonight: the three at the table count");
+  assert.equal(everyoneIn([hit("Mira"), hit("Ash")], ["Mira", "Ash"]), true, "a party of two");
+  assert.equal(everyoneIn([hit("Mira"), hit("Mira")], names), false);
+  const feats = earnedFeats([hit("Mira"), hit("The Brute"), heal("Ash")], names);
+  assert.deepEqual(feats.filter(f => f.id === "everyone").map(f => f.hero), [PARTY], "one party feat, not one per hero");
+  assert.equal(featKeys(feats).filter(k => k.endsWith("|everyone")).length, 1);
+  const show = featShow(undefined, feats.find(f => f.id === "everyone"));
+  assert.equal(show.name, "The whole party");
+  assert.equal(show.role, "Everyone In");
+  assert.equal(show.medal, null, "no medallion yet: the emoji shows");
+  assert.match(show.say, /^Everyone's in!/);
+  assert.equal(featLine(feats.find(f => f.id === "everyone")), "🙌 Whole party: Everyone In");
 });
