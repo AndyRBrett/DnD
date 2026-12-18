@@ -2,9 +2,9 @@
 // live on the TV's hero card once each, and listed in the host's stats.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hitHandledText, parseHitReport } from "../src/encounter.js";
+import { actionPop, hitHandledText, parseHitReport } from "../src/encounter.js";
 import { readFile } from "node:fs/promises";
-import { withFeatRound, inspireShown, FEATS, FEAT_ART, PARTY, everyoneIn, earnedFeats, featKeys, newFeats, featShow, featLine } from "../src/gamenight.js";
+import { withFeatRound, inspireShown, stripFeatRound, FEATS, FEAT_ART, PARTY, everyoneIn, earnedFeats, featKeys, newFeats, featShow, featLine } from "../src/gamenight.js";
 
 const names = ["Mira", "The Brute", "Ash"];
 const post = (name, text) => ({ name, text });
@@ -154,4 +154,20 @@ test("Everyone In: every hero at the table lands a hit or a heal in one round", 
   assert.equal(show.medal, null, "no medallion yet: the emoji shows");
   assert.match(show.say, /^Everyone's in!/);
   assert.equal(featLine(feats.find(f => f.id === "everyone")), "🙌 Whole party: Everyone In");
+});
+
+test("tracked ally heals still pop on other players' phones without feat metadata", async () => {
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+  const src = app.slice(app.indexOf("function popActions("), app.indexOf("const lootQueue"));
+  const pops = [];
+  const run = new Function("myIndex", "partyName", "lootFound", "lootReveal", "actionPop", "stripFeatRound", "statusPop",
+    "let actionsSeen = null;\n" + src + "\nreturn popActions;"
+  )(() => 0, () => "Mira", () => null, () => {}, actionPop, stripFeatRound, (line, tone) => pops.push({ line, tone }));
+  run({ actions: [] }, false);
+  const text = withFeatRound("💚 heals Mira for 7 HP (Cure Wounds)", {
+    fightEnd: null, combat: { round: 2, turn: "pc:Ash", enemies: [{ id: "ogre-x" }] }
+  });
+  assert.match(text, /feat/);
+  run({ actions: [{ id: 1, name: "Ash", text }] }, false);
+  assert.deepEqual(pops, [{ line: "💚 Ash heals Mira for 7 HP (Cure Wounds)", tone: "up" }]);
 });
