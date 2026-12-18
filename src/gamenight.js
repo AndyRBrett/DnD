@@ -822,7 +822,7 @@ export function inspirationWinners(text, names = []) {
 export const useInspiration = (what = "", tag = "") => INSPIRE_USED + " for advantage" + (voteClean(what) ? " on " + voteClean(what).slice(0, 40) : "") + "."
   + (/^[a-z0-9]{4,12}$/.test(tag) ? " · use " + tag : "");
 const USE_TAG = / · use ([a-z0-9]{4,12})$/;
-export const inspireShown = text => String(text ?? "").startsWith(INSPIRE_USED) ? String(text).replace(USE_TAG, "") : String(text ?? "");
+export const inspireShown = text => String(text ?? "").startsWith(INSPIRE_USED) ? String(text).replace(USE_TAG, "") : stripFeatRound(text);
 // Which use spent the latest award: the first use (by post id) after it.
 // Returns { tag, id } or null. A second device that posted a use for the same
 // award comes after it, so it gets no advantage.
@@ -1409,7 +1409,7 @@ export function noteApplied(seen, actions, at) {
 }
 // need: the mark the hit must carry, "💀" (it knocked the enemy out) or "🩸"
 // (it took the enemy past half its hit points).
-export function finalBlow(name, actions, seen = null, now = Date.now(), need = "💀") {
+export function finalBlow(name, actions, seen = null, now = Date.now(), need = "💀", withPost = false) {
   const want = foeName(name);
   const list = Array.isArray(actions) ? actions : [];
   let best = null, bestAt = -Infinity;
@@ -1419,7 +1419,7 @@ export function finalBlow(name, actions, seen = null, now = Date.now(), need = "
     if (!mark || mark[1] !== need) continue;
     const hit = parseHitReport(text);
     if (!hit || foeName(hit.enemy) !== want) continue;
-    const blow = { who: String(list[at].name ?? ""), amount: hit.amount, crit: hit.crit };
+    const blow = { who: String(list[at].name ?? ""), amount: hit.amount, crit: hit.crit, ...(withPost ? { id: list[at].id } : {}) };
     if (!seen) return blow;
     const when = seen.has(String(list[at].id)) ? seen.get(String(list[at].id)) : now;
     if (now - when > BLOW_WINDOW_MS) continue;
@@ -1450,9 +1450,9 @@ export function finishingBlows(enemies, seen, actions, bosses = [], appliedSeen 
   }
   const left = all.filter(enemy => enemy.status !== "down").length;
   return out.slice(-2).map(({ enemy, boss, last }) => {
-    const blow = finalBlow(enemy.name, actions, appliedSeen, now);
+    const blow = finalBlow(enemy.name, actions, appliedSeen, now, "💀", true);
     const who = blow ? short(blow.who) : "";
-    const assault = assaultOn(combos, enemy.name);
+    const assault = blow?.id == null ? null : assaultOn(combos.filter(combo => String(combo.id) === String(blow.id)), enemy.name);
     return {
       kicker: last ? "Victory!" : "Boss down!",
       icon: "💀",
@@ -1518,30 +1518,39 @@ export const FEATS = [
 export const PARTY = "The party";
 // Feats with one of Dot's medallions (src/art/feats/<id>.svg).
 export const FEAT_ART = new Set(["lucky", "hotdice", "snake", "overkill", "centurion", "hattrick", "medic", "defied", "brink", "phoenix"]);
-// 🙌 Everyone In: every hero at the table (anyone who's posted tonight: three
-// or more, or the whole party when it's smaller) lands a hit or heals an ally in one round. Posts carry no round,
-// so a round is read as a run in which no hero contributes twice: a hero's
-// back-to-back posts are one turn (Extra Attack), but a hero coming back
-// after someone else did means a new round has begun, so the run starts over
-// with them. A hit the DM dismissed doesn't count.
+// The previous fight cutoff and first enemy ID identify a fight. The tag is
+// before the handled marker so a host edit preserves it and old clients can
+// still parse a hit as an ordinary damage report with detail.
+const FEAT_ROUND_TAG = / · \[feat ([0-9]+):([a-zA-Z0-9_-]+):([1-9][0-9]*)\](?= · ✓ DM|$)/u;
+export const stripFeatRound = text => String(text ?? "").replace(FEAT_ROUND_TAG, "");
+export const featRoundKey = text => String(text ?? "").match(FEAT_ROUND_TAG)?.slice(1).join(":") ?? null;
+export function withFeatRound(text, state) {
+  const c = state?.combat;
+  const round = Number(c?.round), cutoff = Number(state?.fightEnd ?? 0);
+  const enemy = String(c?.enemies?.[0]?.id ?? "");
+  if (!c?.turn || !Object.hasOwn(state, "fightEnd") || !Number.isSafeInteger(cutoff) || cutoff < 0 ||
+      !Number.isSafeInteger(round) || round < 1 || !/^[a-zA-Z0-9_-]{1,80}$/.test(enemy)) return text;
+  // Hit detail is optional, but the original parser needs the " — " delimiter.
+  return text + (text.startsWith("🎯 hit ") && !text.includes(" — ") ? " — Hit" : "") +
+    " · [feat " + cutoff + ":" + enemy + ":" + round + "]";
+}
+// Only tracked rounds qualify. Never infer a round from who posted next.
 export function everyoneIn(actions = [], names = []) {
-  const list = Array.isArray(actions) ? actions : [];
+  const table = new Set(), rounds = new Map();
   const need = Math.max(2, Math.min(3, names.length));
-  // The table is the heroes who have posted so far, counted as the night goes,
-  // so a hero who first posts after the run can't take an earned feat back.
-  const table = new Set();
-  let run = new Set(), last = null;
-  for (const action of list) {
-    const name = action?.name, text = String(action?.text ?? "");
+  for (const action of Array.isArray(actions) ? actions : []) {
+    const { name, text } = action ?? {};
     if (!names.includes(name)) continue;
     table.add(name);
-    const hit = !/ · ✓ DM dismissed/u.test(text) && Number(text.match(/^🎯 hit .+? for (\d+) damage/u)?.[1]) > 0;
-    const heal = Number(text.match(/^💚 heals .+? for (\d+) HP/u)?.[1]) > 0;
-    if (!hit && !heal) continue;
-    if (name !== last && run.has(name)) run = new Set();
-    run.add(name);
-    last = name;
-    if (table.size >= need && run.size === table.size) return true;
+    const key = featRoundKey(text);
+    if (!key) continue;
+    const heal = String(text ?? "").match(/^💚 heals (.+?) for (\d+) HP/u);
+    const hit = / · ✓ DM applied(?: 🩸| 💀)?$/u.test(text) && (parseHitReport(stripFeatRound(text))?.amount ?? 0) > 0;
+    if (!hit && !(heal && Number(heal[2]) > 0 && names.some(ally => ally !== name && ally === heal[1]))) continue;
+    const round = rounds.get(key) ?? new Set();
+    round.add(name);
+    rounds.set(key, round);
+    if (table.size >= need && [...table].every(hero => round.has(hero))) return true;
   }
   return false;
 }
