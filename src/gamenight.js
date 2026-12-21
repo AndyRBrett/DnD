@@ -1774,3 +1774,61 @@ export function fightPostsAfter(actions = [], fightEnd = null) {
   const end = fightEnd == null || fightEnd === "" ? NaN : Number(fightEnd);
   return Number.isFinite(end) ? list.filter(action => (Number(action?.id) || 0) > end) : list.slice();
 }
+
+// ── The nemesis on the TV. The journal's nemesis (PR 190) lived on phones
+// only; the TV now plays a card when they walk into a fight ("The nemesis
+// returns") and when they slip away ("Got away", with what they hold against
+// the party). Pure helpers: the TV reads the journal and the fight it already
+// has, so it adds no Claude call and no database change.
+const nemesisKey = name => String(name ?? "").toLowerCase().replace(/^the\s+/, "").replace(/\s+/g, " ").trim();
+// The nemesis among this fight's enemies: an enemy named exactly like them,
+// or their name followed by more ("Countess Vex, Ascended"). Down or fled
+// enemies don't count. Returns that enemy, or null. A beaten nemesis never
+// returns.
+export function nemesisInFight(nemesis, enemies = []) {
+  const name = nemesisKey(nemesis?.name);
+  if (!name || nemesis?.beaten === true) return null;
+  return (Array.isArray(enemies) ? enemies : []).find(enemy => {
+    if (!enemy || enemy.fled === true || enemy.status === "down") return false;
+    const key = nemesisKey(enemy.name);
+    return key === name || (key.startsWith(name) && /^[\s,(:–—-]/u.test(key.slice(name.length)));
+  }) ?? null;
+}
+const escapedTimes = count => count === 1 ? "Escaped once" : count === 2 ? "Escaped twice" : "Escaped " + count + " times";
+// The entrance card: who, how often they've got away, and the newest grudge.
+export function nemesisEntrance(nemesis) {
+  const name = String(nemesis?.name ?? "").trim();
+  if (!name) return null;
+  const escapes = Math.max(0, Math.trunc(Number(nemesis?.escapes) || 0));
+  const grudge = (Array.isArray(nemesis?.grudges) ? nemesis.grudges : []).at(-1) ?? "";
+  return {
+    mode: "returns",
+    kicker: escapes || grudge ? "The nemesis returns" : "Your nemesis",
+    name,
+    title: escapes ? escapedTimes(escapes) + ", and back for more" : String(nemesis?.note ?? "").trim() || "They remember you",
+    lines: grudge ? ["Remembers: " + grudge] : [],
+    say: (escapes || grudge ? "The nemesis returns. " : "Your nemesis. ") + name + "!"
+  };
+}
+// The getaway card, from the journal before and after a refresh: the same
+// nemesis, not beaten, with more escapes than before. Lists up to three of
+// their grudges, newest first. Null when nothing new happened.
+export function nemesisGetaway(before, after) {
+  if (!before || !after || after.beaten === true || nemesisKey(before.name) !== nemesisKey(after.name)) return null;
+  const escapes = Math.max(0, Math.trunc(Number(after.escapes) || 0));
+  if (escapes <= Math.max(0, Math.trunc(Number(before.escapes) || 0))) return null;
+  const grudges = (Array.isArray(after.grudges) ? after.grudges : []).slice(-3).reverse();
+  return {
+    mode: "escaped",
+    kicker: "Got away",
+    name: after.name,
+    title: escapedTimes(escapes) + ". They'll be back.",
+    lines: grudges.map(grudge => "Remembers: " + grudge),
+    say: after.name + " got away!"
+  };
+}
+// A nemesis beaten for good (it was at large before this refresh).
+export function nemesisFallen(before, after) {
+  if (!before || !after || before.beaten === true || after.beaten !== true || nemesisKey(before.name) !== nemesisKey(after.name)) return null;
+  return { text: "☠️ " + String(after.name).replace(/^The /, "") + " is beaten for good", kind: "gold" };
+}

@@ -52,7 +52,7 @@ test("sky rides in the journal: kept by a DM turn's merge, saved hosted, painted
   const app = await read("src/app.js");
   assert.match(app, /function drawSky\(\)/);
   assert.match(app, /function drawBoardSky\(\)/);
-  assert.match(app, /drawBoardHall\(\); drawBoardSky\(\); \}/);
+  assert.match(app, /drawBoardHall\(\); drawBoardSky\(\);(?: drawBoardNemesis\(\);)? \}/);
   for (const name of ["advice.js", "autopilot.js", "encounter.js", "rules-version.js"]) {
     assert.equal(await read("supabase/functions/dnd-advise/" + name), await read("src/" + name));
   }

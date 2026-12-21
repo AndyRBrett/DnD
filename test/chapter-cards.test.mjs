@@ -38,7 +38,7 @@ test("the TV, the phones and the DM tools are wired up", async () => {
     assert.match(html, new RegExp(`id="${id}"`), id);
   }
   assert.match(app, /chapter: "board-chapter"/, "the show queue knows the chapter box");
-  assert.match(app, /\$\("board-chapter"\)\.hidden = true/, "and hides it between shows");
+  assert.match(app, /\$\("board-chapter"\)\.hidden = (?:\$\("board-nemesis"\)\.hidden = )?true/, "and hides it between shows");
   assert.match(app, /chapter: \d{4}/, "the card has a running time");
   assert.match(app, /type: "chapter", kicker: "A new chapter"/, "a posted chapter rolls its card");
   assert.match(app, /chapter && !first && !board\.chapters\.has\(latest\.id\)/, "once per post, never on a fresh load");
