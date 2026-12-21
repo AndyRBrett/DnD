@@ -1,7 +1,7 @@
 // Game-night moments for the TV board and the phones: crit and fumble
 // cinematics, loot reveals and the awards ceremony. Pure helpers (no DOM), so
 // tests can check them; app.js draws them.
-import { boardMoment, parseHitReport, sceneAudience, cleanHall, HALL_BADGES, sessionStats, isTwistPost } from "./encounter.js";
+import { boardMoment, parseHitReport, sceneAudience, cleanHall, HALL_BADGES, sessionStats, isTwistPost, cleanNemesis, PREVIOUSLY, previouslyOn, previouslyParts } from "./encounter.js";
 
 const short = name => String(name ?? "").replace(/^The /, "").trim();
 // A small stable hash, so every screen picks the same line for the same roll.
@@ -1773,4 +1773,52 @@ export function fightPostsAfter(actions = [], fightEnd = null) {
   const list = Array.isArray(actions) ? actions : [];
   const end = fightEnd == null || fightEnd === "" ? NaN : Number(fightEnd);
   return Number.isFinite(end) ? list.filter(action => (Number(action?.id) || 0) > end) : list.slice();
+}
+
+// ── "Previously on…", built for the DM. The recap used to be the history's
+// last chapter only; now it adds what the table kept from last time: last
+// night's MVP and best healer (the Hall of Heroes keeps each hero's numbers
+// for the night its awards were posted), the natural 20s, where the nemesis
+// stands and the quests still open. Pure, no Claude call. `night` is
+// tonight's hall key, so awards already posted tonight aren't "last time".
+const recapNames = name => String(name ?? "").replace(/^The /, "").trim();
+const listWords = items => items.length < 2 ? items.join("") : items.slice(0, -1).join(", ") + " and " + items.at(-1);
+export function lastTimeRecap(journal, { night = "" } = {}) {
+  const lines = [];
+  const hall = cleanHall(journal?.hall);
+  const last = hall?.night && hall.night !== night ? Object.entries(hall.last ?? {}) : [];
+  if (last.length) {
+    const by = stat => last.filter(([, row]) => (Number(row?.[stat]) || 0) > 0).sort((a, b) => b[1][stat] - a[1][stat] || b[1].dealt - a[1].dealt);
+    const mvp = by("mvp")[0] ?? by("dealt")[0];
+    if (mvp) lines.push(by("mvp")[0]
+      ? "Last time, " + recapNames(mvp[0]) + " was the MVP" + (mvp[1].dealt ? ", with " + mvp[1].dealt + " damage dealt." : ".")
+      : "Last time, " + recapNames(mvp[0]) + " dealt the most damage, " + mvp[1].dealt + ".");
+    const healer = by("healed")[0];
+    if (healer && healer[0] !== mvp?.[0]) lines.push(recapNames(healer[0]) + " kept the party standing with " + healer[1].healed + " healing.");
+    const twenties = by("nat20");
+    const total = twenties.reduce((sum, [, row]) => sum + row.nat20, 0);
+    if (total) lines.push(total === 1 ? recapNames(twenties[0][0]) + " rolled a natural 20." : "The dice gave " + listWords(twenties.slice(0, 3).map(([name]) => recapNames(name))) + " " + total + " natural 20s.");
+  }
+  const nemesis = cleanNemesis(journal?.nemesis);
+  if (nemesis && !nemesis.beaten) {
+    const grudge = nemesis.grudges.at(-1);
+    const times = nemesis.escapes === 1 ? "" : nemesis.escapes === 2 ? " (twice now)" : " (" + nemesis.escapes + " times now)";
+    lines.push(nemesis.escapes
+      ? nemesis.name + " got away" + times + (grudge ? " and hasn't forgotten: " + grudge.replace(/[.!]+$/, "") + "." : ".")
+      : nemesis.name + " is still out there.");
+  }
+  const open = (Array.isArray(journal?.quests) ? journal.quests : []).filter(quest => quest?.title && quest.done !== true).slice(-2).reverse();
+  if (open.length) lines.push("Still unfinished: " + open.map(quest => String(quest.title).replace(/[.!]+$/, "")).join("; ") + ".");
+  return lines;
+}
+// The whole recap: the history's chapter (shortened to leave room) and the
+// lines above, as one "🎬 Previously on…" post. Empty when there's nothing.
+export const RECAP_MAX = 1400;
+export function autoRecap(history, journal, options = {}) {
+  const lines = lastTimeRecap(journal, options);
+  const chapter = previouslyParts(previouslyOn(history, lines.length ? 520 : 700));
+  if (!chapter && !lines.length) return "";
+  const body = [chapter?.body, lines.join(" ")].filter(Boolean).join("\n\n");
+  const text = PREVIOUSLY + (chapter?.title ? " " + chapter.title : "") + "\n\n" + body;
+  return text.length > RECAP_MAX ? text.slice(0, RECAP_MAX).replace(/\s+\S*$/, "") + "…" : text;
 }
