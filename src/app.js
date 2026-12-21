@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, momentumPin, momentumHeld, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, ASSAULT_HOLD_MS, withFeatRound, stripFeatRound, earnedFeats, featKeys, newFeats, featShow, featLine, FEAT_ART } from "./gamenight.js";
+import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, momentumPin, momentumHeld, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, ASSAULT_HOLD_MS, withFeatRound, stripFeatRound, earnedFeats, featKeys, newFeats, featShow, featLine, FEAT_ART, nemesisInFight, nemesisEntrance, nemesisGetaway, nemesisFallen } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -4269,7 +4269,7 @@ async function loadJournal() {
     journalLoaded = true;
   } catch { /* keep what this phone has */ }
   drawJournal();
-  if (boardMode) { drawBoardClocks(); drawBoardFactions(); drawBoardWorld(); drawBoardStronghold(); drawBoardHall(); drawBoardSky(); }
+  if (boardMode) { drawBoardClocks(); drawBoardFactions(); drawBoardWorld(); drawBoardStronghold(); drawBoardHall(); drawBoardSky(); drawBoardNemesis(); }
   if (boardMode && board.show?.type === "chapter") drawBoardChapterAtlas(board.show);
 }
 // The TV reads the journal too, for the clocks (every 15 seconds while shown).
@@ -10963,6 +10963,33 @@ function drawTagTeams(combat, first) {
   const play = () => { board.assaultHold = null; (board.assaultPlayed ??= new Set()).add(best.id); boardFlash(flash.text, flash.kind); };
   board.assaultHold = { id: best.id, play, timer: setTimeout(play, ASSAULT_HOLD_MS) };
 }
+// 🦹 The nemesis walks in: once per fight, when one of the fight's enemies is
+// the journal's nemesis. A TV that opened mid-fight (no fightFrom) only notes
+// it, and a boss walkout for the same villain already says it.
+function drawNemesisEntrance(combat, first) {
+  if (!combat) { board.nemesisIn = false; return; }
+  if (board.nemesisIn) return;
+  const nemesis = cleanNemesis(journal?.nemesis);
+  if (!nemesisInFight(nemesis, combat.enemies)) return;
+  board.nemesisIn = true;
+  if (first || board.fightFrom == null || ended) return;
+  const walkout = [board.show, ...board.shows].some(show => show?.type === "boss" && String(show.name ?? "").toLowerCase().includes(nemesis.name.toLowerCase()));
+  const card = nemesisEntrance(nemesis);
+  if (card && !walkout) boardShow({ type: "nemesis", ...card });
+}
+// 🦹 The nemesis got away (more escapes than the TV last saw), or was beaten
+// for good. The first look at the journal only notes where they stand.
+let boardNemesisSeen;
+function drawBoardNemesis() {
+  const now = cleanNemesis(journal?.nemesis);
+  if (boardNemesisSeen === undefined || ended) { boardNemesisSeen = now; return; }
+  const before = boardNemesisSeen;
+  boardNemesisSeen = now;
+  const away = nemesisGetaway(before, now);
+  if (away) boardShow({ type: "nemesis", ...away });
+  const fallen = nemesisFallen(before, now);
+  if (fallen) boardFlash(fallen.text, fallen.kind);
+}
 // A finishing-blow card that carries the held full assault plays it, once.
 function foldAssault(show) {
   if (show.assault == null || board.assaultHold?.id !== show.assault) return;
@@ -11005,10 +11032,10 @@ async function showFightReport(from, kept, rounds, won, gap = false, to = null) 
 function nextShow() {
   const item = board.shows.shift();
   board.show = item ?? null;
-  $("board-cine").hidden = $("board-loot").hidden = $("board-boss").hidden = $("board-death").hidden = $("board-door").hidden = $("board-ballad").hidden = $("board-tray").hidden = $("board-report").hidden = $("board-credits").hidden = $("board-hero").hidden = $("board-chapter").hidden = true;
+  $("board-cine").hidden = $("board-loot").hidden = $("board-boss").hidden = $("board-death").hidden = $("board-door").hidden = $("board-ballad").hidden = $("board-tray").hidden = $("board-report").hidden = $("board-credits").hidden = $("board-hero").hidden = $("board-chapter").hidden = $("board-nemesis").hidden = true;
   clearTimeout(board.balladTimer);
   if (!item) return;
-  const box = $({ cine: "board-cine", loot: "board-loot", boss: "board-boss", death: "board-death", door: "board-door", ballad: "board-ballad", tray: "board-tray", chapter: "board-chapter", report: "board-report", credits: "board-credits", hero: "board-hero" }[item.type]);
+  const box = $({ cine: "board-cine", loot: "board-loot", boss: "board-boss", death: "board-death", door: "board-door", ballad: "board-ballad", tray: "board-tray", chapter: "board-chapter", report: "board-report", credits: "board-credits", hero: "board-hero", nemesis: "board-nemesis" }[item.type]);
   void box.offsetWidth; // replay the animation
   if (item.type === "boss") showBoss(item);
   else if (item.type === "death") showDeath(item);
@@ -11019,6 +11046,7 @@ function nextShow() {
   else if (item.type === "report") showReport(item);
   else if (item.type === "credits") showCredits(item);
   else if (item.type === "hero") showHero(item);
+  else if (item.type === "nemesis") showNemesis(item);
   else if (item.type === "cine") {
     box.className = "board-cine" + (item.roll.face === 1 ? " is-fumble" : "");
     $("board-cine-title").textContent = cinematicTitle(item.roll);
@@ -11042,7 +11070,7 @@ function nextShow() {
   box.hidden = false;
   setTimeout(() => { if (board.show === item) nextShow(); }, item.ms ?? SHOW_MS[item.type] ?? 8000);
 }
-const SHOW_MS = { cine: 7500, loot: 8500, boss: 9000, death: 7500, door: 7000, tray: 3600, chapter: 6500, report: 11000, hero: 6500 };
+const SHOW_MS = { cine: 7500, loot: 8500, boss: 9000, death: 7500, door: 7000, tray: 3600, chapter: 6500, report: 11000, hero: 6500, nemesis: 8000 };
 // The battle report: the damage bars grow in, the MVP is crowned, then the
 // fight's biggest moments.
 function showReport(item) {
@@ -11348,6 +11376,16 @@ function drawRiddleBoard(latest) {
 }
 // A boss's walkout: the lights sweep, the name slams in, then the title and
 // the entrance line. The update itself is read aloud like any other.
+// The nemesis card: walking into a fight, or slipping away with their grudges.
+function showNemesis(item) {
+  $("board-nemesis").className = "board-nemesis is-" + item.mode;
+  $("board-nemesis-kicker").textContent = item.kicker;
+  $("board-nemesis-name").textContent = item.name;
+  $("board-nemesis-title").textContent = item.title;
+  renderInto($("board-nemesis-lines"), item.lines.map(line => element("li", "", line)));
+  if (boardSoundOn()) SOUNDS[item.mode === "escaped" ? "dark" : "sting"]?.();
+  setTimeout(() => { if (board.show === item) showSay(item.say); }, 1400);
+}
 function showBoss(item) {
   $("board-boss").className = "board-boss";
   $("board-boss-name").textContent = item.name;
@@ -11992,6 +12030,7 @@ function drawBoard() {
   if (combat) board.fightRound = Number(combat.round) || 0;
   drawMomentum(combat, first);
   drawTagTeams(combat, first);
+  drawNemesisEntrance(combat, first);
   if (!combat && board.combat && board.fightFrom != null) {
     const ended = Number(state.fightEnd);
     const to = Number.isFinite(ended) && state.fightEnd != null && ended >= board.fightFrom ? ended : board.fightTo ?? null;
