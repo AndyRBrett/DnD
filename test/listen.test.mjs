@@ -16,3 +16,10 @@ test("Listen plays on one tap: the audio starts inside the tap, and a tap while 
   assert.match(click, /if \(voiceLoading\) \{ drawListen\(\); return; \}/, "a tap while the voice loads doesn't cancel it");
   assert.match(app, /loading \? "⏳ Getting the voice…"/, "the button shows it's loading");
 });
+
+test("updates are read aloud at 1.5x in both the natural voice and the browser's voices", async () => {
+  const app = await read("src/app.js");
+  assert.match(app, /const READ_SPEED = 1\.5;/);
+  assert.match(app, /voiceAudio\.defaultPlaybackRate = voiceAudio\.playbackRate = READ_SPEED;/, "the default too: loading a clip resets playbackRate to it");
+  assert.match(app, /line\.rate = \(cast \? cast\.rate : quoted \? 1 : 0\.95\) \* READ_SPEED;/);
+});

@@ -11618,7 +11618,12 @@ let speechUnlockedAt = 0;
 // no key (503); the browser's voices take over.
 const AI_VOICES = [["fable", "Fable · storyteller"], ["onyx", "Onyx · deep"], ["ash", "Ash"], ["ballad", "Ballad"], ["verse", "Verse"], ["sage", "Sage"], ["coral", "Coral"], ["nova", "Nova"]];
 let aiVoiceOff = !backend.voice;
+// How fast updates are read aloud, on every screen and in every voice. The
+// default rate is what a new clip starts at (loading one resets playbackRate);
+// browsers keep the pitch.
+const READ_SPEED = 1.5;
 const voiceAudio = typeof Audio === "function" ? new Audio() : null;
+if (voiceAudio) voiceAudio.defaultPlaybackRate = voiceAudio.playbackRate = READ_SPEED;
 // A moment of silence, played on the first tap so later clips may play.
 function silentWav() {
   const samples = 800;
@@ -11727,7 +11732,7 @@ function speak(text, quoted = false, speaker = "") {
   const line = new SpeechSynthesisUtterance(text);
   const cast = quoted && speaker ? castVoice(speaker) : null;
   line.voice = !quoted ? voices.narrator : cast && voices.pool.length ? voices.pool[Math.floor(nameHash(speaker) / 8) % voices.pool.length] : voices.npc;
-  line.rate = cast ? cast.rate : quoted ? 1 : 0.95;
+  line.rate = (cast ? cast.rate : quoted ? 1 : 0.95) * READ_SPEED;
   line.pitch = cast ? cast.pitch : quoted ? (voices.npc === voices.narrator ? 0.7 : 0.9) : 1;
   speechSynthesis.resume(); // Chrome can leave the queue paused
   speechSynthesis.speak(line);
