@@ -101,10 +101,10 @@ export const party = [
     "danger | Indomitable — Reroll a failed saving throw once per long rest.",
     "explore | Know Your Enemy — Watch or talk with a creature for a minute to learn how it compares to you.",
     "danger | Choker of Caution — Warns of danger like a spider-sense; the DM says when it triggers. No action, no bonus.",
-    "explore | Weakness sense — No action, once per turn: Dum Dum senses weak points in a creature, structure, or area he can see within 60 ft (a cracked wall, an unstable floor). The DM gives one clue. The shadow clones were hurt by fire, lightning, and ordinary physical attacks.",
+    "explore | Weakness sense — No action, once per turn: Dum Dum senses weak points in a creature, structure, or area she can see within 60 ft (a cracked wall, an unstable floor). The DM gives one clue. The shadow clones were hurt by fire, lightning, and ordinary physical attacks.",
     "explore | Acrobatics, Insight — Proficient: +5, +5.",
     "social | Intimidation, Performance — Proficient: +3, +3. Gladiator crowd work.",
-    "social | Speak plainly — Dum Dum's blunt, protective style got the bartender to point the way."
+    "social | Speak plainly — Her blunt, protective style got the bartender to point the way."
   ]),
   profile("Roan the Last Shadow", "Human Rogue (Master of Shadows) · Level 10 · AC 17 · shadow DC 17", [
     "combat | Wrist blade — +9 to hit, 1d6+5 slashing (finesse), 5 ft. One attack per Attack action (no Extra Attack).",
@@ -441,7 +441,7 @@ export const sheets = {
       "Weakness sense: no action, once per turn, on a creature, structure, or area Dum Dum can see within 60 ft. The DM gives one clue (a resistance, vulnerability, or weak point). No damage bonus by itself.",
       "Choker of Caution: the DM says when it warns; it never costs an action.",
       "Superiority dice: all 5 at the start of the session.",
-      "No other magic items; the longsword is his only weapon."
+      "No other magic items; the longsword is her only weapon."
     ]
   },
   "Arcturus": {
