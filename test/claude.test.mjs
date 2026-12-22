@@ -439,10 +439,52 @@ test("compact DM turns keep combat maps and journal updates, and fail closed on 
   assert.deepEqual(turn.combat.map.walls, [[3, 2]]);
   assert.equal(turn.journal.quests[0].title, "The bell");
   assert.deepEqual((await readAiDm(reply("{}", []), sheetsFor)).to, []);
-  await assert.rejects(readAiDm(reply('{"to": []}'), sheetsFor), /No turn was posted/);
-  await assert.rejects(readAiDm(reply('{"combat":{"enemies":[null]}}'), sheetsFor), /No turn was posted/);
+  // Updates never choose who hears a turn: a stray "to" in them is ignored.
+  assert.deepEqual((await readAiDm(reply('{"to": ["The White Wizard"]}'), sheetsFor)).to, ["Arcturus"]);
+  await assert.rejects(readAiDm(reply('{"combat":{"start":true,"enemies":[null]}}'), sheetsFor), /No turn was posted/);
+  await assert.rejects(readAiDm(reply("[]"), sheetsFor), /No turn was posted/);
+  await assert.rejects(readAiDm(reply('{"combat":{"start":true,"enemies":null}}'), sheetsFor), /No turn was posted/);
+  assert.equal((await readAiDm(reply('{"combat":{"start":true,"enemies":[]}}'), sheetsFor)).combat.start, false);
   await assert.rejects(readAiDm(reply("{truncated"), sheetsFor), /No turn was posted/);
   await assert.rejects(readAiDm(reply("{}", ["Not a character"]), sheetsFor), /intended recipients/);
+});
+
+test("one odd field in a DM turn's updates never costs the table the turn or its fight (Dec 21)", async () => {
+  const { readAiDm, aiDmSystem } = await import("../src/advice.js");
+  const read = updates => readAiDm(Response.json({
+    content: [{ type: "text", text: JSON.stringify({ narration: "The fight is on.", to: [], rolls: [], host_note: "", updates_json: JSON.stringify(updates) }) }]
+  }), sheetsFor);
+  const warn = console.warn;
+  const warned = [];
+  console.warn = line => warned.push(line);
+  try {
+    const guest = { name: "The Hollow Guest", count: "1", cr: 9, ac: "16", hp: "17d10+51", init: 2, speed: "30", saves: [8, "+2", 7, 0, 3, 4], type: "fiend",
+      attacks: [{ name: "Chain Lash (×2)", hit: "+8", damage: "2d10+5", type: "cold", save: null }], routine: 0, legendary: 1, lair: "", phase: null, abilities: ["Feeds on loneliness.", "Hates lanterns."] };
+    const turn = await read({ mood: "tense", clocks: [{ name: "The sky shatters", kind: "doom", size: 6, tick: 1 }],
+      combat: { start: "true", enemies: [guest, null], map: { walls: [[3, 2], "D4", { x: 5, y: 1 }, "nowhere"], difficult: null, enemies: [{ name: "The Hollow Guest", x: 7, y: 3 }] } } });
+    assert.equal(turn.combat.start, true);
+    assert.equal(turn.combat.enemies.length, 1);
+    const [enemy] = turn.combat.enemies;
+    assert.deepEqual([enemy.count, enemy.cr, enemy.ac, enemy.hp, enemy.speed, enemy.legendary], [1, "9", 16, "17d10+51", 30, 1]);
+    assert.deepEqual(enemy.saves, [8, 2, 7, 0, 3, 4]);
+    assert.deepEqual(enemy.attacks, [["Chain Lash (×2)", 8, "2d10+5"]]);
+    assert.deepEqual(enemy.routine, [0]);
+    assert.equal(enemy.abilities, "Feeds on loneliness. Hates lanterns.");
+    assert.deepEqual(turn.combat.map.walls, [[3, 2], [3, 3], [5, 1]]);
+    assert.equal(turn.journal.clocks[0].kind, "danger");
+    // A bad save or attack keeps its place, so the others still line up.
+    const placed = await read({ combat: { start: true, enemies: [{ name: "Wolf", saves: [1, "bad", 3, null, 5, 6], routine: [1], attacks: [null, { name: "Bite", hit: 4, damage: "2d4" }] }] } });
+    assert.deepEqual(placed.combat.enemies[0].saves, [1, 0, 3, 0, 5, 6]);
+    assert.deepEqual([placed.combat.enemies[0].attacks, placed.combat.enemies[0].routine], [[["Bite", 4, "2d4"]], [0]]);
+    assert.match(warned.join(), /mood.*combat\.enemies\[0\]\.type/);
+    assert.doesNotMatch(warned.join(), /Hollow|lantern/); // names of fields, never the story
+  } finally { console.warn = warn; }
+  // The shape the prompt shows is one the app reads whole.
+  const shown = JSON.parse(aiDmSystem.match(/^A fight in updates_json.*?(\{"combat".*\})$/m)[1]);
+  const example = await read(shown);
+  assert.equal(example.combat.enemies[0].count, 2);
+  assert.equal(example.combat.enemies[0].attacks.length, 1);
+  assert.deepEqual(example.combat.map, { walls: [[5, 3]], difficult: [[6, 4]], enemies: [{ name: "Masked Croupier", x: 7, y: 3 }] });
 });
 
 test("an AI DM turn keeps only real names, one roll each, and sensible DCs", async () => {

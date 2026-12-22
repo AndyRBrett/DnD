@@ -5,7 +5,7 @@
 // the room is live, and the limits allow it (or returns a cached answer). The
 // Claude call uses this project's ANTHROPIC_API_KEY secret; the answer is cached
 // with the service role. advice.js is a copy of src/advice.js (npm test checks).
-import { storyReady, newestActionId, tableText, turnPosts, tauntPost, lootPlan, journalAfter, fightJoin, downNow, logWith, publicEnemies,
+import { storyReady, newestActionId, tableText, turnPosts, tauntPost, lootPlan, journalAfter, fightJoin, newFoes, downNow, logWith, publicEnemies,
   fightMemory, attackCalls, hitPlans, hitLine, handledText, initiativeStep, nextStep, turnEnded, enemyTarget, enemyTurn, landHit,
   saveAnswer, saveAskText, narrationDue, roundDue, alreadyRan, conditionLine, turnEndCursor,
   lairTurn, lairDamage, phaseStep, fightUsed, shieldFromUsed, reactionSpent, usedAsk, reactionsDue, usedSettle, reactionWaitText,
@@ -688,7 +688,12 @@ async function serverTurn(code: string, uid: string, room: Record<string, any>, 
     }
     if (room.combat && turn.combat?.start && turn.combat.enemies?.length) {
       // More enemies join the fight on: they roll initiative and take their places.
-      const fight = fightJoin(enemies, turn.combat, true);
+      const joining = newFoes(enemies, turn.combat, room.combat.round);
+      if (!joining.enemies.length) {
+        log("The DM sent the same enemies again: none were added.");
+        return markNow();
+      }
+      const fight = fightJoin(enemies, joining, true);
       await asHost(code, "encounter_save", { enemies: fight.enemies });
       await asHost(code, "combat_enemies", { enemies: publicEnemies(fight.enemies) });
       log("Joining the fight: " + fight.names.join(", ") + ".");

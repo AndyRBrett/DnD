@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { storyReady, openRollAsks, presentNames, tableText, turnPosts, lootPlan, journalAfter, fightJoin, downNow, logWith, dmMadePost } from "../src/autopilot.js";
+import { storyReady, openRollAsks, presentNames, tableText, turnPosts, lootPlan, journalAfter, fightJoin, newFoes, downNow, logWith, dmMadePost } from "../src/autopilot.js";
 
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
 
@@ -112,4 +112,16 @@ test("TABLE STATE: difficulty first, HP, the journal", () => {
   assert.match(text, /The Rogue: 5\/9 HP, raging/);
   assert.match(text, /The Cleric: HP not set/);
   assert.match(text, /QUESTS OPEN:\n- Find the jewel/);
+});
+
+test("a fight sent twice in its first round adds nobody; newcomers and later reinforcements still join", async () => {
+  const here = [{ name: "The Hollow Guest" }, { name: "Nutcracker Soldier 1" }, { name: "Nutcracker Soldier 2" }];
+  const names = (enemies, round) => newFoes(here, { start: true, enemies: enemies.map(name => ({ name })) }, round).enemies.map(enemy => enemy.name);
+  assert.deepEqual(names(["The Hollow Guest", "Nutcracker Soldier"], 1), []);
+  assert.deepEqual(names(["the hollow guest", "Ice Wolf"], 1), ["Ice Wolf"]);
+  assert.deepEqual(names(["Nutcracker Soldier"], 2), ["Nutcracker Soldier"]);
+  // Both drivers check before anyone joins.
+  const { readFile } = await import("node:fs/promises");
+  assert.match(await readFile(new URL("../src/app.js", import.meta.url), "utf8"), /fight = newFoes\(enemies, fight, state\.combat\.round\);/);
+  assert.match(await readFile(new URL("../supabase/functions/dnd-advise/index.ts", import.meta.url), "utf8"), /newFoes\(enemies, turn\.combat, room\.combat\.round\)/);
 });

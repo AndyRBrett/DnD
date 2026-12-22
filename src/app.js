@@ -12,7 +12,7 @@ const PRACTICE_MARK = "PRACTICE TABLE";
 import { backend, storage } from "./backend.js";
 import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan, seasonalStory, withSeasonalStory } from "./gamenight.js";
 import { seatsFor, firstMoves, fightRecap } from "./gamenight.js";
-import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound, mapPiecesOf, enemyMove, turnMapPlan, inReach, enemyFlee, coverOn, withCover, strikeFrom, strikesFromAfar, noStrikeLine, FIGHT_OVER } from "./autopilot.js";
+import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound, mapPiecesOf, enemyMove, turnMapPlan, inReach, enemyFlee, coverOn, withCover, strikeFrom, strikesFromAfar, noStrikeLine, FIGHT_OVER, newFoes } from "./autopilot.js";
 import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
@@ -13023,6 +13023,10 @@ function downNow() {
 async function aiDmFight(fight) {
   if (!encounterLoaded) await loadCloudEncounter().catch(() => {});
   if (!state.combat) enemies = enemies.filter(enemy => enemy.hp > 0);
+  else {
+    fight = newFoes(enemies, fight, state.combat.round);
+    if (!fight.enemies.length) return aiDmLog("The DM sent the same enemies again: none were added.");
+  }
   const names = [];
   for (const template of fight.enemies) {
     const { count, ...stats } = template;
