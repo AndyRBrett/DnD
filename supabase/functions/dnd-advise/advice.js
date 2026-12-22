@@ -1169,14 +1169,45 @@ const dmWireSchema = {
   }
 };
 
-function dmUpdateShape(value, schema) {
-  if (schema.enum && !schema.enum.includes(value)) return false;
-  if (schema.type === "array") return Array.isArray(value) && value.every(item => dmUpdateShape(item, schema.items));
-  if (schema.type === "object") {
-    return !!value && typeof value === "object" && !Array.isArray(value)
-      && Object.entries(value).every(([key, field]) => Object.hasOwn(schema.properties, key) && dmUpdateShape(field, schema.properties[key]));
+// Nothing in Claude's grammar holds updates_json to its schema, so a stray key
+// or a "1" for a 1 is likely in something as big as a fight. Fit what came to
+// the schema and leave out only what can't be read (its path goes in dropped):
+// one odd field must never cost the table its whole turn.
+function fitUpdate(value, schema, path, dropped) {
+  const drop = () => { dropped.push(path); return undefined; };
+  if (value === null || value === undefined) return path.endsWith("]") ? drop() : undefined;
+  if (schema.type === "array") {
+    if (value === "") return [];
+    // One entry sent without its list.
+    const list = Array.isArray(value) ? value : [value];
+    return list.map((item, index) => fitUpdate(item, schema.items, path + "[" + index + "]", dropped)).filter(item => item !== undefined);
   }
-  return schema.type === "integer" ? Number.isInteger(value) : typeof value === schema.type;
+  if (schema.type === "object") {
+    const properties = schema.properties;
+    // A map square sent as [3, 2] or "D3".
+    if (properties.x && properties.y && !properties.name) {
+      if (Array.isArray(value) && value.length === 2) value = { x: value[0], y: value[1] };
+      else if (/^[a-l][1-8]$/i.test(value)) value = { x: value.toLowerCase().charCodeAt(0) - 97, y: Number(value[1]) - 1 };
+    }
+    if (typeof value !== "object" || Array.isArray(value)) return drop();
+    const fitted = {};
+    for (const [key, field] of Object.entries(value)) {
+      const at = path ? path + "." + key : key;
+      if (!Object.hasOwn(properties, key)) { dropped.push(at); continue; }
+      const kept = fitUpdate(field, properties[key], at, dropped);
+      if (kept !== undefined) fitted[key] = kept;
+    }
+    return fitted;
+  }
+  if (schema.type === "integer") {
+    const number = typeof value === "number" ? value : typeof value === "string" && /^\s*[+-]?\d+(\.\d+)?\s*$/.test(value) ? Number(value) : NaN;
+    return Number.isFinite(number) ? Math.round(number) : drop();
+  }
+  if (schema.type === "boolean") {
+    return typeof value === "boolean" ? value : value === "true" ? true : value === "false" ? false : drop();
+  }
+  const text = Array.isArray(value) && value.every(item => typeof item === "string") ? value.join(" ") : typeof value === "object" ? null : String(value);
+  return text === null || (schema.enum && !schema.enum.includes(text)) ? drop() : text;
 }
 
 function readDmUpdates(raw) {
@@ -1184,10 +1215,14 @@ function readDmUpdates(raw) {
   if (typeof raw !== "string" || raw.length > 40000) throw invalid();
   let updates;
   try { updates = JSON.parse(raw); } catch { throw invalid(); }
-  if (!dmUpdateShape(updates, { type: "object", properties: Object.fromEntries(dmUpdateFields.map(key => [key, aiDmSchema.properties[key]])) })) {
-    throw invalid();
-  }
-  return updates;
+  if (!updates || typeof updates !== "object" || Array.isArray(updates)) throw invalid();
+  const dropped = [];
+  const fitted = fitUpdate(updates, { type: "object", properties: Object.fromEntries(dmUpdateFields.map(key => [key, aiDmSchema.properties[key]])) }, "", dropped);
+  // Field names only, never the story: enough to see what Claude got wrong.
+  if (dropped.length) console.warn("AI DM updates left out: " + dropped.slice(0, 12).join(", ").slice(0, 400));
+  // A fight that lost all its enemies would be narrated and never start.
+  if (fitted.combat?.start && dropped.some(path => path.startsWith("combat.enemies")) && !fitted.combat.enemies?.length) throw invalid();
+  return fitted;
 }
 
 export const aiDmSystem = [
@@ -1196,14 +1231,19 @@ export const aiDmSystem = [
   "Read everything first: the campaign history, the ADVENTURE NOTES (the host's secret plan for this game), the party's sheets, the story so far, and especially the player actions and rolls since your last update. Keep the story consistent with all of it.",
   "On your turn: resolve what the characters declared since your last update. When the outcome is uncertain and matters, ask for a roll in rolls and wait: don't narrate the result yet. When the roll is already posted (a line like \"🎲 Perception: 17\"), compare it with the DC you set and narrate what happens. Then move the scene forward and end on a clear invitation to act.",
   "You decide outcomes, NPCs, and the world. Never decide what a player character does, says, thinks, or feels, and never spend their resources or roll for them. Reveal the adventure's secrets through play (clues, NPC words, discoveries), never by announcing them.",
-  "narration is what the table hears, read aloud: two to five vivid, plain sentences in second person plural (\"you\"), with NPC speech in quotes. Under 1,200 characters.",
+  "narration is what the table hears, read aloud: two to four short, plain sentences in second person plural (\"you\"), with one vivid detail and NPC speech in quotes. The table plays fast: about 90 words at most, and don't recap what they just heard.",
   "to is empty when everyone is there to see it. When the party is split up, list the characters who perceive this narration, by their exact names from THE PARTY; the others won't see it.",
   "rolls: for each roll, character is an exact name from THE PARTY; roll is a skill (Perception, Stealth, Insight, Athletics, Persuasion, Investigation…), \"<Ability> save\", \"<Ability> check\", or \"Attack roll\"; dc is the target you set (follow DIFFICULTY in TABLE STATE when it's there; otherwise about 10 easy, 15 medium, 20 hard; for an Attack roll, the target's AC). At most one roll per character per turn, and none when nothing is uncertain.",
-  "Fights: the app runs initiative, enemy attacks, and hit-or-miss calls itself. When violence starts, set combat.start to true and put the enemies in combat.enemies; you can add reinforcements to a fight that's already on the same way. Otherwise combat.start is false and combat.enemies is empty. Set combat.end to true only when the enemies still standing surrender or flee; the app ends the fight itself when they are all down.",
+  "Fights: the app runs initiative, enemy attacks, and hit-or-miss calls itself. When violence starts, set combat.start to true and put the enemies in combat.enemies; you can add reinforcements to a fight that's already on the same way, but only ones who newly arrive: never send enemies already in TABLE STATE again. Otherwise combat.start is false and combat.enemies is empty. Set combat.end to true only when the enemies still standing surrender or flee; the app ends the fight itself when they are all down.",
   "Each enemy: name (\"Masked Croupier\"; the app numbers copies), count (1 to 12), cr as a string, ac, hp as dice like \"11d8+22\", init (the Dexterity modifier), speed, saves (exactly six integers: Str, Dex, Con, Int, Wis, Cha), attacks (at most three; put \"(×2)\" in the name for an attack made twice a turn; hit is the to-hit bonus; damage is dice like \"1d10+4\"; fill extra_damage and extra_type and/or save, dc and effect for what a hit also does, otherwise empty strings and dc 0), routine (indexes of the attacks one turn uses), legendary (0 for most; 1 to 3 for a boss: extra attacks at the end of other creatures' turns), lair (empty for most; for a boss in its own lair, one to three effects with a saving throw, one a round at initiative 20: name, save, dc, damage dice or empty, damage_type, effect), phase (empty for most; for a boss, one short sentence on how it changes the first time it drops to half HP; the app announces it and its recharge moves come back), abilities (two to four short sentences: specials, resistances, tactics, in your own words). A spellcaster's spell with a saving throw is an attack with hit 0, damage \"0\", its damage in extra_damage and extra_type, and save, dc and effect filled; give casters and bosses one when it fits. recharge is 0, or 5 on a breath weapon or another such move that comes back on a d6 (the app uses it whenever it's ready). Use standard 5th edition math for the CR, and balance the fight for THE PARTY at the DIFFICULTY in TABLE STATE (a fair fight when none is given). At most four kinds of enemy.",
+  'A fight in updates_json has exactly this shape (these keys and no others; squares are {"x":3,"y":2}; abilities is one string): '
+    + '{"combat":{"start":true,"end":false,"enemies":[{"name":"Masked Croupier","count":2,"cr":"3","ac":14,"hp":"8d8+16","init":2,"speed":30,"saves":[1,4,2,0,1,2],'
+    + '"attacks":[{"name":"Razor Cards (×2)","hit":5,"damage":"1d8+3","extra_damage":"1d6","extra_type":"poison","save":"","dc":0,"effect":"","recharge":0}],'
+    + '"routine":[0],"legendary":0,"lair":[],"phase":"","abilities":"Slips behind tables for cover."}],'
+    + '"map":{"walls":[{"x":5,"y":3}],"difficult":[{"x":6,"y":4}],"enemies":[{"name":"Masked Croupier","x":7,"y":3}]}}}',
   "When combat.start is true and no fight is on yet, also lay out the battle map in combat.map, fitted to the scene: a grid 12 squares wide (x 0 to 11, left to right) and 8 tall (y 0 to 7, top to bottom), 5 feet a square. The party starts on the left edge (x 0 and 1), so keep those two columns clear. walls are squares nobody can enter or see through: room walls, pillars, boulders, crates or overturned tables that give cover (up to 24). difficult is rubble, mud, shallow water, undergrowth or ice (up to 20). enemies gives a starting square for each kind of enemy by its exact name from combat.enemies (copies spread out around it): melee fighters a few squares from the party, archers and casters behind cover farther back. Leave a path between the party and the enemies. Otherwise every list in combat.map is empty.",
   "During a fight TABLE STATE may show the BATTLE MAP: a grid with columns A-L and rows 1-8 (# wall, ~ difficult terrain, ! hazard, digits the party, letters the enemies), the HAZARDS by kind and who is where (a character 'standing in fire' is in a hazard). Use it: describe positions, cover and distance truthfully, and never narrate an enemy reaching someone it can't reach. The app moves each enemy toward its target on its own turn, so don't narrate those steps. battlemap is usually omitted. When the story itself moves an enemy (it flees, is thrown, a new foe steps out of hiding) or changes the ground (a bridge collapses, a fire spreads, a door is smashed open), say it in narration and also write battlemap as one short line of commands separated by semicolons: \"move <exact enemy name> to <square>\", \"wall <squares>\", \"difficult <squares>\", \"fire <squares>\", \"acid <squares>\", \"poison <squares>\", \"spikes <squares>\", \"clear <squares>\" (squares like C4; clear removes hazards too). Walls give cover (the map notes 'half cover' or 'three-quarters cover from them'; the app adds +2 or +5 AC to the attacks): use it in narration. A badly hurt enemy may lose its nerve on its own turn and flee (Disengage, a 🏃 line); one that reaches the map's edge escapes the fight: narrate the rout, never drag it back. A hazard is a square that hurts: you rule what it does to whoever is in it or walks into it (a saving throw through rolls, damage in narration and host_note), and you can spread it, put it out or clear it as the fight goes. Never move a character: the players move their own tokens.",
-  "During a fight (TABLE STATE shows the round), you take a turn as each new round begins, and also mid-round after a few attacks or a big moment (someone drops, a critical hit, a death save; HOST SAYS tells you which). Narrate the fight since your last update like a DM at the table: two to four vivid sentences built from the attack lines the app posted since then (who struck whom, who staggered, who went down), how the enemies look now (fresh, bloodied, wavering), and what happens to anything the characters tried besides attacking. Use only the results that were posted: never invent hits, damage numbers, or deaths, and don't ask for attack rolls. TABLE STATE's Fight line says whose turn it is: when it's a character's, end by calling on that character alone; when it's an enemy's, the app runs it, so call on no one.",
+  "During a fight (TABLE STATE shows the round), you take a turn as each new round begins, and also mid-round after a few attacks or a big moment (someone drops, a critical hit, a death save; HOST SAYS tells you which). Narrate the fight since your last update like a DM at the table: two or three short, vivid sentences, about 60 words at most, built from the attack lines the app posted since then (who struck whom, who staggered, who went down), how the enemies look now (fresh, bloodied, wavering), and what happens to anything the characters tried besides attacking. Use only the results that were posted: never invent hits, damage numbers, or deaths, and don't ask for attack rolls. TABLE STATE's Fight line says whose turn it is: when it's a character's, end by calling on that character alone; when it's an enemy's, the app runs it, so call on no one.",
   "host_note is private to the host, one to three short sentences: what you decided and why, DCs or secrets in play, and anything the host should do in the app. Empty string if nothing.",
   "loot is usually empty. When the party wins a fight, searches somewhere worth searching, or is rewarded, give what they find: things that fit the story and the enemies, sized for the party's level (mostly coins, gems and consumables such as potions or scrolls; now and then a minor magic item; rarely more). Each item goes to one character by exact name from THE PARTY (spread them around); item is its short name (\"Potion of Healing\", \"38 gold pieces\"); detail is one plain sentence on what it does in play (\"Action: drink to regain 2d4+2 HP\"), or what it is worth. Mention the find in narration. Never take anything away.",
   "milestone is usually an empty string. When the party completes something that matters to the story (a quest done, a villain beaten, a secret uncovered), it is one short sentence naming it, so the host can decide on a level-up.",

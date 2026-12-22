@@ -285,6 +285,15 @@ export function journalAfter(journal, changes) {
   return merged.changed ? merged : null;
 }
 
+// A DM turn that starts the fight already on: in its first round, enemies by a
+// name already fighting are the same ones sent twice, not reinforcements.
+export function newFoes(existing, fight, round) {
+  if (!(Number(round) <= 1)) return fight;
+  const base = name => String(name ?? "").replace(/\s+\d+$/, "").trim().toLowerCase();
+  const here = new Set((existing ?? []).map(enemy => base(enemy.name)));
+  return { ...fight, enemies: (fight?.enemies ?? []).filter(enemy => !here.has(base(enemy.name))) };
+}
+
 // A fight a DM turn starts: its stat blocks join the encounter (a new fight
 // clears enemies already down first), and every enemy without initiative
 // rolls it, as the host's Start combat does.
