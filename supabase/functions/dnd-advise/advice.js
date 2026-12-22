@@ -1180,7 +1180,10 @@ function fitUpdate(value, schema, path, dropped) {
     if (value === "") return [];
     // One entry sent without its list.
     const list = Array.isArray(value) ? value : [value];
-    return list.map((item, index) => fitUpdate(item, schema.items, path + "[" + index + "]", dropped)).filter(item => item !== undefined);
+    // Saves go by position and the routine names attacks by theirs, so a bad
+    // entry there keeps its place: +0, or an attack cleanEnemies leaves out.
+    const hold = path.endsWith(".saves") ? 0 : path.endsWith(".attacks") ? { damage: "none" } : undefined;
+    return list.map((item, index) => fitUpdate(item, schema.items, path + "[" + index + "]", dropped) ?? hold).filter(item => item !== undefined);
   }
   if (schema.type === "object") {
     const properties = schema.properties;
@@ -1221,7 +1224,9 @@ function readDmUpdates(raw) {
   // Field names only, never the story: enough to see what Claude got wrong.
   if (dropped.length) console.warn("AI DM updates left out: " + dropped.slice(0, 12).join(", ").slice(0, 400));
   // A fight that lost all its enemies would be narrated and never start.
-  if (fitted.combat?.start && dropped.some(path => path.startsWith("combat.enemies")) && !fitted.combat.enemies?.length) throw invalid();
+  // (start with no enemies sent at all is only a stray flag, so it's let by.)
+  const sent = updates.combat?.enemies;
+  if (fitted.combat?.start && sent !== undefined && !(Array.isArray(sent) && !sent.length) && !fitted.combat.enemies?.length) throw invalid();
   return fitted;
 }
 

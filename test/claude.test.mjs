@@ -443,6 +443,8 @@ test("compact DM turns keep combat maps and journal updates, and fail closed on 
   assert.deepEqual((await readAiDm(reply('{"to": ["The White Wizard"]}'), sheetsFor)).to, ["Arcturus"]);
   await assert.rejects(readAiDm(reply('{"combat":{"start":true,"enemies":[null]}}'), sheetsFor), /No turn was posted/);
   await assert.rejects(readAiDm(reply("[]"), sheetsFor), /No turn was posted/);
+  await assert.rejects(readAiDm(reply('{"combat":{"start":true,"enemies":null}}'), sheetsFor), /No turn was posted/);
+  assert.equal((await readAiDm(reply('{"combat":{"start":true,"enemies":[]}}'), sheetsFor)).combat.start, false);
   await assert.rejects(readAiDm(reply("{truncated"), sheetsFor), /No turn was posted/);
   await assert.rejects(readAiDm(reply("{}", ["Not a character"]), sheetsFor), /intended recipients/);
 });
@@ -470,6 +472,10 @@ test("one odd field in a DM turn's updates never costs the table the turn or its
     assert.equal(enemy.abilities, "Feeds on loneliness. Hates lanterns.");
     assert.deepEqual(turn.combat.map.walls, [[3, 2], [3, 3], [5, 1]]);
     assert.equal(turn.journal.clocks[0].kind, "danger");
+    // A bad save or attack keeps its place, so the others still line up.
+    const placed = await read({ combat: { start: true, enemies: [{ name: "Wolf", saves: [1, "bad", 3, null, 5, 6], routine: [1], attacks: [null, { name: "Bite", hit: 4, damage: "2d4" }] }] } });
+    assert.deepEqual(placed.combat.enemies[0].saves, [1, 0, 3, 0, 5, 6]);
+    assert.deepEqual([placed.combat.enemies[0].attacks, placed.combat.enemies[0].routine], [[["Bite", 4, "2d4"]], [0]]);
     assert.match(warned.join(), /mood.*combat\.enemies\[0\]\.type/);
     assert.doesNotMatch(warned.join(), /Hollow|lantern/); // names of fields, never the story
   } finally { console.warn = warn; }
