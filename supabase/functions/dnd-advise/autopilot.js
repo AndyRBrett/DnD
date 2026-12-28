@@ -3,7 +3,7 @@
 // the database has it. Pure functions only (no network, no storage), so the
 // app's tests run them and supabase/functions/dnd-advise/autopilot.js is a
 // copy (npm test checks).
-import { mapLines, zoneFromMap, withZone, enemyStep, canStrike, lineOfSight, mapFeet, coverBonus, coverWord, enemyOut, moraleDue, moraleCheck, fleeStep, isFleeing, onMapEdge, FLEEING, FLED, MORALE_DC, enemyRanged, readMapChanges, mapChangePlan, mapChangesEmpty, cleanMap, squareName, twistLines, favorLines, FAVOR_MARK, strongholdUseLines, STRONGHOLD_MARK, campLines, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
+import { mapLines, zoneFromMap, withZone, enemyStep, canStrike, meleeAttack, lineOfSight, mapFeet, coverBonus, coverWord, enemyOut, moraleDue, moraleCheck, fleeStep, isFleeing, onMapEdge, FLEEING, FLED, MORALE_DC, enemyRanged, readMapChanges, mapChangePlan, mapChangesEmpty, cleanMap, squareName, twistLines, favorLines, FAVOR_MARK, strongholdUseLines, STRONGHOLD_MARK, campLines, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
   mergeJournal, addressScene, tidyModelText, coinAmount, setGold, readInventory, createEnemies, rollInitiative,
   publicEnemies, combatOrder, isSittingOut, parseAttackAsk, attackVerdictText, parseHitReport, hitHandledText, hitMark,
   applyHp, enemySave, planTurn, isSaveSpell, swingCount, enemyAttackMode, storyConditions, attackOutcome, acRange,
@@ -569,7 +569,7 @@ export function enemyTurn({ enemy, room, index, random, shielded = false, legend
       // One reaction a round: the first hit it could change is asked about;
       // later swings join that ask only if it's Shield and Shield would stop
       // them too. Shield already up leaves only Uncanny Dodge.
-      const hitNow = { total: toHit.total, critical: toHit.critical, ac: ac?.low, melee: zoneOf(enemy) === "Melee" };
+      const hitNow = { total: toHit.total, critical: toHit.critical, ac: ac?.low, melee: zoneOf(enemy) === "Melee" && meleeAttack(name) };
       // No ask for someone already down or whose reaction is spent this round.
       const offer = !canReact || (record?.hp ?? 1) <= 0 ? null
         : reaction ? (reaction.name === "Shield" && hitReaction(member.moves, hitNow)?.name === "Shield" ? reaction : null)

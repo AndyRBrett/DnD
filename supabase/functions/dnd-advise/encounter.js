@@ -3368,6 +3368,9 @@ export function parseSquare(text) {
 // An enemy that fights from afar: its usual attack is a bow, a thrown
 // weapon, a ray or a spell (it keeps its distance instead of closing in).
 const RANGED = /(bow|sling|dart|javelin|rock|shot|\bray|bolt|blast|spit|hurl|throw|missile|beam|spell|eldritch)/i;
+// Whether an attack from an enemy beside its target is a melee one: a bow is
+// still a bow up close, while a javelin in hand is a stab.
+export const meleeAttack = label => /javelin/i.test(String(label ?? "")) || !RANGED.test(String(label ?? ""));
 export function enemyRanged(enemy) {
   const first = enemyRoutine(enemy)[0]?.[0];
   if (!first) return false;

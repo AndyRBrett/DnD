@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { party, sheets } from "../src/campaign.js";
-import { tidyMoves, tidyParty, sheetWithEdits, sheetWithNumbers, editedAc, sheetNames, buildAttack, attackBreakdown, liveAttack, optionFits, optionReadyAt, optionRunning,
+import { tidyMoves, tidyParty, sheetWithEdits, sheetWithNumbers, editedAc, sheetNames, buildAttack, attackBreakdown, liveAttack, meleeAttack, optionFits, optionReadyAt, optionRunning,
   splitDamage, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, resourceLeft, spendResource, rest, acRange, readInventory, parseHitReport, hitReportText } from "../src/encounter.js";
 import { enemyTurn, reactionOutcome, usedSettle, sheetFor, hitPlans } from "../src/autopilot.js";
 import { heroMoves } from "../src/gamenight.js";
@@ -158,6 +158,9 @@ test("Counter: asked on a melee hit, a 6 or higher on 1d12 negates it", () => {
   assert.equal(run.reaction.name, "Counter");
   assert.deepEqual([run.hits.length, run.held.length], [0, 1]);
   assert.equal(enemyTurn({ enemy: { ...ogre, conditions: ["📍 Far"] }, room, index: 0, random: () => 0.5 }).reaction, null);
+  // A bow shot from right beside him is still a ranged attack.
+  assert.equal(enemyTurn({ enemy: { ...ogre, name: "Archer", attacks: [["Longbow", 30, "1d8+4"]] }, room, index: 0, random: () => 0.5 }).reaction, null);
+  assert.deepEqual(["Longbow", "Fire Bolt", "Rock", "Javelin", "Greatclub", "Claws (×2)"].map(meleeAttack), [false, false, false, true, true, true]);
 });
 
 test("wired in: every screen and the server read tidied sheets with the DM's edits", async () => {
@@ -165,6 +168,8 @@ test("wired in: every screen and the server read tidied sheets with the DM's edi
   const server = await readFile(new URL("../supabase/functions/dnd-advise/index.ts", import.meta.url), "utf8");
   assert.match(app, /party: tidyParty\(room\.party\)/);
   assert.match(app, /sheetWithEdits\(sheetWithNumbers\(baseSheets\[member\.name\]/);
+  // The cooldown holds after the to-hit roll too, not only before it.
+  assert.match(app, /const readyAt = optionReadyAt\(option/);
   assert.match(app, /editedAc\(state\.party\[index\], entry\)/);
   assert.equal((server.match(/room\.party = tidyParty\(room\.party\)/g) ?? []).length, 3);
   assert.match(server, /fn === "room".*tidyParty/);
