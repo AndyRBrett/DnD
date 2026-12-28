@@ -441,9 +441,9 @@ export const sheets = {
     resources: [
       { name: "Spell slots", slots: { 1: 4, 2: 3, 3: 2 }, per: "long" }
     ],
-    rolls: [["Longbow", "+7"], ["Damage", "1d10+5"], ["Initiative", "+12"], ["Stealth", "+9"], ["Perception", "+6"], ["Spell DC", "14"], ["DEX save", "+9"], ["AC", "17"]],
+    rolls: [["Longbow", "+7"], ["Damage", "1d10+5"], ["Initiative", "+5"], ["Stealth", "+9"], ["Perception", "+6"], ["Spell DC", "14"], ["DEX save", "+9"], ["AC", "17"]],
     title: "Arcturus — The Exiled Star",
-    note: "The DM's version (December 2026): attacks, features and Persuasion are the DM's own numbers. Ability scores, HP, AC, saves and other skills are unchanged.",
+    note: "The DM's version (December 2026): attacks, features and Persuasion are the DM's own numbers. Ability scores, HP, AC and other skills are unchanged.",
     identity: [
       ["Ancestry", "Wood elf with a dark-elf look: Darkvision, Fey Ancestry, Trance, Fleet of Foot (35 ft), Mask of the Wild"],
       ["Class", "Ranger 10 (Gloom Stalker)"],
@@ -457,14 +457,14 @@ export const sheets = {
     abilities: [["STR", 10, 0], ["DEX", 20, 5], ["CON", 14, 2], ["INT", 12, 1], ["WIS", 14, 2], ["CHA", 10, 0]],
     combat: [
       ["Proficiency", "+4"],
-      ["Initiative", "+12"],
-      ["Speed", "35 ft (45 ft first turn)"],
+      ["Initiative", "+5"],
+      ["Speed", "35 ft"],
       ["HP", "84 max"],
       ["AC", "17 (studded leather, Dex +5)"],
       ["Hit Dice", "10d10"],
       ["Passive Perception", "16"]
     ],
-    saves: [["STR", "+4", "proficient"], ["DEX", "+9", "proficient"], ["CON", "+2", ""], ["INT", "+1", ""], ["WIS", "+6", "proficient"], ["CHA", "+0", ""]],
+    saves: [["STR", "+4", "proficient"], ["DEX", "+9", "proficient"], ["CON", "+2", ""], ["INT", "+1", ""], ["WIS", "+2", ""], ["CHA", "+0", ""]],
     // [skill, ability, bonus, status]: "proficient" or "" (untrained).
     skills: [
       ["Acrobatics", "DEX", "+5", ""],
@@ -506,7 +506,7 @@ export const sheets = {
     defaults: [
       "Favored terrains (forest, Underdark, mountain) and enemies (humanoids, dragons) are table defaults.",
       "Primal Awareness is on the sheet: it spends a spell slot (tap the dot).",
-      "Initiative +12 and the +6 Wisdom save are from before the DM's update, which doesn't mention them.",
+      "Initiative is +5 (Dex) and the Wisdom save +2: the DM's version drops Alert, Iron Mind and Dread Ambusher's first-turn bonuses.",
       "Shield carried, not equipped: AC stays 17."
     ]
   },
