@@ -119,7 +119,9 @@ test("Arcturus: full sheet data and the confirmed vs. unconfirmed split", async 
   const confirm = sheet.confirm.map(entry => entry.name);
   assert.deepEqual(confirm, []);
   assert.equal(full.skills.find(([label]) => label === "Persuasion")[2], "+5");
-  assert.equal(full.rolls.find(([label]) => label === "Initiative")[1], "+12");
+  assert.equal(full.rolls.find(([label]) => label === "Initiative")[1], "+5");
+  assert.deepEqual([full.combat.find(([label]) => label === "Initiative")[1], full.combat.find(([label]) => label === "Speed")[1]], ["+5", "35 ft"]);
+  assert.deepEqual(full.saves.find(([label]) => label === "WIS"), ["WIS", "+2", ""]);
   for (const name of ["Lightning Arrow", "Tireless", "Silence"]) assert.ok(!ready.includes(name) && !confirm.includes(name), name + " is out of the default loadout");
   assert.match(arcturus.moves, /Longbow — \+7 to hit, 1d10\+5/);
 });
