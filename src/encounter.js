@@ -2295,7 +2295,7 @@ export function actionPop(name, text) {
     return { text: (potion ? "🧪 " + who + " drinks " + match[2] + ": +" : "💚 " + who + " regains ") + match[1] + " HP" + (potion ? "" : " (" + match[2] + ")"), tone: "up" };
   }
   if ((match = raw.match(/^💚 heals (.+?) for (\d+) HP \((.+)\)$/u))) return { text: "💚 " + who + " heals " + match[1] + " for " + match[2] + " HP (" + match[3] + ")", tone: "up" };
-  if ((match = raw.match(/^🎒 uses (.+)$/u))) return { text: (/potion|elixir|draught|tonic/i.test(match[1]) ? "🧪 " : "🎒 ") + who + " uses " + match[1], tone: "item" };
+  if ((match = campShown(raw).match(/^🎒 uses (.+)$/u))) return { text: (/potion|elixir|draught|tonic/i.test(match[1]) ? "🧪 " : "🎒 ") + who + " uses " + match[1], tone: "item" };
   if ((match = raw.match(/^🎒 gives (.+?) to (.+)$/u))) return { text: "🤝 " + who + " gives " + match[1] + " to " + match[2], tone: "item" };
   if ((match = raw.match(/^🎒 found (.+?)(?::.*)?$/u))) return { text: "🎁 " + who + " found " + match[1], tone: "gold" };
   if ((match = raw.match(/^💰 buys (.+)$/u))) return { text: "💰 " + who + " buys " + match[1], tone: "gold" };
@@ -2564,7 +2564,7 @@ export function sideQuestReward(text) {
 export function inventoryRequest(text) {
   const raw = String(text ?? "");
   let match;
-  if ((match = raw.match(/^🎒 uses (.+)$/u))) return { kind: "use", item: match[1].trim() };
+  if ((match = raw.match(/^🎒 uses (.+)$/u))) return { kind: "use", item: match[1].replace(TRAINING_TAG, "").trim() };
   if ((match = raw.match(/^🎒 drops (.+)$/u))) return { kind: "drop", item: match[1].trim() };
   if ((match = raw.match(/^🎒 gives (.+) to (.+)$/u))) return { kind: "give", item: match[1].trim(), to: match[2].trim() };
   if ((match = raw.match(/^💰 buys (.+) for (\d+) gp$/u))) return { kind: "buy", item: match[1].trim(), gold: Number(match[2]) };
@@ -2775,7 +2775,19 @@ export function parseCampPost(text) {
 }
 export const isCampPost = text => String(text ?? "").startsWith(CAMP_MARK);
 // The story and the TV show an evening without its tag.
-export const campShown = text => isCampPost(text) ? String(text).replace(/ · camp \S+$/u, "") : String(text ?? "");
+export const campShown = text => isCampPost(text) ? String(text).replace(/ · camp \S+$/u, "") : parseTrainingUse(text) ? String(text).replace(TRAINING_TAG, "") : String(text ?? "");
+// A training die spent ("🎒 uses Training die: Stealth · use k3x9"): each device
+// tags its use, so when two tap at once only the first gets the d4.
+const TRAINING_TAG = / · use [a-z0-9]{4,8}$/;
+export const trainingUse = (skill, tag) => "🎒 uses " + TRAINING_ITEM + skill + " · use " + tag;
+export function parseTrainingUse(text) {
+  const found = String(text ?? "").match(/^🎒 uses Training die: (.+?)(?: · use ([a-z0-9]{4,8}))?$/u);
+  return found ? { skill: found[1].trim(), tag: found[2] ?? "" } : null;
+}
+// The use that spent a character's die: the first after `upto` (the newest
+// request on the sheet that still showed the die), or null.
+export const trainingSpender = (actions, name, skill, upto = 0) => [...(actions ?? [])].sort((a, b) => Number(a.id) - Number(b.id))
+  .filter(action => Number(action.id) > upto && sameName(action.name, name)).map(action => parseTrainingUse(action.text)).find(use => use && sameName(use.skill, skill)) ?? null;
 // "sleeps deep", "trains Stealth", "buys Rope for 1 gp", "chases a rumor about …".
 export const campDeed = text => campShown(text).slice(CAMP_MARK.length).replace(/ \((?:\d+ temporary HP)\)$/, "").replace(/ \(\w[\w ]* -?\d+: (.+)\)$/u, ": $1");
 // The camp in play: the newest camp update and whether it was broken since.

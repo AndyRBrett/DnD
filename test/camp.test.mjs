@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { campScene, parseCampScene, campPost, parseCampPost, campShown, campDeed, campNow, campExtra, campGold, campGoods, campPrice, campRumors, campBreakScene, campLines, trainedSkills, rumorGrade,
+import { campScene, parseCampScene, campPost, parseCampPost, campShown, campDeed, campNow, campExtra, campGold, campGoods, campPrice, campRumors, campBreakScene, campLines, trainedSkills, trainingUse, trainingSpender, rumorGrade,
   CAMP_GOODS, CAMP_BUY_MAX, CAMP_ASKS, SKILLS, inventoryRequest, applyInventory, readInventory, addItem, setGold, sessionStats, boardMoment, actionPop } from "../src/encounter.js";
 import { dmMadePost, declaredPost, storyReady, tableText } from "../src/autopilot.js";
 import { creditsRoll } from "../src/gamenight.js";
@@ -129,4 +129,21 @@ test("the screens: the DM's tool, the phone card, the TV's fire and the dice tra
   assert.match(css, /prefers-reduced-motion:reduce\)\{\.camp-flame,\.camp-glow,\.camp-sparks circle\{animation:none\}/);
   const flow = app.slice(app.indexOf('$("camp-break").onclick'), app.indexOf("// What this player is picking"));
   assert.ok(flow.indexOf("campBreakScene(now)") < flow.indexOf('aiDmTurn("", '), "the AI DM opens after the scene is up");
+});
+
+test("two devices: one training die gives one d4, and a third evening gives no rest", async () => {
+  const use = trainingUse("Stealth", "ab12");
+  assert.deepEqual(inventoryRequest(use), { kind: "use", item: "Training die: Stealth" });
+  assert.equal(campShown(use), "🎒 uses Training die: Stealth");
+  assert.equal(actionPop("Mira", use).text, "🎒 Mira uses Training die: Stealth");
+  assert.deepEqual(inventoryRequest("🎒 uses Rope"), { kind: "use", item: "Rope" });
+  const actions = [post(4, "Mira", trainingUse("Stealth", "old1")), post(9, "Mira", trainingUse("Stealth", "bb22")), post(8, "Mira", use), post(7, "Roan", trainingUse("Stealth", "cc33"))];
+  assert.equal(trainingSpender(actions, "Mira", "Stealth", 5).tag, "ab12", "the first after the die was on the sheet");
+  assert.equal(trainingSpender(actions, "Mira", "Arcana", 5), null);
+  const app = await read("src/app.js");
+  const spend = app.slice(app.indexOf("async function campSpend("), app.indexOf("function drawCamp() {"));
+  assert.ok(spend.indexOf("afterPost(") < spend.indexOf("after?.(index)"), "the rest waits for the table to count the evening");
+  assert.match(spend, /if \(counted === "yes"\) \{ after\?\.\(index\);/);
+  const die = app.slice(app.indexOf('$("dice-training").onclick'), app.indexOf("// ── The DM's line for a natural 20"));
+  assert.ok(die.indexOf("spender?.tag !== tag") < die.indexOf('roll("1d4")'));
 });

@@ -17,7 +17,7 @@ import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { lineOfSight, sheetNames, MAP_PLACES, LIGHTS, cleanLights, litTokens, lightOn, sightFn, sightLabel, sightNotes, templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, hitMark, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, mapLines, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hazardAt, hazardIcon, coverWord, enemyOut, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER, campScene, parseCampScene, campBreakScene, campNow, campLines, campPost, campShown, campExtra, campGold, campGoods, campPrice, campRumors, campDeed, rumorGrade, RUMOR_WORDS, trainedSkills, TRAINING_ITEM, CAMP_ASKS, CAMP_BUY_MAX, CAMP_EVENINGS, CAMP_BREAK } from "./encounter.js";
+import { lineOfSight, sheetNames, MAP_PLACES, LIGHTS, cleanLights, litTokens, lightOn, sightFn, sightLabel, sightNotes, templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, hitMark, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, mapLines, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hazardAt, hazardIcon, coverWord, enemyOut, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER, campScene, parseCampScene, campBreakScene, campNow, campLines, campPost, campShown, campExtra, campGold, campGoods, campPrice, campRumors, campDeed, rumorGrade, RUMOR_WORDS, trainedSkills, trainingUse, trainingSpender, CAMP_ASKS, CAMP_BUY_MAX, CAMP_EVENINGS, CAMP_BREAK } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -6291,6 +6291,17 @@ $("camp-break").onclick = async () => {
 let campPick = null;
 let campCart = new Set();
 let campTopic = "";
+// A fresh read of the table after a post (not sync(), which skips while
+// another refresh runs): what `read` finds in it, tried a few times.
+async function afterPost(read) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await new Promise(resolve => setTimeout(resolve, 700));
+    const fresh = await backend.room(room).catch(() => null);
+    const found = fresh ? read(fresh) : null;
+    if (found) return found;
+  }
+  return null;
+}
 async function campSpend(text, pop, after = null) {
   if (campBusy) return; // a double tap spends one evening
   const index = myIndex();
@@ -6298,9 +6309,16 @@ async function campSpend(text, pop, after = null) {
   drawCamp();
   try {
     await backend.postAction(room, index, text);
-    after?.(index);
-    navigator.vibrate?.(25);
-    statusPop(pop, "gold", true);
+    // Another device may have spent the last evening a moment earlier: only
+    // an evening the table counts does anything (null: couldn't ask).
+    const counted = await afterPost(fresh => {
+      const whole = tavernLog.room === room;
+      const now = campNow(whole ? byId(mergeById(tavernLog.scenes, fresh.scenes ?? [])) : fresh.scenes ?? [], whole ? mergeById(tavernLog.actions, fresh.actions ?? []) : fresh.actions ?? [], partyNames());
+      const evenings = now?.heroes.find(hero => hero.name === partyName(index))?.evenings ?? [];
+      return evenings.some(evening => evening.text === campDeed(text)) ? "yes" : evenings.length >= CAMP_EVENINGS || !now?.open ? "no" : null;
+    });
+    if (counted === "yes") { after?.(index); navigator.vibrate?.(25); statusPop(pop, "gold", true); }
+    else statusPop(counted === "no" ? "🏕️ That evening was already spent on another device." : "🏕️ Couldn't confirm that evening with the table. Check your camp card in a moment.", "down", true);
     campPick = null; campCart = new Set(); campTopic = "";
     await sync(true);
   } catch (error) {
@@ -6447,7 +6465,7 @@ function trainingFor() {
   const what = dice.label + " " + $("dice-for-text").value;
   const upto = readInventory(state.party[index]?.moves).upto;
   return trainedSkills(state.party[index]?.moves).find(skill => new RegExp("\\b" + skill.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(what)
-    && !(state.actions ?? []).some(action => action.name === partyName(index) && Number(action.id) > upto && action.text === "🎒 uses " + TRAINING_ITEM + skill)) ?? "";
+    && !trainingSpender(state.actions, partyName(index), skill, upto)) ?? "";
 }
 function drawTrainingDie() {
   const skill = trainingFor();
@@ -6459,8 +6477,19 @@ $("dice-training").onclick = async () => {
   if (!skill) { drawTrainingDie(); return; }
   $("dice-training").disabled = true;
   const rollId = dice.rollId;
+  const index = myIndex();
+  const { upto } = readInventory(state.party[index]?.moves);
   try {
-    await backend.postAction(room, myIndex(), "🎒 uses " + TRAINING_ITEM + skill);
+    // Two devices can both still show the die: the d4 goes to the first use
+    // the table has (as Inspiration does).
+    const tag = Math.random().toString(36).slice(2, 8).padEnd(4, "0");
+    await backend.postAction(room, index, trainingUse(skill, tag));
+    const spender = await afterPost(fresh => trainingSpender(fresh.actions, partyName(index), skill, upto));
+    sync();
+    if (spender?.tag !== tag) {
+      statusPop(spender ? "🎯 That training die was already used on another device, so this roll is normal." : "🎯 Couldn't confirm the training die with the table, so this roll is normal.", "down", true);
+      return;
+    }
     if (rollId !== dice.rollId) return;
     // Onto the modifier, so a natural 20 or 1 still counts as one.
     const extra = roll("1d4").total;
@@ -6471,7 +6500,6 @@ $("dice-training").onclick = async () => {
     $("dice-label").textContent = (dice.label ? dice.label + " · " : "") + withBonus(bonus) + " (trained +" + extra + ")";
     previewDice();
     statusPop("🎯 Training pays off: +" + extra + " on this roll.", "gold", true);
-    sync();
   } catch (error) {
     statusPop("Couldn't use the training die: " + error.message, "down", true);
   } finally {
