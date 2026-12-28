@@ -60,9 +60,9 @@ test("the White Wizard's sheet reads like a character sheet", () => {
 test("lists of names split into separate entries, aliases resolve, duplicates merge", () => {
   const dumDum = organizeSheet(party.find(member => member.name === "Dum Dum"));
   const ready = dumDum.sections.flatMap(section => section.entries.map(entry => entry.name));
-  for (const name of ["Trip Attack", "Goading Attack", "Menacing Attack", "Disarming Attack", "Pushing Attack", "Precision Attack", "Riposte",
-    "Battle Master maneuvers", "Action Surge", "Indomitable", "Shield Master", "Dueling", "Longsword", "Choker of Caution"]) assert.ok(ready.includes(name), name);
-  assert.deepEqual(dumDum.confirm, [], "all seven maneuvers are known");
+  for (const name of ["Heavy Weapon", "Dual Wielding", "Extra Attack", "Action Surge", "Berserk", "Second Wind", "Indomitable", "Perceive Weakness", "Choker of Caution"]) assert.ok(ready.includes(name), name);
+  for (const name of ["Longsword", "Trip Attack", "Battle Master maneuvers", "Shield Master"]) assert.ok(!ready.includes(name), name + " isn't on the DM's version");
+  assert.deepEqual(dumDum.confirm, []);
   const logan = organizeSheet(party.find(member => member.name === "Logan Ninefingers"));
   const loganReady = logan.sections.flatMap(section => section.entries.map(entry => entry.name));
   for (const name of ["Handaxe", "Javelin", "Savage Attacker"]) assert.ok(loganReady.includes(name), name);
@@ -113,14 +113,15 @@ test("Arcturus: full sheet data and the confirmed vs. unconfirmed split", async 
   assert.ok(full.defaults.length >= 4);
   const sheet = organizeSheet(arcturus);
   const ready = sheet.sections.flatMap(section => section.entries.map(entry => entry.name));
-  for (const name of ["Longbow", "Extra Attack", "Dread Ambusher", "Archery", "Disguise Self", "Stealth", "Persuasion", "Defensive Duelist",
-    "Hunter's Mark", "Hide in Plain Sight", "Rope Trick", "Fear", "Dagger", "Iron Mind", "Cure Wounds", "Pass Without Trace", "Mask of the Wild",
-    "Alert", "Favored Enemy", "Natural Explorer"]) assert.ok(ready.includes(name), name);
+  for (const name of ["Longbow", "Extra Attack", "Volley of Arrows", "Dread Ambusher", "Hunter's Kill Shot", "Shortsword", "Dagger", "Counter",
+    "Cure Wounds", "Umbral Sight", "Hide in Plain Sight", "Primal Awareness", "Persuasion", "Disguise Self"]) assert.ok(ready.includes(name), name);
+  for (const name of ["Archery", "Hunter's Mark", "Defensive Duelist", "Sharpshooter"]) assert.ok(!ready.includes(name), name + " isn't on the DM's version");
   const confirm = sheet.confirm.map(entry => entry.name);
-  assert.deepEqual(confirm, [], "Alert settled the Level 10 ability");
+  assert.deepEqual(confirm, []);
+  assert.equal(full.skills.find(([label]) => label === "Persuasion")[2], "+5");
   assert.equal(full.rolls.find(([label]) => label === "Initiative")[1], "+12");
   for (const name of ["Lightning Arrow", "Tireless", "Silence"]) assert.ok(!ready.includes(name) && !confirm.includes(name), name + " is out of the default loadout");
-  assert.match(arcturus.moves, /Longbow — \+11 to hit/);
+  assert.match(arcturus.moves, /Longbow — \+7 to hit, 1d10\+5/);
 });
 
 test("every 5e condition has a plain-language rule", async () => {

@@ -35,32 +35,22 @@ export const party = [
     "any | Turn Undead — Channel Divinity; at Level 10 it destroys CR 1 or lower undead that fail."
   ]),
   profile("Arcturus", "Wood Elf Gloom Stalker ranger · Level 10 · AC 17 · spell DC 14, +6", [
-    "combat | Longbow — +11 to hit with Archery (+5 Dex, +4 proficiency, +2 Archery), 1d8+5 piercing, 150/600 ft. Two shots per Attack action; disadvantage if a hostile creature that can see you is within 5 ft.",
-    "combat | Extra Attack — Two attacks with the Attack action.",
-    "combat | Dread Ambusher — Legacy version: +2 (Wis) to initiative, +10 ft on the first combat turn, and a third shot on that turn that deals an extra 1d8.",
-    "combat | Alert — Level 10 bonus feat from the DM: +5 initiative (+12 total), can't be surprised while conscious, and hidden attackers get no advantage just for being unseen.",
-    "combat | Archery — Fighting style: +2 to ranged weapon attack rolls.",
-    "combat | Sharpshooter — Table ruling: ignore half and three-quarters cover and no long-range disadvantage. The −5/+10 option is off.",
-    "combat | Hunter’s Mark — Known. Bonus action, concentration, +1d6 on each hit; moving it is free.",
-    "combat | Ensnaring Strike, Hail of Thorns — Known: a slot on your next hit to restrain (Str save) or burst thorns (Dex save, 1d10).",
-    "combat | Shortsword — +9 to hit, 1d6+5 piercing (finesse). Use when an enemy is in your face.",
-    "combat | Dagger — +9 to hit, 1d4+5 piercing (finesse), thrown 20/60 ft.",
-    "danger | Defensive Duelist — From the Ring of the Dragon Champion: reaction when a melee attack hits while you hold a finesse weapon (not the longbow); add +4 to AC against it.",
-    "danger | Absorb Elements — Known: reaction to resist acid, cold, fire, lightning, or thunder damage, and add 1d6 to your next melee hit.",
-    "danger | Fear — Gloom Stalker spell: 30-ft cone, Wis save or frightened and must flee.",
-    "danger | Iron Mind — Legacy Gloom Stalker: proficient in Wisdom saves (+6).",
-    "aid | Cure Wounds — Known: touch, 1d8+2.",
-    "explore | Umbral Sight — Darkvision to 90 ft at this table; invisible to creatures relying on darkvision to see you in darkness (not automatically hidden).",
-    "explore | Hide in Plain Sight — Level 10 (legacy ranger): a minute of camouflage gives +10 Stealth while you stay still.",
-    "explore | Pass Without Trace, Rope Trick — Known: +10 Stealth for the party (concentration); a hidden space for a short rest.",
-    "explore | Primeval Awareness — Action, spend a spell slot: for 1 minute per slot level, sense whether aberrations, celestials, dragons, elementals, fey, fiends, or undead are within 1 mile (6 in a favored terrain). No location or count.",
-    "explore | Mask of the Wild — Wood elf: try to hide when only lightly obscured by foliage, rain, snow, or mist.",
-    "explore | Stealth — +9; +19 under Pass Without Trace. Moving into cover alone doesn't give advantage; hiding needs the DM's OK and normally your action.",
-    "explore | Perception, Survival, Insight, History — Proficient: +6, +6, +6, +5 (passive Perception 16).",
-    "social | Persuasion — +4, proficient from the Exiled Noble background.",
-    "social | Disguise Self — Gloom Stalker spell: 1 action, 1 hour, no concentration, looks only. Passed as a casino guard (natural 20 on Performance).",
-    "explore | Favored Enemy — Humanoids (humans and dwarves) and dragons: advantage on Survival checks to track them and on Intelligence checks to recall information about them. Speaks Dwarvish and Draconic.",
-    "explore | Natural Explorer — Favored terrains: forest, Underdark, mountain. On an hour or more of travel there, difficult terrain doesn't slow the group, they can't get lost except by magic, and he stays alert while foraging, tracking, or navigating (normal-pace stealth only when alone)."
+    // The DM's own version of the character (December 2026): these numbers are
+    // the DM's rulings, not worked out from the ability scores.
+    "combat | Longbow — +7 to hit, 1d10+5 (Surprise Attack: +10 to hit, 1d12+7).",
+    "combat | Extra Attack — Attacks 1 extra target when targets are next to each other; roll to hit for each.",
+    "combat | Volley of Arrows — +6 to hit, 5d6+4 evenly split between 3 or more targets. Only used on 3 or more targets.",
+    "combat | Dread Ambusher — Charged shot that deals an extra 2d8. Used every other turn.",
+    "combat | Hunter’s Kill Shot — Used only on BLOODIED targets: always hits, deals 3d8+7.",
+    "combat | Shortsword — +6 to hit, 2d6+8.",
+    "combat | Dagger — +6 to hit, 2d6+5; can be thrown.",
+    "danger | Counter — Ring of the Dragon Champion: reaction when a melee attack hits, a chance to negate it. Roll 6 or higher on 1d12.",
+    "aid | Cure Wounds — Touch, 1d8+6.",
+    "explore | Umbral Sight — Darkvision to 90 ft; invisible to creatures relying on darkvision to see you in darkness (not automatically hidden).",
+    "explore | Hide in Plain Sight — Gives +10 to Stealth rolls.",
+    "explore | Primal Awareness — Action, spend a spell slot: sense whether aberrations, celestials, dragons, elementals, fey, fiends, or undead are danger close. No location or count.",
+    "social | Persuasion — +5, proficient from the Exiled Noble background.",
+    "social | Disguise Self — Gloom Stalker spell: 1 hour, looks only; the disguise drops when he is harmed."
   ]),
   profile("Logan Ninefingers", "Variant Human Berserker barbarian · Level 10 · AC 16 · speed 40 · played by Derek", [
     "combat | Rage — Bonus action, 4 per long rest: advantage on Strength checks and saves, +3 damage, resistance to physical damage.",
@@ -81,30 +71,17 @@ export const party = [
     "any | Unarmored Defense — AC 16 (10 + Dex 2 + Con 4).",
     "any | Mindless Rage — Can't be charmed or frightened while raging."
   ]),
-  profile("Dum Dum", "Variant Human Battle Master fighter (gladiator) · Level 10 · AC 20", [
-    "combat | Longsword — +8 to hit, 1d8+6 slashing one-handed (Dueling +2). Two attacks per Attack action.",
-    "combat | Dueling — Fighting style: +2 damage with a one-handed melee weapon and no other weapon.",
-    "combat | Extra Attack — Used in the casino: the second attack can go to a different enemy.",
-    "combat | Combat Superiority — 5 superiority dice (d10) per short rest; maneuver DC 16.",
-    "combat | Trip Attack — On a hit: +1d10 damage, and a Large or smaller target makes a DC 16 Strength save or falls prone.",
-    "combat | Goading Attack — On a hit: +1d10, and DC 16 Wis save or the target has disadvantage attacking anyone but Dum Dum.",
-    "combat | Menacing Attack — On a hit: +1d10, and DC 16 Wis save or the target is frightened of Dum Dum until Dum Dum's next turn ends.",
-    "combat | Disarming Attack — On a hit: +1d10, and DC 16 Str save or the target drops an item of Dum Dum's choice.",
-    "combat | Pushing Attack — On a hit: +1d10, and a Large or smaller target makes a DC 16 Str save or is pushed up to 15 ft.",
-    "combat | Precision Attack — Add a superiority die to an attack roll, before or after rolling but before the DM says hit or miss.",
-    "combat | Riposte — Reaction when a creature misses Dum Dum in melee: attack it, adding the superiority die to the damage.",
-    "combat | Action Surge — Once per short rest: a second action, for four attacks in one turn.",
-    "combat | Shield Master — Feat: shove with the shield as a bonus action after attacking; add the shield's +2 to Dex saves against effects aimed only at Dum Dum.",
-    "combat | Lead the ambush — Led the party's ambush on the casino guards.",
+  profile("Dum Dum", "Variant Human Battle Master fighter (gladiator) · Level 10 · AC 18", [
+    // The DM's own version of the character (December 2026), as for Arcturus.
+    "combat | Heavy Weapon — +6 to hit, 1d12+8. Three attacks on the 1st turn of every combat with diminishing damage: the 2nd hit does 1d10+6, the 3rd hit does 1d8+4.",
+    "combat | Dual Wielding — Fighting style: +5 to hit, 1d8+4 with each one-handed weapon. Both attacks hit 1 target, or 2 different targets once each.",
+    "combat | Extra Attack — Only used when a 2nd target is within range. Counts as a bonus action. With dual wielding: 4 total attacks.",
+    "combat | Action Surge — Twice per short rest: a bonus action that stacks 4 more attacks in one turn. Can't be used when BLOODIED.",
+    "combat | Berserk — Only when BLOODIED: for the next 2 turns attacks always hit, jump to up to 3 targets regardless of range, +4 to each damage roll; take 5 damage after each attack.",
     "aid | Second Wind — Bonus action: regain 1d10+10 HP, once per short rest.",
-    "danger | Break free — Broke out of a guard's hold (and his wrist). Athletics +8.",
+    "danger | Choker of Caution — Warns of danger like a spider-sense; the DM says when it triggers.",
     "danger | Indomitable — Reroll a failed saving throw once per long rest.",
-    "explore | Know Your Enemy — Watch or talk with a creature for a minute to learn how it compares to you.",
-    "danger | Choker of Caution — Warns of danger like a spider-sense; the DM says when it triggers. No action, no bonus.",
-    "explore | Weakness sense — No action, once per turn: Dum Dum senses weak points in a creature, structure, or area she can see within 60 ft (a cracked wall, an unstable floor). The DM gives one clue. The shadow clones were hurt by fire, lightning, and ordinary physical attacks.",
-    "explore | Acrobatics, Insight — Proficient: +5, +5.",
-    "social | Intimidation, Performance — Proficient: +3, +3. Gladiator crowd work.",
-    "social | Speak plainly — Her blunt, protective style got the bartender to point the way."
+    "explore | Perceive Weakness — No action, once per turn: senses vulnerabilities in a creature, structure, or area she can see within 60 ft (a cracked wall, an unstable floor). The DM gives one clue."
   ]),
   profile("Roan the Last Shadow", "Human Rogue (Master of Shadows) · Level 10 · AC 17 · shadow DC 17", [
     "combat | Wrist blade — +9 to hit, 1d6+5 slashing (finesse), 5 ft. One attack per Attack action (no Extra Attack).",
@@ -364,50 +341,51 @@ export const sheets = {
     ]
   },
   "Dum Dum": {
+    // The DM's numbers (dmSet): not built from the ability scores, so the card
+    // shows them as they are. steps: damage per hit on the first turn of a
+    // fight, when the Attack action has that many attacks. extraSwings: what
+    // Extra Attack adds with this weapon.
     attacks: [
-      { name: "Longsword", ability: "STR", perAction: 2, hit: 8, damage: "1d8+6", damageBonus: [["Dueling", 2]], type: "slashing", note: "One-handed with a shield (Dueling); two attacks per Attack action, four with Action Surge." }
+      { name: "Heavy Weapon", ability: "STR", dmSet: true, perAction: 1, extraSwings: 1, hit: 6, damage: "1d12+8", steps: ["1d12+8", "1d10+6", "1d8+4"], type: "slashing", note: "Three attacks on the first turn of a fight: the 2nd hit does 1d10+6, the 3rd 1d8+4. One attack on other turns." },
+      { name: "Dual Wielding", ability: "STR", dmSet: true, perAction: 2, extraSwings: 2, hit: 5, damage: "1d8+4", type: "slashing", note: "One attack with each one-handed weapon: both at one target, or one each at two." }
     ],
+    // auto: attacks hit without a d20. needsBloodied: only starts at half HP
+    // or less. turns: how many of her turns it lasts. selfDamage: HP lost
+    // after each attack.
     attackOptions: [
-      { name: "Maneuver (+1d10)", damage: "+1d10", spends: "Superiority dice", lasts: "attack", note: "Spends a superiority die on a hit; DC 16 save. (Precision Attack adds the die to the attack roll instead: roll it in the tray.)",
-        choices: [
-          ["Trip Attack", "DC 16 Strength save or knocked prone (Large or smaller)"],
-          ["Goading Attack", "DC 16 Wisdom save or disadvantage on attacks against anyone but Dum Dum until Dum Dum's next turn ends"],
-          ["Menacing Attack", "DC 16 Wisdom save or frightened of Dum Dum until Dum Dum's next turn ends"],
-          ["Disarming Attack", "DC 16 Strength save or drops an item of Dum Dum's choice"],
-          ["Pushing Attack", "DC 16 Strength save or pushed up to 15 ft (Large or smaller)"],
-          ["Riposte", "reaction after the target missed Dum Dum in melee"]
-        ] }
+      { name: "Berserk", damage: "+4", auto: true, needsBloodied: true, turns: 2, selfDamage: 5, note: "Only when Bloodied: this turn and your next, attacks always hit, reach up to 3 targets at any range and deal +4; you take 5 damage after each attack." }
     ],
     heals: [
       { name: "Second Wind", spends: "Second Wind", self: true, heal: "1d10+10", note: "Bonus action, once per short rest." }
     ],
+    // surge.adds: this many more attacks as a bonus action (not a second action).
     resources: [
-      { name: "Superiority dice", max: 5, per: "short", covers: ["Combat Superiority", "Trip Attack", "Goading Attack", "Menacing Attack", "Precision Attack", "Disarming Attack", "Pushing Attack", "Riposte"], note: "d10 each; maneuver DC 16." },
-      { name: "Action Surge", max: 1, per: "short", surge: true, note: "One extra action on your turn (four attacks)." },
+      { name: "Action Surge", max: 2, per: "short", surge: true, adds: 4, notBloodied: true, note: "Bonus action: 4 more attacks this turn. Not while Bloodied." },
       { name: "Second Wind", max: 1, per: "short", note: "Bonus action: regain 1d10+10 HP." },
       { name: "Indomitable", max: 1, per: "long", note: "Reroll a failed saving throw." }
     ],
-    rolls: [["Longsword", "+8"], ["Damage", "1d8+6"], ["Maneuver DC", "16"], ["Superiority", "5 × d10"], ["AC", "20"], ["Initiative", "+1"], ["STR save", "+8"], ["Athletics", "+8"]],
+    // A bonus action that repeats the Attack action's swings (extraSwings).
+    extraAttack: { name: "Extra Attack", needs: "a 2nd target in range" },
+    rolls: [["Heavy Weapon", "+6"], ["Damage", "1d12+8"], ["Dual Wielding", "+5"], ["Dual damage", "1d8+4"], ["AC", "18"], ["Initiative", "+1"], ["STR save", "+8"], ["Athletics", "+8"]],
     title: "Dum Dum the Gladiator — Battle Master Fighter",
-    note: "Playable defaults from the campaign chat (2014 rules): plate and shield, longsword with Dueling, Shield Master.",
+    note: "The DM's version (December 2026): attacks, AC and combat features are the DM's own numbers. Ability scores, HP, saves and skills are unchanged.",
     identity: [
-      ["Race", "Variant Human (feat: Shield Master)"],
-      ["Class", "Fighter 10 (Battle Master; not Rune Knight)"],
+      ["Race", "Variant Human"],
+      ["Class", "Fighter 10 (Battle Master, the DM's version; not Rune Knight)"],
       ["Background", "Gladiator (Entertainer variant)"],
       ["Tools", "Smith's tools (Student of War)"],
-      ["Role", "Frontline control, melee, guard breaker"],
-      ["Special", "Weakness sense: senses weak points in enemies, structures, and areas; the DM reveals a clue when asked"]
+      ["Role", "Frontline melee, guard breaker"],
+      ["Special", "Perceive Weakness: senses weak points in enemies, structures, and areas; the DM gives one clue"]
     ],
     abilities: [["STR", 18, 4], ["DEX", 12, 1], ["CON", 16, 3], ["INT", 10, 0], ["WIS", 12, 1], ["CHA", 8, -1]],
     combat: [
       ["Proficiency", "+4"],
-      ["AC", "20 (plate + shield)"],
+      ["AC", "18"],
       ["HP", "94 max (fixed, Con 16)"],
       ["Speed", "30 ft"],
       ["Initiative", "+1"],
       ["Hit Dice", "10d10"],
-      ["Attack", "+8 to hit · 1d8+6 (longsword, Dueling)"],
-      ["Superiority dice", "5 × d10 per short rest · maneuver DC 16"]
+      ["Attack", "+6 to hit · 1d12+8 (heavy weapon), or +5 · 1d8+4 twice (dual wielding)"]
     ],
     saves: [["STR", "+8", "proficient"], ["DEX", "+1", ""], ["CON", "+7", "proficient"], ["INT", "+0", ""], ["WIS", "+1", ""], ["CHA", "−1", ""]],
     skills: [
@@ -418,57 +396,59 @@ export const sheets = {
       ["Performance", "CHA", "+3", "proficient"], ["Persuasion", "CHA", "−1", ""], ["Religion", "INT", "+0", ""],
       ["Sleight of Hand", "DEX", "+1", ""], ["Stealth", "DEX", "+1 (disadvantage in heavy armor)", ""], ["Survival", "WIS", "+1", ""]
     ],
-    items: [["Plate armor and shield", "AC 20."], ["Longsword", "Versatile; used one-handed with the shield (Dueling)."], ["Choker of Caution", "A passive danger warning, like a spider-sense: the DM says when it triggers. No action and no bonus."]],
+    items: [["Armor", "AC 18."], ["Weapons", "A heavy weapon, or a one-handed weapon in each hand."], ["Choker of Caution", "Warns of danger like a spider-sense: the DM says when it triggers."]],
     lists: [
       ["Attack cheat sheet", [
-        "Normal hit: d20 + 8; damage 1d8 + 6 (Strength +4, Dueling +2).",
-        "Extra Attack: two attacks per Attack action; Action Surge makes it four.",
-        "Trip Attack on a hit: 1d8 + 6 + 1d10, and a DC 16 Strength save or prone.",
-        "Crit: 2d8 + 6, or 2d8 + 2d10 + 6 with a maneuver die.",
-        "Shield Master: after the Attack action, shove with the shield as a bonus action (prone foes give advantage)."
-      ]],
-      ["Maneuvers (7 known)", [
-        "On a hit: Trip Attack, Goading Attack, Menacing Attack, Disarming Attack, Pushing Attack.",
-        "Precision Attack: add the die to an attack roll that's about to miss.",
-        "Riposte: reaction attack when a creature misses Dum Dum in melee."
+        "Heavy Weapon: d20 + 6; damage 1d12 + 8.",
+        "First turn of a fight: three heavy attacks. 1st hit 1d12 + 8, 2nd hit 1d10 + 6, 3rd hit 1d8 + 4.",
+        "Dual Wielding: two attacks, d20 + 5 each; damage 1d8 + 4 each.",
+        "Extra Attack (bonus action, a 2nd target in range): one more heavy attack, or two more dual-wielding ones (4 in all).",
+        "Action Surge (bonus action, twice per short rest, not while Bloodied): 4 more attacks this turn.",
+        "Berserk (only while Bloodied, 2 turns): attacks always hit and deal +4; take 5 damage after each one."
       ]],
       ["Encounter notes", [
-        "Weakness sense on the shadow clones: fire, lightning, and ordinary physical attacks hurt them."
+        "Perceive Weakness on the shadow clones: fire, lightning, and ordinary physical attacks hurt them."
       ]]
     ],
     // Table defaults chosen where the sheet was open; the DM can change any of them.
     defaults: [
-      "Weakness sense: no action, once per turn, on a creature, structure, or area Dum Dum can see within 60 ft. The DM gives one clue (a resistance, vulnerability, or weak point). No damage bonus by itself.",
-      "Choker of Caution: the DM says when it warns; it never costs an action.",
-      "Superiority dice: all 5 at the start of the session.",
-      "No other magic items; the longsword is her only weapon."
+      "Perceive Weakness: no action, once per turn, on a creature, structure, or area Dum Dum can see within 60 ft. The DM gives one clue. No damage bonus by itself.",
+      "Berserk counts the turn she starts it as the first of its 2 turns.",
+      "Extra Attack and Action Surge are both bonus actions, so only one of them fits in a turn.",
+      "Choker of Caution: the DM says when it warns; it never costs an action."
     ]
   },
   "Arcturus": {
+    // The DM's numbers (dmSet), as for Dum Dum. auto: hits without a d20;
+    // onBloodied: only at a Bloodied enemy; split: one damage roll shared out
+    // evenly over at least this many targets; pick: which of the numbers on
+    // the sheet's line this attack uses (the Longbow's second pair).
     attacks: [
-      { name: "Longbow", ability: "DEX", perAction: 2, hit: 11, bonus: [["Archery", 2]], damage: "1d8+5", type: "piercing", note: "Two shots per Attack action (three on the first turn); 150/600 ft." },
-      { name: "Shortsword", ability: "DEX", perAction: 2, hit: 9, damage: "1d6+5", type: "piercing", note: "Finesse; for enemies in your face (Defensive Duelist works with it)." },
-      { name: "Dagger", ability: "DEX", perAction: 2, hit: 9, damage: "1d4+5", type: "piercing", note: "Finesse; can be thrown 20/60 ft." }
+      { name: "Longbow", ability: "DEX", ranged: true, dmSet: true, perAction: 2, hit: 7, damage: "1d10+5", type: "piercing", countNote: "One shot, plus one more (Extra Attack) at another target next to the first.", note: "150/600 ft. Extra Attack: one more shot when a second target is next to the first; roll to hit for each." },
+      { name: "Longbow (Surprise Attack)", line: "Longbow", pick: 1, ability: "DEX", ranged: true, dmSet: true, perAction: 2, hit: 10, damage: "1d12+7", type: "piercing", countNote: "One shot, plus one more (Extra Attack) at another target next to the first.", note: "When you attack by surprise; the DM says when it counts." },
+      { name: "Volley of Arrows", ability: "DEX", ranged: true, dmSet: true, area: true, split: 3, hit: 6, damage: "5d6+4", type: "piercing", note: "One roll at 3 or more targets: the damage is split evenly between them." },
+      { name: "Hunter's Kill Shot", ability: "DEX", ranged: true, dmSet: true, auto: true, onBloodied: true, perAction: 2, damage: "3d8+7", type: "piercing", countNote: "One shot, plus one more (Extra Attack) at another target next to the first.", note: "Only at a Bloodied target. It always hits." },
+      { name: "Shortsword", ability: "DEX", dmSet: true, perAction: 2, hit: 6, damage: "2d6+8", type: "piercing", countNote: "One attack, plus one more (Extra Attack) at another target next to the first.", note: "For enemies in your face." },
+      { name: "Dagger", ability: "DEX", dmSet: true, perAction: 2, hit: 6, damage: "2d6+5", type: "piercing", countNote: "One attack, plus one more (Extra Attack) at another target next to the first.", note: "Can be thrown." }
     ],
+    // attacks: the only ones it applies to. every: usable again this many rounds later.
     attackOptions: [
-      { name: "Hunter's Mark", damage: "+1d6", cast: 1, concentration: true, note: "Bonus action to cast: one 1st-level slot, then it stays up while you concentrate. Moving it to a new target is free." },
-      { name: "Dread Ambusher shot", damage: "+1d8", lasts: "attack", note: "The extra first-turn attack only." }
+      { name: "Dread Ambusher (charged shot)", damage: "+2d8", lasts: "attack", every: 2, attacks: ["Longbow", "Longbow (Surprise Attack)"], note: "A charged shot: +2d8 damage, every other turn." }
     ],
     heals: [
-      { name: "Cure Wounds", slot: 1, upcast: "1d8", heal: "1d8+2", note: "Action, touch; 1d8 more for each slot level above 1st." }
+      { name: "Cure Wounds", slot: 1, upcast: "1d8", heal: "1d8+6", note: "Action, touch; 1d8 more for each slot level above 1st." }
     ],
     resources: [
       { name: "Spell slots", slots: { 1: 4, 2: 3, 3: 2 }, per: "long" }
     ],
-    rolls: [["Longbow", "+11"], ["Damage", "1d8+5"], ["Initiative", "+12"], ["Stealth", "+9"], ["Perception", "+6"], ["Spell DC", "14"], ["DEX save", "+9"], ["AC", "17"]],
+    rolls: [["Longbow", "+7"], ["Damage", "1d10+5"], ["Initiative", "+12"], ["Stealth", "+9"], ["Perception", "+6"], ["Spell DC", "14"], ["DEX save", "+9"], ["AC", "17"]],
     title: "Arcturus — The Exiled Star",
-    note: "Playable defaults from the campaign chat: legacy (2014) Gloom Stalker rules and spell text, with the table's Sharpshooter ruling.",
+    note: "The DM's version (December 2026): attacks, features and Persuasion are the DM's own numbers. Ability scores, HP, AC, saves and other skills are unchanged.",
     identity: [
       ["Ancestry", "Wood elf with a dark-elf look: Darkvision, Fey Ancestry, Trance, Fleet of Foot (35 ft), Mask of the Wild"],
       ["Class", "Ranger 10 (Gloom Stalker)"],
       ["Favored enemies", "Humanoids (humans and dwarves) at level 1 · dragons at level 6"],
       ["Favored terrains", "Forest (level 1) · Underdark (level 6) · mountain (level 10)"],
-      ["Feat", "Alert (Level 10 bonus feat from the DM)"],
       ["Background", "Exiled Noble"],
       ["Languages", "Common, Elvish, Sylvan, Dwarvish and Draconic (Favored Enemy)"],
       ["Appearance", "6 ft 5 in, ash-gray skin, glowing green eyes, hooded dark battle-worn leather with subtle gold trim and earrings, longbow. Named for the orange-red star."],
@@ -477,14 +457,14 @@ export const sheets = {
     abilities: [["STR", 10, 0], ["DEX", 20, 5], ["CON", 14, 2], ["INT", 12, 1], ["WIS", 14, 2], ["CHA", 10, 0]],
     combat: [
       ["Proficiency", "+4"],
-      ["Initiative", "+12 (Dex +5, Wis +2 Dread Ambusher, Alert +5)"],
+      ["Initiative", "+12"],
       ["Speed", "35 ft (45 ft first turn)"],
       ["HP", "84 max"],
       ["AC", "17 (studded leather, Dex +5)"],
       ["Hit Dice", "10d10"],
       ["Passive Perception", "16"]
     ],
-    saves: [["STR", "+4", "proficient"], ["DEX", "+9", "proficient"], ["CON", "+2", ""], ["INT", "+1", ""], ["WIS", "+6", "Iron Mind"], ["CHA", "+0", ""]],
+    saves: [["STR", "+4", "proficient"], ["DEX", "+9", "proficient"], ["CON", "+2", ""], ["INT", "+1", ""], ["WIS", "+6", "proficient"], ["CHA", "+0", ""]],
     // [skill, ability, bonus, status]: "proficient" or "" (untrained).
     skills: [
       ["Acrobatics", "DEX", "+5", ""],
@@ -500,7 +480,7 @@ export const sheets = {
       ["Nature", "INT", "+1", ""],
       ["Perception", "WIS", "+6", "proficient"],
       ["Performance", "CHA", "+0", ""],
-      ["Persuasion", "CHA", "+4", "proficient"],
+      ["Persuasion", "CHA", "+5", "proficient"],
       ["Religion", "INT", "+1", ""],
       ["Sleight of Hand", "DEX", "+5", ""],
       ["Stealth", "DEX", "+9", "proficient"],
@@ -508,25 +488,25 @@ export const sheets = {
     ],
     spellcasting: [
       ["Ability", "Wisdom (+2)"], ["Save DC", "14"], ["Spell attack", "+6"], ["Slots", "1st ×4 · 2nd ×3 · 3rd ×2"],
-      ["Known (6)", "Hunter's Mark, Cure Wounds, Ensnaring Strike, Absorb Elements, Hail of Thorns, Pass Without Trace"],
-      ["Gloom Stalker", "Disguise Self, Rope Trick, Fear (always known)"]
+      ["Known", "Cure Wounds"],
+      ["Gloom Stalker", "Disguise Self"]
     ],
     items: [
-      ["Ring of the Dragon Champion", "Grants Defensive Duelist: with a finesse weapon in hand, use your reaction when a melee attack hits to add +4 to AC against it. Doesn't work with the longbow."],
+      ["Ring of the Dragon Champion", "Counter: when a melee attack hits you, use your reaction and roll 1d12. On a 6 or higher the attack is negated."],
       ["Gear", "Studded leather, longbow, shortsword, dagger. A shield is carried but not equipped."]
     ],
     routine: [
-      "Bonus action: Hunter’s Mark (a 1st-level slot; concentration).",
-      "Attack action: three longbow shots on the first turn (Dread Ambusher), each d20 + 11.",
-      "Damage: shots 1 and 2 deal 1d8 + 5 + 1d6; the Dread Ambusher shot deals 2d8 + 5 + 1d6. About 43.5 if all three hit.",
-      "Later turns: two shots per Attack action, each 1d8 + 5 + 1d6 while Hunter’s Mark holds.",
-      "Stealth: cover alone doesn't grant advantage; hiding needs the DM's OK and normally an action, so you can't usually hide and attack with the same action."
+      "Attack action: one longbow shot, d20 + 7 for 1d10 + 5. If another target is next to the first, Extra Attack shoots it too (roll to hit for each).",
+      "By surprise: d20 + 10 for 1d12 + 7.",
+      "Every other turn: Dread Ambusher charges a shot for 2d8 more.",
+      "3 or more targets: Volley of Arrows, d20 + 6, 5d6 + 4 split evenly between them.",
+      "A Bloodied target: Hunter’s Kill Shot always hits for 3d8 + 7."
     ],
     // Table defaults chosen where the sheet was open; the DM can change any of them.
     defaults: [
       "Favored terrains (forest, Underdark, mountain) and enemies (humanoids, dragons) are table defaults.",
-      "Primeval Awareness is on the sheet: it spends a spell slot (tap the dot).",
-      "No magic items besides the Ring of the Dragon Champion.",
+      "Primal Awareness is on the sheet: it spends a spell slot (tap the dot).",
+      "Initiative +12 and the +6 Wisdom save are from before the DM's update, which doesn't mention them.",
       "Shield carried, not equipped: AC stays 17."
     ]
   },

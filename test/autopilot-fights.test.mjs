@@ -253,9 +253,9 @@ test("the server runs the rest of a fight: reactions, Shield, legendary and lair
   // An enemy that resists the attack's damage type takes half.
   const fighter = { name: "Dum Dum", role: "Fighter", moves: "" };
   const skeleton = goblin("3", { hp: 30, maxHp: 30, abilities: "Undead. Resistant to slashing and piercing damage." });
-  assert.equal(resistedType(skeleton, fighter, "with Longsword, 18 to hit"), "slashing");
-  assert.equal(resistedType(goblin("3"), fighter, "with Longsword, 18 to hit"), "");
-  const report = { id: 70, name: "Dum Dum", text: hitReportText("Goblin 3", 11, "with Longsword, 18 to hit") };
+  assert.equal(resistedType(skeleton, fighter, "with Heavy Weapon, 18 to hit"), "slashing");
+  assert.equal(resistedType(goblin("3"), fighter, "with Heavy Weapon, 18 to hit"), "");
+  const report = { id: 70, name: "Dum Dum", text: hitReportText("Goblin 3", 11, "with Heavy Weapon, 18 to hit") };
   const { plans } = hitPlans({ party: [fighter], actions: [report] }, [skeleton], { seen: 1 });
   assert.equal(plans[0].amount, 5);
   assert.match(plans[0].note, /resists slashing/);
