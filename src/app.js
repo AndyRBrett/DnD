@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { fightSkyCard, naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, momentumPin, momentumHeld, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, ASSAULT_HOLD_MS, withFeatRound, stripFeatRound, earnedFeats, featKeys, newFeats, featShow, featLine, FEAT_ART, nemesisInFight, nemesisEntrance, nemesisGetaway, nemesisFallen, autoRecap } from "./gamenight.js";
+import { fightSkyCard, naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, momentumPin, momentumHeld, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, ASSAULT_HOLD_MS, withFeatRound, stripFeatRound, earnedFeats, featKeys, newFeats, featShow, featLine, FEAT_ART, nemesisInFight, nemesisEntrance, nemesisGetaway, nemesisFallen, autoRecap, crestFor } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -17,7 +17,7 @@ import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { lineOfSight, sheetNames, MAP_PLACES, LIGHTS, cleanLights, litTokens, lightOn, sightFn, sightLabel, sightNotes, templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, hitMark, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, mapLines, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hazardAt, hazardIcon, coverWord, enemyOut, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER } from "./encounter.js";
+import { lineOfSight, sheetNames, MAP_PLACES, LIGHTS, cleanLights, litTokens, lightOn, sightFn, sightLabel, sightNotes, templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, hitMark, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, mapLines, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hazardAt, hazardIcon, coverWord, enemyOut, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER, campScene, parseCampScene, campBreakScene, campNow, campLines, campPost, campShown, campExtra, campGold, campGoods, campPrice, campRumors, campDeed, rumorGrade, RUMOR_WORDS, trainedSkills, TRAINING_ITEM, CAMP_ASKS, CAMP_BUY_MAX, CAMP_EVENINGS, CAMP_BREAK } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -931,7 +931,8 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   step(() => { if (asHost && $("riddle").open) drawRiddle(); });
   step(() => { if (asHost && $("vote").open) drawVoteHost(); });
   step(() => { if (asHost && $("tavern").open) drawTavernHost(); });
-  step(() => { if (!boardMode) { drawBallot(); drawTavern(); drawInspiration(); drawTwist(); } });
+  step(() => { if (asHost && $("camp").open) drawCampHost(); });
+  step(() => { if (!boardMode) { drawBallot(); drawTavern(); drawCamp(); drawInspiration(); drawTwist(); } });
   step(() => { if (asHost) { drawFlourish(); if ($("loot").open) drawLootForm(); if ($("whisper").open) drawWhisperForm(); } });
   step(() => { if (boardMode) drawBoardMood(cached); else { drawMoodBar(); drawSecrets(cached); } });
   step(() => { if (boardMode) { drawBoardStands(cached); drawStandsBar(); takeSeat(); } else drawStandsLink(); });
@@ -1614,6 +1615,7 @@ const TONIGHT_STEPS = [
   { id: "tv", text: "Put the TV board up on the big screen", go: "Open board", run: () => $("tv").click() },
   { id: "hp", text: "Check everyone's HP and spell slots from last time", go: "Party HP", run: () => jumpTo("party-hp") },
   { id: "previously", text: "Open with a \"previously on…\"", go: "Do it", run: () => aiDmEnabled() ? document.querySelector('#ai-dm-moves [data-move="previously"]')?.click() : openRecap() },
+  { id: "camp", text: "At the end: make camp, so everyone has something to do until next time", go: "Make camp", run: () => { $("camp").open = true; $("camp").scrollIntoView({ behavior: "smooth", block: "start" }); }, only: () => votePlay() },
   { id: "chapter", text: "At the end: write tonight's chapter into the history", go: "Chapter", run: () => { $("history-editor").open = true; jumpTo("history-editor"); }, only: () => !isPractice() && backend.saveHistory }
 ];
 function drawTonight() {
@@ -1856,7 +1858,7 @@ async function applyInventoryRequests(fresh) {
   const oldest = Math.min(...actions.map(action => Number(action.id) || Infinity));
   // A tavern game's gold is checked against the whole session too, so a
   // second last call for the same game can't pay twice.
-  const wagers = actions.some(action => Number(action.id) > inventorySeen && inventoryRequest(action.text)?.kind === "wager");
+  const wagers = actions.some(action => Number(action.id) > inventorySeen && ["wager", "camp"].includes(inventoryRequest(action.text)?.kind));
   if (((actions.length >= 40 && oldest > inventorySeen + 1) || (wagers && actions.length >= 40)) && backend.sessionLog) {
     actions = (await backend.sessionLog(room).catch(() => null))?.actions ?? actions;
   }
@@ -1876,6 +1878,9 @@ async function applyInventoryRequests(fresh) {
     // A repeated gold line for a tavern game already paid: record it, change nothing.
     const repeat = wagerRepeat(actions, action);
     if (repeat) request = { ...request, gold: 0 };
+    // Past the two evenings of a camp: record it, change nothing.
+    const extra = request.kind === "camp" && campExtra(actions, action);
+    if (extra) request = { kind: "camp", act: "shop", items: [] };
     if (request.kind === "stronghold" && !cleanStronghold(journal?.stronghold)) {
       notes.push("⚠️ " + String(action.name).replace(/^The /, "") + ": there's no stronghold to give gold to.");
       request = { kind: "stronghold", gold: 0 };
@@ -2341,7 +2346,7 @@ function drawStory() {
   const latest = myScene();
   // Inspiration ballots are secret: the TV shows how many are in, not who.
   // Plot twists are secret too: only the AI DM (or a human DM's phone) reads them.
-  const actions = (state.actions ?? []).filter(action => !parseBallot(action.text) && !isTwistPost(action.text)).map(action => ({ ...action, text: inspireShown(tavernShown(action.text)), kind: "action" }));
+  const actions = (state.actions ?? []).filter(action => !parseBallot(action.text) && !isTwistPost(action.text)).map(action => ({ ...action, text: campShown(inspireShown(tavernShown(action.text))), kind: "action" }));
   // DM only: posts that came in while the latest update was being written.
   const over = isHost ? readJson(writtenOverKey(), null) : null;
   const previous = state.scenes[state.scenes.indexOf(latest) - 1];
@@ -2890,6 +2895,7 @@ function stageDice(faces) {
 function previewDice() {
   drawTablePrompt(); // the real-dice box asks for the right number
   drawInspireDice();
+  drawTrainingDie();
   const parsed = parseDice($("dice-expression").value.trim() || "d20");
   if (!parsed) return stageDice([]);
   const faces = parsed.dice.flatMap(die => Array.from({ length: die.count }, () => ({ sides: die.sides })));
@@ -2999,6 +3005,7 @@ function openDice(expression = "", label = "", onResult = null, mode = "normal")
   dice.modifier = 0;
   dice.label = label;
   dice.labelFromPurpose = null;
+  dice.trained = false;
   dice.ask = null;
   $("mod-value").textContent = "+0";
   $("dice-expression").value = expression;
@@ -3094,6 +3101,7 @@ function setRollPurpose(text) {
   }
   for (const chip of $("dice-for").querySelectorAll(":scope > .chip")) chip.classList.toggle("is-active", chip.textContent === text);
   if (!/^(Saving throw|Check|Attack|Damage)$/.test(text)) $("dice-ability").hidden = true;
+  drawTrainingDie();
 }
 // Put a roll in the tray with the character's own bonus, as a preset does.
 function setDiceRoll(label, expression, mode = "normal") {
@@ -6028,7 +6036,7 @@ async function tavernLoad() {
 function tavernCatchUp() {
   if (tavernLog.busy || !tavernGap()) return;
   tavernLog.busy = true;
-  tavernLoad().then(loaded => { tavernLog.busy = false; if (loaded) { drawTavernBoard(); if (!boardMode) drawTavern(); if (isHost) drawTavernHost(); } },
+  tavernLoad().then(loaded => { tavernLog.busy = false; if (loaded) { drawTavernBoard(); drawCampBoard(); if (!boardMode) { drawTavern(); drawCamp(); } if (isHost) { drawTavernHost(); drawCampHost(); } } },
     () => { tavernLog.busy = false; });
 }
 const tavernState = () => {
@@ -6200,6 +6208,277 @@ function drawTavernBoard() {
   }
   setText("board-tavern-hint", now.entries.length ? now.entries.length + " in. Play on your phone." : "Play on your phone.");
 }
+
+// ── Camp between sessions: the DM makes camp at the end of a night, each
+// hero spends two evenings from their phone (rest, train, buy, chase a
+// rumor), the TV shows the campfire, and breaking camp opens the next night.
+// The rules are in encounter.js (campNow and friends). No Claude call of its
+// own and no database change. ──
+const campState = () => {
+  if (!votePlay()) return null;
+  tavernCatchUp();
+  const { scenes, actions } = tavernLists();
+  return campNow(scenes, actions, partyNames());
+};
+let campBusy = false;
+const heroShort = name => String(name).replace(/^The /, "");
+function drawCampHost() {
+  const now = campState();
+  const open = Boolean(now?.open);
+  $("camp-form").hidden = open || !votePlay();
+  $("camp-live").hidden = !open;
+  $("camp-keep-row").hidden = !backend.keepOpen || typeof state?.keep !== "boolean" || state.keep;
+  if (!votePlay()) setText("camp-status", "Camp needs story posts at this table.");
+  if (!open) return;
+  const spent = now.heroes.reduce((sum, hero) => sum + hero.evenings.length, 0);
+  setText("camp-now", "🏕️ Camped at " + now.place + ": " + spent + " of " + now.heroes.length * CAMP_EVENINGS + " evenings spent.");
+  // Without the AI DM, the rumors are the host's to pay off.
+  const pays = { solid: "give them something true and useful", half: "give them half of it", shaky: "it may be wrong: your call" };
+  renderInto($("camp-list"), now.heroes.map(hero => element("li", "", heroShort(hero.name) + ": " + (hero.evenings.length
+    ? hero.evenings.map(evening => evening.text + (evening.act === "rumor" && !aiDmEnabled() ? " (" + pays[evening.grade] + ")" : "")).join("; ") : "by the fire"))));
+  $("camp-break").disabled = campBusy;
+}
+$("camp").ontoggle = () => {
+  if (!$("camp").open) return;
+  if (!$("camp-place").value) $("camp-place").value = cleanPlaces(journal?.places).filter(place => place.shown).at(-1)?.name?.slice(0, 40) ?? "";
+  drawCampHost();
+};
+$("camp-form").onsubmit = async event => {
+  event.preventDefault();
+  if (campBusy || !votePlay()) return;
+  if (state.combat) { $("camp-status").textContent = "Finish the fight first, then make camp."; return; }
+  campBusy = true;
+  try {
+    const keep = !$("camp-keep-row").hidden && $("camp-keep").checked;
+    await backend.postScene(room, campScene($("camp-place").value));
+    let kept = "";
+    if (keep) kept = await backend.keepOpen(room, true).then(() => { state.keep = true; return " This table stays open until you end it."; }, () => " Couldn't keep the table open: tick Keep this table open at the bottom of this tab.");
+    $("camp-status").textContent = "🏕️ Camp is on the TV. Everyone has two evenings to spend on their phone." + kept;
+    $("camp-place").value = "";
+    markTonight("camp", true);
+    await sync();
+  } catch (error) {
+    $("camp-status").textContent = error.message;
+  } finally {
+    campBusy = false;
+    drawCampHost();
+  }
+};
+$("camp-break").onclick = async () => {
+  if (campBusy || !campState()?.open) return;
+  campBusy = true;
+  $("camp-break").disabled = true;
+  try {
+    // From the whole session, read now: every evening counts, and another
+    // screen may have broken camp already.
+    await tavernLoad();
+    const { scenes, actions } = tavernLists();
+    const now = campNow(scenes, actions, partyNames());
+    if (!now?.open) { $("camp-status").textContent = "🌅 Camp was already broken."; await sync(true); return; }
+    await backend.postScene(room, campBreakScene(now).slice(0, 1400));
+    $("camp-status").textContent = "🌅 Camp breaks. A new night begins.";
+    await sync(true);
+    // The AI DM opens the night on what everyone did (campLines).
+    if (aiDmEnabled() && !state.combat && !campState()?.open) await aiDmTurn("", "🌅 Opened the new night from the camp.");
+  } catch (error) {
+    $("camp-status").textContent = error.message;
+  } finally {
+    campBusy = false;
+    drawCampHost();
+  }
+};
+// What this player is picking in the camp card: null, "train", "shop" or "rumor".
+let campPick = null;
+let campCart = new Set();
+let campTopic = "";
+async function campSpend(text, pop, after = null) {
+  if (campBusy) return; // a double tap spends one evening
+  const index = myIndex();
+  campBusy = true;
+  drawCamp();
+  try {
+    await backend.postAction(room, index, text);
+    after?.(index);
+    navigator.vibrate?.(25);
+    statusPop(pop, "gold", true);
+    campPick = null; campCart = new Set(); campTopic = "";
+    await sync(true);
+  } catch (error) {
+    statusPop("Your evening didn't go in: " + error.message, "down", true);
+  } finally {
+    campBusy = false;
+    drawCamp();
+  }
+}
+function drawCamp() {
+  const box = $("camp-play");
+  const now = campState();
+  const index = myIndex();
+  const me = index !== null ? partyName(index) : null;
+  const hero = now?.heroes.find(entry => entry.name === me) ?? null;
+  const show = Boolean(now?.open && hero && playsHere() && !state.combat);
+  box.hidden = !show;
+  if (!show) { box.dataset.key = ""; return; }
+  const member = state.party[index];
+  const sheet = sheets[me] ?? {};
+  const gold = campGold(member.moves, hero.evenings);
+  const topics = campRumors(journal);
+  const key = JSON.stringify([now.camp, me, hero.evenings.map(evening => evening.id), gold, trainedSkills(member.moves), campPick, [...campCart], campTopic, campBusy, topics, Boolean(sheet.skills?.length)]);
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  const button = (label, onclick, className = "cta") => {
+    const item = element("button", className, label);
+    item.type = "button";
+    item.disabled = campBusy;
+    item.onclick = onclick;
+    return item;
+  };
+  const parts = [element("p", "eyebrow gold", "🏕️ CAMP · " + now.place.toUpperCase())];
+  if (hero.evenings.length) {
+    const done = element("ul", "camp-done", "");
+    done.append(...hero.evenings.map((evening, at) => element("li", "", "✓ Evening " + (at + 1) + ": " + evening.text)));
+    parts.push(done);
+  }
+  if (!hero.left) {
+    parts.push(element("p", "tavern-mine", "Both evenings are spent. See you at the next game."));
+    if (hero.evenings.some(evening => ["train", "shop"].includes(evening.act) && Number(evening.id) > readInventory(member.moves).upto)) parts.push(element("p", "fineprint", "What you trained or bought goes on your sheet when the DM's phone is next open."));
+    box.replaceChildren(...parts);
+    return;
+  }
+  const back = button("← Something else", () => { campPick = null; drawCamp(); }, "quiet");
+  parts.push(element("p", "", hero.left === CAMP_EVENINGS ? "You have two quiet evenings before the next game. How does " + heroShort(me) + " spend the first?" : "One more evening. What now?"));
+  if (!campPick) {
+    const rested = hero.evenings.some(evening => evening.act === "rest");
+    const level = Math.max(1, Math.min(20, roleLevel(member.role) ?? 1));
+    const act = (icon, name, line, onclick, off = false) => {
+      const item = button("", onclick, "camp-act");
+      item.disabled = campBusy || off;
+      item.append(element("b", "", icon + " " + name), element("small", "", line));
+      return item;
+    };
+    const acts = element("div", "camp-acts", "");
+    acts.append(
+      act("🛌", "Rest", rested ? "You've already slept well." : "Full hit points, everything back, and " + level + " temporary HP.", () => campSpend(campPost("rest", now.camp, { temp: level }), "🛌 A proper night's sleep. You're ready.", at => campRest(at, level)), rested),
+      act("🎯", "Train", "Pick a skill: +1d4 on one roll next time.", () => { campPick = "train"; drawCamp(); }),
+      act("🛒", "Trader", "A cart stopped by. You have " + gold + " gp.", () => { campPick = "shop"; drawCamp(); }),
+      act("👂", "Rumor", "Ask around and roll for a lead.", () => { campPick = "rumor"; drawCamp(); }));
+    box.replaceChildren(...parts, acts);
+    return;
+  }
+  if (campPick === "train") {
+    const known = [...trainedSkills(member.moves), ...hero.evenings.filter(evening => evening.act === "train").map(evening => evening.skill)].map(skill => skill.toLowerCase());
+    const skills = (sheet.skills?.length ? sheet.skills.map(([name, , value]) => [name, name + " " + value]) : SKILLS.map(([name]) => [name, name])).filter(([name]) => !known.includes(name.toLowerCase()));
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", "Which skill");
+    select.append(...skills.map(([name, label]) => new Option(label, name)));
+    box.replaceChildren(...parts, element("p", "", "🎯 Which skill do you practice? Next time you roll it, tap the training die in the dice tray for +1d4. It works once."), select,
+      button("Train", () => campSpend(campPost("train", now.camp, { skill: select.value }), "🎯 " + select.value + " trained: +1d4 on one roll.")), back);
+    return;
+  }
+  if (campPick === "shop") {
+    const goods = campGoods(now.camp);
+    const cost = campPrice([...campCart]);
+    const list = element("div", "camp-goods", "");
+    list.append(...goods.map(good => {
+      const row = element("label", "camp-good", "");
+      const tick = document.createElement("input");
+      tick.type = "checkbox";
+      tick.checked = campCart.has(good.name);
+      tick.disabled = campBusy || (!tick.checked && (campCart.size >= CAMP_BUY_MAX || cost + good.gold > gold));
+      tick.onchange = () => { if (tick.checked) campCart.add(good.name); else campCart.delete(good.name); drawCamp(); };
+      const text = element("span", "", "");
+      text.append(element("b", "", good.name), element("small", "", good.detail));
+      row.append(tick, text, element("em", "", good.gold + " gp"));
+      return row;
+    }));
+    const buy = button(campCart.size ? "Buy for " + cost + " gp" : "Pick something", () => campSpend(campPost("shop", now.camp, { items: [...campCart] }), "🛒 Bought. The DM's phone puts it on your sheet."));
+    buy.disabled = campBusy || !campCart.size || cost > gold;
+    box.replaceChildren(...parts, element("p", "", "🛒 The trader's cart. You have " + gold + " gp."), list, buy, back);
+    return;
+  }
+  const topicRow = element("div", "chip-row", "");
+  topicRow.append(...topics.map(topic => button(topic, () => { campTopic = topic; drawCamp(); }, "chip" + (campTopic === topic ? " is-on" : ""))));
+  const askRow = element("div", "chip-row", "");
+  if (campTopic) askRow.append(...CAMP_ASKS.map(ask => {
+    const bonus = rollAskBonus({ kind: "skill", roll: ask.skill, ...ask }, sheet) ?? 0;
+    return button(ask.label + " (" + ask.skill + " " + signedBonus(bonus) + ")", () => {
+      const result = roll("d20" + (bonus >= 0 ? "+" : "-") + Math.abs(bonus));
+      campSpend(campPost("rumor", now.camp, { topic: campTopic, skill: ask.skill, total: result.total }), "👂 You rolled " + result.total + ": " + RUMOR_WORDS[rumorGrade(result.total)] + ".");
+    });
+  }));
+  box.replaceChildren(...parts, element("p", "", campTopic ? "👂 How do you go about it?" : "👂 What do you ask about?"), topicRow, ...(campTopic ? [askRow, element("p", "fineprint", "15 or more is a solid lead, 10 or more is half the story. The DM tells you what you heard when you play again.")] : []), back);
+}
+// A night's sleep: what a long rest gives, and a few temporary HP on top.
+function campRest(index, temp) {
+  const sheet = sheets[partyName(index)];
+  if (sheet) writeRes(index, restResources(sheet, readRes(index), "long"));
+  const record = hpRecord(index);
+  if (record) saveHp(index, { hp: record.max, max: record.max, temp: Math.max(temp, record.temp ?? 0), ac: record.ac }, document.createElement("p"));
+}
+// The TV: the campfire with everyone around it, until camp breaks or a fight starts.
+function drawCampBoard() {
+  if (!boardMode) return;
+  const now = campState();
+  const open = Boolean(now?.open) && !state.combat;
+  $("board-camp").hidden = !open;
+  document.body.classList.toggle("board-camp-on", open);
+  if (!open) return;
+  const spent = now.heroes.reduce((sum, hero) => sum + hero.evenings.length, 0);
+  setText("board-camp-place", now.place);
+  setText("board-camp-count", spent + " of " + now.heroes.length * CAMP_EVENINGS + " evenings spent");
+  const nodes = now.heroes.map(hero => {
+    const item = element("li", hero.evenings.length ? "" : "is-idle", "");
+    const crest = document.createElement("img");
+    crest.alt = "";
+    crest.src = "art/crests/" + crestFor(state.party.find(member => member.name === hero.name)) + ".svg";
+    const last = hero.evenings.at(-1);
+    item.append(crest, element("b", "", heroShort(hero.name)), element("span", "", last ? last.text.charAt(0).toUpperCase() + last.text.slice(1) : "By the fire"));
+    return item;
+  });
+  // Half on each side, the fire between them.
+  nodes.splice(Math.ceil(nodes.length / 2), 0, element("li", "camp-gap", ""));
+  renderInto($("board-camp-heroes"), nodes);
+}
+// A training die from camp, in the dice tray: when the roll is the trained
+// skill, one tap rolls the d4 onto it and takes the die off the sheet.
+function trainingFor() {
+  const index = myIndex();
+  if (index === null || !votePlay() || dice.locked || dice.trained || !singleD20()) return "";
+  const what = dice.label + " " + $("dice-for-text").value;
+  const upto = readInventory(state.party[index]?.moves).upto;
+  return trainedSkills(state.party[index]?.moves).find(skill => new RegExp("\\b" + skill.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(what)
+    && !(state.actions ?? []).some(action => action.name === partyName(index) && Number(action.id) > upto && action.text === "🎒 uses " + TRAINING_ITEM + skill)) ?? "";
+}
+function drawTrainingDie() {
+  const skill = trainingFor();
+  $("dice-training").hidden = !skill;
+  if (skill) setText("dice-training", "🎯 Use your " + skill + " training die (+1d4)");
+}
+$("dice-training").onclick = async () => {
+  const skill = trainingFor();
+  if (!skill) { drawTrainingDie(); return; }
+  $("dice-training").disabled = true;
+  const rollId = dice.rollId;
+  try {
+    await backend.postAction(room, myIndex(), "🎒 uses " + TRAINING_ITEM + skill);
+    if (rollId !== dice.rollId) return;
+    // Onto the modifier, so a natural 20 or 1 still counts as one.
+    const extra = roll("1d4").total;
+    const bonus = (parseDice($("dice-expression").value.trim() || "d20")?.modifier ?? 0) + extra;
+    dice.pool = {};
+    dice.trained = true;
+    $("dice-expression").value = withBonus(bonus);
+    $("dice-label").textContent = (dice.label ? dice.label + " · " : "") + withBonus(bonus) + " (trained +" + extra + ")";
+    previewDice();
+    statusPop("🎯 Training pays off: +" + extra + " on this roll.", "gold", true);
+    sync();
+  } catch (error) {
+    statusPop("Couldn't use the training die: " + error.message, "down", true);
+  } finally {
+    $("dice-training").disabled = false;
+    drawTrainingDie();
+  }
+};
 
 // ── The DM's line for a natural 20 or 1 (host's phone): Claude writes one
 // sentence and it's posted under that character as "🎬 …", which the TV puts
@@ -12074,6 +12353,9 @@ function drawBoard() {
     board.chapters ??= new Set();
     if (chapter && !first && !board.chapters.has(latest.id)) boardShow({ type: "chapter", kicker: "A new chapter", ...chapter, place: chapterPlace(chapter, cleanPlaces(journal?.places)) });
     if (chapter) board.chapters.add(latest.id);
+    // Camp breaks: a new game night opens with a morning card.
+    const dawn = !ended && !first && latest && String(latest.text).startsWith(CAMP_BREAK);
+    if (dawn) boardShow({ type: "chapter", kicker: "🌅", title: "Camp breaks", line: "The road is waiting.", sky: true });
     // The end credits roll once per post, never on a fresh load.
     const credits = !ended && latest ? parseCredits(latest.text) : null;
     board.credits ??= new Set();
@@ -12081,12 +12363,13 @@ function drawBoard() {
     if (credits) board.credits.add(latest.id);
     const ballad = !ended && !first && latest ? parseBallad(latest.text) : null;
     if (ballad) boardShow({ type: "ballad", ...ballad, ms: 3000 + ballad.lines.length * BALLAD_LINE_MS + 2500 });
-    board.passages = ended ? ["The session has ended."] : picture ? [picture.caption || "A handout from the DM"] : recap ? scenePassages(recap.body || "…") : credits ? [(credits.title || "That's a wrap") + ". To be continued…"] : chapter ? [chapter.title + (chapter.line ? ". " + chapter.line : "")] : scenePassages(sceneText(latest) || "Waiting for the DM.");
+    board.passages = ended ? ["The session has ended."] : picture ? [picture.caption || "A handout from the DM"] : recap ? scenePassages(recap.body || "…") : credits ? [(credits.title || "That's a wrap") + ". To be continued…"] : chapter ? [chapter.title + (chapter.line ? ". " + chapter.line : "")] : parseCampScene(latest?.text) ? ["Spend your two evenings on your phone, any time before the next game."] : scenePassages(sceneText(latest) || "Waiting for the DM.");
     boardPage(0);
   }
   drawRiddleBoard(latest);
   drawVoteBoard();
   drawTavernBoard();
+  drawCampBoard();
   const before = publicScenes.at(-2);
   $("board-previously").hidden = !before;
   const beforeText = before ? sceneText(before) : "";
@@ -13206,7 +13489,7 @@ async function aiDmFight(fight) {
 // Lines the AI DM's own turn posts under a character (a roll request, a find):
 // not the players acting, so they never make the autopilot take another turn.
 // Inspiration ballots and uses ("⭐ ") aren't the story either.
-const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 |🌀 Twist: |🍺 )/u.test(String(action.text));
+const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 |🌀 Twist: |🍺 |🏕️ At camp: )/u.test(String(action.text));
 
 // Loot from a DM turn goes on each character's sheet as a 🎒 line (the
 // host's normal sheet save), so Ask Claude and the AI DM know it's there, and
@@ -13261,12 +13544,13 @@ async function aiDmTurn(steer = "", why = "") {
     const prevMark = readJson(AI_DM_MARK(), null);
     const tauntReady = nemesisTauntReady(journal, state?.scenes ?? [], state?.combat ?? null);
     const twists = twistLines(state.actions ?? [], state.scenes ?? [], partyNames());
+    const camp = state.combat ? "" : campLines(tavernLists().scenes, tavernLists().actions, partyNames());
     const favors = favorLines(state.actions ?? [], state.scenes ?? [], journal, partyNames(), prevMark?.after);
     const holds = strongholdUseLines(state.actions ?? [], state.scenes ?? [], journal, partyNames(), prevMark?.after);
     // In a fight the AI DM reads the battle map too (the journal gets less room).
     if (state.combat) await loadMap(true);
     const grid = state.combat ? mapLines({ tokens: visibleTokens(), terrain: mapTerrain, pieces: mapPiecesOf(state, enemies) }) : "";
-    const table = [AI_DM_DIFFICULTIES[aiDmDifficulty()], state.combat ? "" : aiDmSpotlight(), dmTableState(), grid, twists, favors, holds, journal ? journalLines(journal, grid ? 800 : 1500, tauntReady) : ""].filter(Boolean).join("\n");
+    const table = [AI_DM_DIFFICULTIES[aiDmDifficulty()], state.combat ? "" : aiDmSpotlight(), dmTableState(), grid, camp, twists, favors, holds, journal ? journalLines(journal, grid ? 800 : 1500, tauntReady) : ""].filter(Boolean).join("\n");
     const turn = await backend.dmAsk(room, "run", steer, table.slice(0, 3000), $("ai-dm-notes").value);
     answered = true;
     turn.narration = tidyModelText(turn.narration) || turn.narration;

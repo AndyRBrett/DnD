@@ -145,7 +145,7 @@ test("plot twists stay secret: no story prompt, recap or advice ever carries one
 
 test("plot twists: the phone hides them from the story and the TV, and a human DM's phone lists them", async () => {
   const app = await read("src/app.js");
-  assert.match(app, /!parseBallot\(action\.text\) && !isTwistPost\(action\.text\)\)\.map\(action => \(\{ \.\.\.action, text: inspireShown/);
+  assert.match(app, /!parseBallot\(action\.text\) && !isTwistPost\(action\.text\)\)\.map\(action => \(\{ \.\.\.action, text: (?:campShown\()?inspireShown/);
   assert.match(app, /\(!latest \|\| action\.created >= latest\.created\) && !parseBallot\(action\.text\) && !isTwistPost\(action\.text\)/);
   assert.match(app, /const humanDm = isHost && !aiDmEnabled\(\);/);
   assert.match(app, /if \(twistUsed\(twistActions\(\), partyName\(index\), partyNames\(\)\)\)/, "checked against the whole session before sending");

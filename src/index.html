@@ -184,6 +184,31 @@
         <p id="board-previously" class="board-previously" hidden></p>
         <div id="board-recap" class="board-recap" hidden><p class="board-recap-kicker">Previously on</p><p id="board-recap-title" class="board-recap-title"></p></div>
         <img id="board-picture" class="board-picture" alt="" hidden decoding="async" referrerpolicy="no-referrer">
+        <div id="board-camp" class="board-camp" hidden>
+          <svg class="camp-art" viewBox="0 0 1200 460" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+            <defs>
+              <linearGradient id="camp-sky" x2="0" y2="1"><stop class="camp-sky-top" offset="0"/><stop class="camp-sky-low" offset="1"/></linearGradient>
+              <radialGradient id="camp-glow"><stop offset="0" stop-color="#ffb347" stop-opacity=".75"/><stop offset=".45" stop-color="#ff7a1a" stop-opacity=".28"/><stop offset="1" stop-color="#ff7a1a" stop-opacity="0"/></radialGradient>
+              <linearGradient id="camp-tent" x2="1" y2="1"><stop offset="0" stop-color="#b98d55"/><stop offset="1" stop-color="#5b3f22"/></linearGradient>
+            </defs>
+            <rect width="1200" height="460" fill="url(#camp-sky)"/>
+            <g class="camp-stars" fill="#fff"><circle cx="683" cy="46" r="1.6"/><circle cx="118" cy="26" r="2.2"/><circle cx="212" cy="101" r="2.2"/><circle cx="138" cy="137" r="1.2"/><circle cx="96" cy="30" r="1.6"/><circle cx="876" cy="25" r="1.2"/><circle cx="205" cy="149" r="1.6"/><circle cx="141" cy="152" r="1.2"/><circle cx="477" cy="169" r="2.2"/><circle cx="146" cy="155" r="2.2"/><circle cx="832" cy="20" r="1.2"/><circle cx="115" cy="150" r="1.2"/><circle cx="613" cy="115" r="1.2"/><circle cx="1127" cy="38" r="2.2"/><circle cx="651" cy="151" r="2.2"/><circle cx="390" cy="34" r="2.2"/><circle cx="404" cy="103" r="1.2"/><circle cx="1141" cy="24" r="2.2"/><circle cx="142" cy="166" r="1.2"/><circle cx="1036" cy="144" r="1.6"/><circle cx="663" cy="127" r="2.2"/><circle cx="948" cy="100" r="1.6"/><circle cx="528" cy="54" r="2.2"/><circle cx="519" cy="28" r="2.2"/><circle cx="634" cy="142" r="1.6"/><circle cx="723" cy="122" r="1.6"/><circle cx="169" cy="38" r="2.2"/><circle cx="876" cy="50" r="1.6"/><circle cx="331" cy="133" r="1.6"/><circle cx="100" cy="27" r="2.2"/><circle cx="662" cy="95" r="2.2"/><circle cx="737" cy="160" r="1.6"/><circle cx="954" cy="25" r="1.2"/><circle cx="572" cy="129" r="2.2"/><circle cx="153" cy="23" r="2.2"/><circle cx="654" cy="155" r="2.2"/><circle cx="932" cy="80" r="2.2"/><circle cx="810" cy="96" r="1.2"/><circle cx="965" cy="98" r="1.2"/><circle cx="259" cy="134" r="1.2"/><circle cx="466" cy="81" r="1.2"/><circle cx="527" cy="109" r="1.6"/><circle cx="1036" cy="28" r="1.2"/><circle cx="939" cy="110" r="2.2"/><circle cx="589" cy="43" r="1.6"/><circle cx="1146" cy="79" r="2.2"/></g>
+            <circle class="camp-moon" cx="930" cy="78" r="34"/>
+            <path class="camp-peaks" d="M0 250L120 150 210 215 330 105 450 225 560 160 660 230 790 120 900 220 1010 150 1200 260V460H0z"/>
+            <path class="camp-pine-far" d="M60 150l-26 40h12l-24 38h14l-26 44h100l-26 -44h14l-24 -38h12z"/><path class="camp-pine-far" d="M150 175l-21 32h10l-19 30h11l-21 35h80l-21 -35h11l-19 -30h10z"/><path class="camp-pine-far" d="M235 160l-23 36h11l-22 34h13l-23 40h90l-23 -40h13l-22 -34h11z"/><path class="camp-pine-far" d="M330 185l-18 28h8l-17 27h10l-18 31h70l-18 -31h10l-17 -27h8z"/><path class="camp-pine-far" d="M905 182l-18 28h8l-17 27h10l-18 31h70l-18 -31h10l-17 -27h8z"/><path class="camp-pine-far" d="M985 160l-23 36h11l-22 34h13l-23 40h90l-23 -40h13l-22 -34h11z"/><path class="camp-pine-far" d="M1075 172l-21 32h10l-19 30h11l-21 35h80l-21 -35h11l-19 -30h10z"/><path class="camp-pine-far" d="M1155 148l-26 40h12l-24 38h14l-26 44h100l-26 -44h14l-24 -38h12z"/>
+            <path class="camp-hill" d="M0 300Q300 235 600 275T1200 290V460H0z"/>
+            <path class="camp-pine" d="M18 120l-44 68h20l-41 65h24l-44 75h170l-44 -75h24l-41 -65h20z"/><path class="camp-pine" d="M118 170l-34 52h16l-31 49h18l-34 57h130l-34 -57h18l-31 -49h16z"/><path class="camp-pine" d="M1090 165l-34 52h16l-31 49h18l-34 57h130l-34 -57h18l-31 -49h16z"/><path class="camp-pine" d="M1188 115l-44 68h20l-41 65h24l-44 75h170l-44 -75h24l-41 -65h20z"/>
+            <g class="camp-tents"><path d="M318 212L420 224 470 326 372 334z" fill="#6d4a28"/><path d="M262 336L318 212 372 334z" fill="url(#camp-tent)"/><path d="M300 335L318 212 338 334z" fill="#1d130a"/>
+              <path d="M882 212L780 224 730 326 828 334z" fill="#6d4a28"/><path d="M938 336L882 212 828 334z" fill="url(#camp-tent)"/><path d="M900 335L882 212 862 334z" fill="#1d130a"/></g>
+            <path class="camp-ground" d="M0 330Q600 292 1200 330V460H0z"/>
+            <ellipse class="camp-glow" cx="600" cy="330" rx="430" ry="190" fill="url(#camp-glow)"/>
+            <g class="camp-fire"><path class="camp-flame is-a" d="M600 215c34 44 52 68 44 102-6 26-24 36-44 36s-40-12-44-38c-4-30 26-46 44-100z" fill="#ff7a1a"/><path class="camp-flame is-b" d="M604 252c22 30 32 46 26 70-4 18-16 26-30 26s-28-10-28-28c0-22 22-36 32-68z" fill="#ffc04d"/><path class="camp-flame is-c" d="M600 292c12 16 16 26 14 38-2 10-8 14-14 14s-14-4-14-14c0-12 10-20 14-38z" fill="#fff3c4"/></g>
+            <g stroke-linecap="round" stroke-width="15"><path d="M545 362l108-20" stroke="#5a3719"/><path d="M548 342l106 22" stroke="#7a4b22"/></g>
+            <g class="camp-sparks" fill="#ffd27a"><circle cx="586" cy="250" r="2.6"/><circle cx="614" cy="238" r="2.2"/><circle cx="600" cy="225" r="2.8"/><circle cx="628" cy="255" r="2"/></g>
+          </svg>
+          <p class="camp-head"><b>🏕️ <span id="board-camp-place"></span></b><span id="board-camp-count"></span></p>
+          <ul id="board-camp-heroes" class="camp-heroes"></ul>
+        </div>
         <blockquote id="board-scene" class="board-scene" aria-live="polite">Waiting for the DM.</blockquote>
         <div id="board-pages" class="board-pages" aria-hidden="true"></div>
       </div>
@@ -393,6 +418,7 @@
         <section id="mood-bar" class="mood-bar" hidden aria-label="React out loud: it shows on the TV"></section>
         <section id="ballot" class="card stack ballot" hidden aria-label="Inspiration vote"></section>
         <section id="tavern-play" class="card stack ballot tavern-play" hidden aria-label="Tavern game"></section>
+        <section id="camp-play" class="card stack ballot camp-play" hidden aria-label="Camp"></section>
         <p id="inspire-held" class="callout inspire-held" hidden>⭐ You have Inspiration. Use it in the dice tray for advantage on one roll.</p>
         <section id="secrets" class="card secrets" hidden aria-labelledby="secrets-title">
           <p class="eyebrow red">🤫 ONLY YOU CAN SEE THESE</p>
@@ -1088,6 +1114,21 @@
               </div>
               <p id="tavern-status" class="fineprint" role="status"></p>
             </details>
+            <details id="camp" class="fold">
+              <summary>🏕️ Camp between sessions</summary>
+              <p class="fineprint">End the night by making camp. Until you play again, everyone spends two evenings from their phone, whenever they like: rest, train a skill, buy from a trader or chase a rumor. The TV shows the campfire and what each hero is doing, so next time opens on it. Leave the table open instead of ending it.</p>
+              <form id="camp-form" class="handout-form">
+                <input id="camp-place" maxlength="40" placeholder="Where they camp (optional): the old mill" aria-label="Where they camp">
+                <label id="camp-keep-row" class="check"><input type="checkbox" id="camp-keep" checked> Keep this table open until we play again (tables close after 3 quiet days)</label>
+                <div class="controls"><button type="submit" class="cta">🏕️ Make camp</button></div>
+              </form>
+              <div id="camp-live" class="handout-form" hidden>
+                <p id="camp-now" class="shop-deal"></p>
+                <ul id="camp-list" class="camp-list"></ul>
+                <div class="controls"><button id="camp-break" type="button" class="cta">🌅 Break camp and start the session</button></div>
+              </div>
+              <p id="camp-status" class="fineprint" role="status"></p>
+            </details>
           </div>
           <div id="dm-players" class="dm-group" role="group" aria-labelledby="dm-players-title">
             <h3 id="dm-players-title" class="eyebrow gold dm-group-title">For the players</h3>
@@ -1372,6 +1413,7 @@
         <button type="button" data-mode="normal" class="is-active">Normal</button><button type="button" data-mode="advantage">Advantage</button><button type="button" data-mode="disadvantage">Disadvantage</button>
       </div>
       <button type="button" id="dice-inspire" class="secondary dice-inspire" hidden>⭐ Use Inspiration (advantage)</button>
+      <button type="button" id="dice-training" class="secondary dice-inspire" hidden>🎯 Use your training die (+1d4)</button>
       <div id="dice-share-wrap" class="stack dice-share" hidden>
         <label class="check"><input type="checkbox" id="dice-share" checked> Share the result with the table</label>
         <div id="dice-for" class="dice-for" role="group" aria-label="What the roll is for">
