@@ -8,6 +8,10 @@
 --     overwrite each other. dnd_map_light sets it: anyone at a live table, for
 --     a character, as dnd_map_move does for tokens. dnd_map_get returns it
 --     under "_lights", and clearing the map (dnd_map_reset) leaves it.
+--   * enemies "eyes": how far one sees in the dark when its stat block says
+--     something its name doesn't, so a player's phone (which never gets the
+--     stat block) agrees with the DM's screen. dnd_combat_set and
+--     dnd_combat_enemies keep it; the rest of them is as in 0004 and 0013.
 -- Only dnd_ objects change. Additive; safe to re-run.
 
 alter table public.dnd_maps add column if not exists lights jsonb not null default '{}'::jsonb;
@@ -61,5 +65,64 @@ begin
   where code = r.code;
 end $$;
 
+create or replace function public.dnd_combat_set(p_code text, p_round int, p_turn text, p_enemies jsonb, p_reset boolean default false)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  r public.dnd_rooms := public.dnd_host_room(p_code);
+  cleaned jsonb;
+begin
+  if jsonb_typeof(coalesce(p_enemies, '[]'::jsonb)) <> 'array' or jsonb_array_length(coalesce(p_enemies, '[]'::jsonb)) > 40 then
+    raise exception 'Use up to 40 enemies.' using errcode = '22023';
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', left(coalesce(e->>'id', ''), 40),
+      'name', left(coalesce(e->>'name', 'Enemy'), 60),
+      'initiative', case when jsonb_typeof(e->'initiative') = 'number' then e->'initiative' end,
+      'status', case when e->>'status' in ('ok', 'bloodied', 'down') then e->>'status' else 'ok' end,
+      'conditions', coalesce((select jsonb_agg(left(c, 30)) from (
+          select jsonb_array_elements_text(case when jsonb_typeof(e->'conditions') = 'array' then e->'conditions' else '[]'::jsonb end) c
+          limit 16) list), '[]'::jsonb)
+    ) || case when jsonb_typeof(e->'eyes') = 'number' then jsonb_build_object('eyes', greatest(0, least(300, round((e->>'eyes')::numeric)))) else '{}'::jsonb end
+    order by ord), '[]'::jsonb)
+  into cleaned
+  from jsonb_array_elements(coalesce(p_enemies, '[]'::jsonb)) with ordinality as items(e, ord);
+
+  insert into public.dnd_combats as c (code, round, turn, enemies, party_init, updated_at)
+  values (r.code, greatest(1, least(999, coalesce(p_round, 1))), left(p_turn, 60), cleaned, '{}'::jsonb, now())
+  on conflict (code) do update set
+    round = excluded.round,
+    turn = excluded.turn,
+    enemies = excluded.enemies,
+    party_init = case when p_reset then '{}'::jsonb else c.party_init end,
+    updated_at = now();
+end $$;
+
+create or replace function public.dnd_combat_enemies(p_code text, p_enemies jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  r public.dnd_rooms := public.dnd_host_room(p_code);
+  cleaned jsonb;
+begin
+  if jsonb_typeof(coalesce(p_enemies, '[]'::jsonb)) <> 'array' or jsonb_array_length(coalesce(p_enemies, '[]'::jsonb)) > 40 then
+    raise exception 'Use up to 40 enemies.' using errcode = '22023';
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', left(coalesce(e->>'id', ''), 40),
+      'name', left(coalesce(e->>'name', 'Enemy'), 60),
+      'initiative', case when jsonb_typeof(e->'initiative') = 'number' then e->'initiative' end,
+      'status', case when e->>'status' in ('ok', 'bloodied', 'down') then e->>'status' else 'ok' end,
+      'conditions', coalesce((select jsonb_agg(left(c, 30)) from (
+          select jsonb_array_elements_text(case when jsonb_typeof(e->'conditions') = 'array' then e->'conditions' else '[]'::jsonb end) c
+          limit 16) list), '[]'::jsonb)
+    ) || case when jsonb_typeof(e->'eyes') = 'number' then jsonb_build_object('eyes', greatest(0, least(300, round((e->>'eyes')::numeric)))) else '{}'::jsonb end
+    order by ord), '[]'::jsonb)
+  into cleaned
+  from jsonb_array_elements(coalesce(p_enemies, '[]'::jsonb)) with ordinality as items(e, ord);
+  -- No fight on: nothing to update (never starts one).
+  update public.dnd_combats set enemies = cleaned, updated_at = now() where code = r.code;
+end $$;
+
 revoke all on function public.dnd_map_get(text), public.dnd_map_light(text, text, text), public.dnd_map_terrain(text, jsonb) from public, anon;
+revoke all on function public.dnd_combat_set(text, int, text, jsonb, boolean), public.dnd_combat_enemies(text, jsonb) from public, anon;
 grant execute on function public.dnd_map_get(text), public.dnd_map_light(text, text, text), public.dnd_map_terrain(text, jsonb) to authenticated;
+grant execute on function public.dnd_combat_set(text, int, text, jsonb, boolean), public.dnd_combat_enemies(text, jsonb) to authenticated;

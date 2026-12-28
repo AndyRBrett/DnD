@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { cleanSky, cleanTerrain, cleanLayout, cleanLights, layoutTerrain, darkvisionOf, torchFolk, mapSight, sightFn, lightOn, sightLabel, sightNotes, sightText, unseenEdge, enemyStep, canStrike, enemyAttackMode, buildAttack, mapLines, journalLines } from "../src/encounter.js";
+import { cleanSky, cleanTerrain, cleanLayout, cleanLights, layoutTerrain, darkvisionOf, torchFolk, mapSight, sightFn, lightOn, sightLabel, sightNotes, sightText, unseenEdge, enemyStep, canStrike, enemyAttackMode, buildAttack, mapLines, journalLines, publicEnemies } from "../src/encounter.js";
 import { withSight, sightEdge, seesFrom, strikeFrom, noStrikeLine, enemyTurn, enemyTarget, enemyMove, tableText, fightLayout } from "../src/autopilot.js";
 import { fightSkyCard } from "../src/gamenight.js";
 import { aiDmSystem } from "../src/advice.js";
@@ -231,4 +231,22 @@ test("host screen, phones, TV and server all go through the same sight", async (
   for (const [name] of sql.matchAll(/(?:function|table|update|into|from) public\.(\w+)/g)) assert.match(name, /public\.dnd_/);
   assert.match(sql, /revoke all on function public\.dnd_map_get\(text\), public\.dnd_map_light\(text, text, text\), public\.dnd_map_terrain\(text, jsonb\) from public, anon;/);
   assert.match(journalLines({ quests: [], npcs: [], sky: { time: "night", weather: "rain", sight: true } }), /SKY .*night/);
+});
+
+test("a phone knows how far an enemy sees, from what the DM's screen publishes", () => {
+  const scout = { id: "1", name: "Bandit", hp: 11, maxHp: 11, conditions: [], abilities: "Darkvision 60 ft. Half-orc." };
+  const plain = { id: "2", name: "Bandit", hp: 11, maxHp: 11, conditions: [], abilities: "Scimitar." };
+  const wolf = { id: "3", name: "Wolf", hp: 11, maxHp: 11, conditions: [], abilities: "Darkvision 60 ft." };
+  const seen = publicEnemies([scout, plain, wolf]);
+  assert.deepEqual(seen.map(enemy => enemy.eyes), [60, undefined, undefined], "only when the name doesn't say it");
+  const room = { combat: { enemies: seen }, party: [] };
+  const sky = { time: "night", weather: "clear", sight: true };
+  assert.deepEqual(withSight(cleanTerrain({}), room, seen, sky).sight.eyes, withSight(cleanTerrain({}), room, [scout, plain, wolf], sky).sight.eyes, "phone and DM agree");
+});
+
+test("a torch, a step or a new place redraws an attack card still waiting to roll", async () => {
+  const app = await read("src/app.js");
+  const redraw = app.slice(app.indexOf("function redrawSeen()"), app.indexOf("let mapArea = "));
+  assert.match(redraw, /if \(attackFlow\.step === "ready"\) drawAttack\(\);/);
+  assert.match(app.slice(app.indexOf("function drawMap()"), app.indexOf("function drawMapSight(")), /redrawSeen\(\);/);
 });

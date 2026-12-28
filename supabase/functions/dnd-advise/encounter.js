@@ -344,7 +344,10 @@ export function publicEnemies(enemies) {
     name: enemy.name,
     initiative: enemy.initiative,
     status: status(enemy),
-    conditions: enemy.conditions ?? []
+    conditions: enemy.conditions ?? [],
+    // How far it sees in the dark, only when the stat block says something
+    // its name doesn't: phones never get the stat block (enemyEyes).
+    ...(enemyEyes(enemy) !== nameEyes(enemy) ? { eyes: enemyEyes(enemy) } : {})
   }));
 }
 
@@ -3009,6 +3012,10 @@ export function darkvisionOf(text, role = "") {
 const TORCH_FOLK = /\b(bandit|guard|cultist|thug|mage|knight|noble|soldier|pirate|veteran|scout|spy|assassin|acolyte|priest|human|captain|commoner|mercenary|gladiator|berserker|raider|brigand|outlaw|smuggler|enforcer|sellsword|croupier|villager|sailor|hunter|watchman|marauder)s?\b/i;
 const NOT_FOLK = /\b(skeletal|skeleton|zombie|undead|ghoul|ghost|spectral|vampire|orc|goblin|elf|drow|dwarf|gnoll|kobold|demon|devil|shadow|spider|golem)\b/i;
 export const torchFolk = enemy => TORCH_FOLK.test(String(enemy?.name ?? "")) && !NOT_FOLK.test(String(enemy?.name ?? ""));
+// Feet an enemy sees in the dark: its stat block's darkvision, or what the DM's
+// screen published for it, or a guess from its name (people none, others 60).
+const nameEyes = enemy => torchFolk(enemy) ? 0 : 60;
+export const enemyEyes = enemy => darkvisionOf(enemy?.abilities) || (Number.isFinite(enemy?.eyes) ? Math.max(0, Math.min(300, enemy.eyes)) : nameEyes(enemy));
 // What the hour, the weather and the place do to sight in this fight, or
 // null when nothing does (not switched on, a lit room, a clear day).
 // eyes: { token key: feet of darkvision }, lights: { token key: LIGHTS id }.

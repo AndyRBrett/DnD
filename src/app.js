@@ -3821,6 +3821,20 @@ let mapLights = {}; // who carries a light, for weather and night on the map
 function refreshSight() {
   mapTerrain = withSight(mapTerrain, state, isHost && !boardMode ? enemies : state?.combat?.enemies ?? [], cleanSky(journal?.sky), mapLights);
 }
+// Who this player's character sees, and who sees it, decides advantage on the
+// attack card: a torch lit, a step taken or a new place redraws a card that's
+// still waiting to roll.
+let seenKey = "";
+function redrawSeen() {
+  const me = partyName(Number($("character").value));
+  const key = !mapTerrain.sight ? "" : JSON.stringify([me, (state?.combat?.enemies ?? []).map(enemy => {
+    const edge = sightEdge({ tokens: mapTokens, terrain: mapTerrain }, "pc:" + me, "en:" + enemy.id);
+    return [enemy.id, edge.unseen, edge.blind];
+  })]);
+  if (key === seenKey) return;
+  seenKey = key;
+  if (attackFlow.step === "ready") drawAttack();
+}
 let mapArea = { id: "", origin: null, target: null }; // the area being shown on this phone
 let mapAt = 0;
 let mapMissing = false;
@@ -4042,6 +4056,7 @@ function drawMap() {
   if (card.hidden) { mapPick = null; return; }
   const pieces = mapPieces();
   if (mapPick && !pieces.some(piece => piece.key === mapPick)) mapPick = null;
+  redrawSeen();
   renderInto($("battle-map"), mapCells(pieces, true));
   mapImage($("battle-map"));
   $("map-terrain").hidden = !isHost;

@@ -11,7 +11,7 @@ import { mapLines, zoneFromMap, withZone, enemyStep, canStrike, lineOfSight, map
   zoneOf, ABILITY_FULL, readNumbers, sheetWithNumbers, fightTag, rechargeOf, enemyTurnTaken, turnEndCursor, hitReaction, sheetNames, reactionAskText, reactionAnswer, enemyRoutine,
   legendaryLeft, legendaryStamp, lairAction, phaseDue, phaseLine, shieldUp, fixTurnCall, fightTurnLine,
   cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, cleanTerrain,
-  mapSight, cleanLights, darkvisionOf, torchFolk, sightFn, unseenEdge } from "./encounter.js";
+  mapSight, cleanLights, darkvisionOf, torchFolk, enemyEyes, sightFn, unseenEdge } from "./encounter.js";
 import { roll, critExpression } from "./dice.js";
 import { sheets as baseSheets } from "./campaign.js";
 import { conditions as CONDITIONS } from "./rules.js";
@@ -139,7 +139,7 @@ export function withSight(terrain, room, enemies = [], sky = null, lights = {}) 
   for (const member of room.party ?? []) eyes["pc:" + member.name] = darkvisionOf([member.moves, ...(baseSheets[member.name]?.identity ?? []).map(entry => entry.join(": "))].join("\n"), member.role);
   for (const enemy of enemies ?? []) {
     const folk = torchFolk(enemy);
-    eyes["en:" + enemy.id] = darkvisionOf(enemy.abilities) || (folk ? 0 : 60);
+    eyes["en:" + enemy.id] = enemyEyes(enemy);
     // By name alone, so a phone (which never gets the stat block) sees the same torch.
     if (folk && enemy.status !== "down" && (enemy.hp ?? 1) > 0) lit["en:" + enemy.id] = "torch";
   }

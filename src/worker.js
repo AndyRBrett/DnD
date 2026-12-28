@@ -296,7 +296,8 @@ const endpoints = {
       name: String(enemy?.name ?? "Enemy").slice(0, 60),
       initiative: Number.isFinite(enemy?.initiative) ? enemy.initiative : null,
       status: ["ok", "bloodied", "down"].includes(enemy?.status) ? enemy.status : "ok",
-      conditions: Array.isArray(enemy?.conditions) ? enemy.conditions.slice(0, 16).map(condition => String(condition).slice(0, 30)) : []
+      conditions: Array.isArray(enemy?.conditions) ? enemy.conditions.slice(0, 16).map(condition => String(condition).slice(0, 30)) : [],
+      ...(Number.isFinite(enemy?.eyes) ? { eyes: Math.max(0, Math.min(300, Math.round(enemy.eyes))) } : {})
     }));
     if (body.enemiesOnly) {
       // Only the enemies change, and only in a fight that's still on.
