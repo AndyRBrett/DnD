@@ -3,17 +3,17 @@
 // the database has it. Pure functions only (no network, no storage), so the
 // app's tests run them and supabase/functions/dnd-advise/autopilot.js is a
 // copy (npm test checks).
-import { mapLines, zoneFromMap, withZone, enemyStep, canStrike, lineOfSight, mapFeet, coverBonus, coverWord, enemyOut, moraleDue, moraleCheck, fleeStep, isFleeing, onMapEdge, FLEEING, FLED, MORALE_DC, enemyRanged, readMapChanges, mapChangePlan, mapChangesEmpty, cleanMap, squareName, twistLines, favorLines, FAVOR_MARK, strongholdUseLines, STRONGHOLD_MARK, campLines, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
+import { mapLines, zoneFromMap, withZone, enemyStep, canStrike, meleeAttack, lineOfSight, mapFeet, coverBonus, coverWord, enemyOut, moraleDue, moraleCheck, fleeStep, isFleeing, onMapEdge, FLEEING, FLED, MORALE_DC, enemyRanged, readMapChanges, mapChangePlan, mapChangesEmpty, cleanMap, squareName, twistLines, favorLines, FAVOR_MARK, strongholdUseLines, STRONGHOLD_MARK, campLines, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
   mergeJournal, addressScene, tidyModelText, coinAmount, setGold, readInventory, createEnemies, rollInitiative,
   publicEnemies, combatOrder, isSittingOut, parseAttackAsk, attackVerdictText, parseHitReport, hitHandledText, hitMark,
   applyHp, enemySave, planTurn, isSaveSpell, swingCount, enemyAttackMode, storyConditions, attackOutcome, acRange,
   rageResists, saveDamage, damageAtZero, riderSaveAnswer, nextTurn, enemyTargetIndex, fightBeats, fightNarrationDue,
-  zoneOf, ABILITY_FULL, readNumbers, sheetWithNumbers, fightTag, rechargeOf, enemyTurnTaken, turnEndCursor, hitReaction, sheetNames, reactionAskText, reactionAnswer, enemyRoutine,
+  zoneOf, ABILITY_FULL, readNumbers, sheetWithNumbers, sheetWithEdits, fightTag, rechargeOf, enemyTurnTaken, turnEndCursor, hitReaction, sheetNames, reactionAskText, reactionAnswer, enemyRoutine,
   legendaryLeft, legendaryStamp, lairAction, phaseDue, phaseLine, shieldUp, fixTurnCall, fightTurnLine,
   cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, cleanTerrain,
   mapSight, cleanLights, darkvisionOf, torchFolk, enemyEyes, sightFn, unseenEdge } from "./encounter.js";
 import { roll, critExpression } from "./dice.js";
-import { sheets as baseSheets } from "./campaign.js";
+import { sheets as baseSheets, party as shippedParty, heroes as shippedHeroes } from "./campaign.js";
 import { conditions as CONDITIONS } from "./rules.js";
 
 // Lines the AI DM's own turn posts under a character (a roll request, a find):
@@ -384,7 +384,8 @@ export const conditionLine = (name, source) => "is " + name + (CONDITION_ICONS[n
 // carries (the app's applySheetNumbers), and the AC an enemy's attack meets.
 export function sheetFor(member) {
   const base = baseSheets[member?.name];
-  return base ? sheetWithNumbers(base, readNumbers(member.moves)) : null;
+  if (!base) return null;
+  return sheetWithEdits(sheetWithNumbers(base, readNumbers(member.moves)), [...shippedParty, ...shippedHeroes].find(entry => entry.name === member.name), member);
 }
 export function acFor(room, index) {
   const member = room?.party?.[index];
@@ -568,7 +569,7 @@ export function enemyTurn({ enemy, room, index, random, shielded = false, legend
       // One reaction a round: the first hit it could change is asked about;
       // later swings join that ask only if it's Shield and Shield would stop
       // them too. Shield already up leaves only Uncanny Dodge.
-      const hitNow = { total: toHit.total, critical: toHit.critical, ac: ac?.low };
+      const hitNow = { total: toHit.total, critical: toHit.critical, ac: ac?.low, melee: zoneOf(enemy) === "Melee" && meleeAttack(name) };
       // No ask for someone already down or whose reaction is spent this round.
       const offer = !canReact || (record?.hp ?? 1) <= 0 ? null
         : reaction ? (reaction.name === "Shield" && hitReaction(member.moves, hitNow)?.name === "Shield" ? reaction : null)
@@ -627,10 +628,11 @@ export function reactionReply(room, pending) {
   return answer ? { used: answer.used && answer.name === pending.name, name: answer.name } : null;
 }
 // What a settled reaction leaves of the hits it waited on: Shield makes them
-// miss (nothing they carried lands), Uncanny Dodge halves them, no answer
+// miss (nothing they carried lands), so does a Counter, Uncanny Dodge halves them, no answer
 // (or "take the hit") lands them as rolled. { hits, saves }.
 export function reactionOutcome(pending, used) {
-  if (used && pending.name === "Shield") return { hits: [], saves: [] };
+  // A Counter that rolled high enough negates the whole hit, as Shield does.
+  if (used && (pending.name === "Shield" || pending.name === "Counter")) return { hits: [], saves: [] };
   if (used && pending.name === "Uncanny Dodge") return { hits: pending.hits.map(hit => ({ ...hit, amount: Math.floor(hit.amount / 2) })), saves: pending.saves };
   return { hits: pending.hits, saves: pending.saves };
 }

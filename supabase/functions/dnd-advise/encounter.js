@@ -164,8 +164,13 @@ export function planTurn(enemy, d6 = () => 1 + Math.floor(Math.random() * 6)) {
 // for Shield (a natural 20 always hits). ──
 export const HIT_REACTIONS = [
   { name: "Shield", effect: "miss", applies: ({ total, critical, ac }) => !critical && Number.isFinite(ac) && total < ac + 5 },
-  { name: "Uncanny Dodge", effect: "half", applies: () => true }
+  { name: "Uncanny Dodge", effect: "half", applies: () => true },
+  // Arcturus's Ring of the Dragon Champion, as the DM runs it: a melee hit is
+  // negated on a 1d12 roll of 6 or higher (the target's phone rolls it).
+  { name: "Counter", effect: "chance", applies: ({ melee }) => melee === true }
 ];
+export const COUNTER_DIE = "1d12";
+export const COUNTER_NEEDS = 6;
 // The ability names on a sheet ("combat | Shield, Magic Missile — …"), lower case.
 export function sheetNames(moves) {
   return new Set(String(moves ?? "").split("\n").map(line => line.trim()).filter(line => line && !/^check\s*\|/i.test(line))
@@ -182,11 +187,11 @@ export function hitReaction(moves, hit) {
 // Each ask carries a short id ("· ask k3f9q") and its answer repeats it, so an
 // answer settles exactly the hits it was asked about.
 export const reactionAskText = (source, total, ac, reaction, id) => "⚡ Reaction? " + source + " hits (" + total + " vs AC " + ac + "): "
-  + reaction.name + (reaction.effect === "miss" ? " (+5 AC) would make it miss." : " would halve the damage.") + " · ask " + id;
+  + reaction.name + (reaction.effect === "miss" ? " (+5 AC) would make it miss." : reaction.effect === "chance" ? " negates it on a " + COUNTER_NEEDS + " or higher on " + COUNTER_DIE + "." : " would halve the damage.") + " · ask " + id;
 const ASK_ID = /· ask ([a-z0-9]+)\s*$/u;
 export function reactionAskFrom(text) {
   const value = String(text ?? "");
-  const match = value.match(/^⚡ Reaction\? (.+) hits \((\d+) vs AC ([^)]+)\): (Shield|Uncanny Dodge)\b/u);
+  const match = value.match(/^⚡ Reaction\? (.+) hits \((\d+) vs AC ([^)]+)\): (Shield|Uncanny Dodge|Counter)\b/u);
   const id = value.match(ASK_ID)?.[1];
   return match && id ? { source: match[1], total: Number(match[2]), ac: match[3], name: match[4], id } : null;
 }
@@ -197,7 +202,7 @@ export function reactionAnswer(text) {
   const value = String(text ?? "");
   const id = value.match(ASK_ID)?.[1];
   if (!id) return null;
-  const used = value.match(/^⚡ uses (Shield|Uncanny Dodge) \(reaction\)/u);
+  const used = value.match(/^⚡ uses (Shield|Uncanny Dodge|Counter) \(reaction\)/u);
   if (used) return { used: true, name: used[1], id };
   return value.startsWith(REACTION_DECLINED) ? { used: false, id } : null;
 }
@@ -716,14 +721,39 @@ export function buildAttack(attack, options = [], { crit = false, extraCritDice 
   const modes = new Set(usable.map(option => option.mode)); // advantage and disadvantage cancel out
   const mode = modes.has("advantage") && !modes.has("disadvantage") ? "advantage" : modes.has("disadvantage") && !modes.has("advantage") ? "disadvantage" : "normal";
   const base = attack.damage + usable.map(option => option.damage ?? "").join("");
+  // Always hits: the attack itself (Hunter's Kill Shot) or an option that's
+  // on (Berserk). No d20, so no critical hit either.
+  const auto = Boolean(attack.auto || usable.some(option => option.auto));
   return {
     save: attack.save ? attack.save + " save, DC " + attack.dc + (attack.half ? ", half on a save" : ", nothing on a save") : null,
-    toHit: attack.save ? null : "d20" + (hit >= 0 ? "+" : "") + hit,
-    hitBonus: attack.save ? null : hit,
+    toHit: attack.save || auto ? null : "d20" + (hit >= 0 ? "+" : "") + hit,
+    hitBonus: attack.save || auto ? null : hit,
+    ...(auto ? { auto } : {}),
     mode,
     damage: crit ? critExpression(base, extraCritDice) : base
   };
 }
+
+// Which options go with which attack: melee-only ones (Raging) not with a
+// thrown or ranged attack, and a charged shot only with the bow.
+export const optionFits = (option, attack) => !(option.melee && attack.ranged) && (!option.attacks || option.attacks.includes(attack.name));
+// An attack whose damage steps down on the first turn of a fight (Heavy
+// Weapon: 1d12+8, then 1d10+6, then 1d8+4): that turn's Attack action has as
+// many swings as steps, and the next damage goes by the hits already landed.
+export function liveAttack(attack, { round = 0, landed = 0 } = {}) {
+  if (!attack.steps) return attack;
+  return round === 1 ? { ...attack, perAction: attack.steps.length, damage: attack.steps[landed] ?? attack.steps[0], firstTurn: true } : { ...attack, damage: attack.steps[0] };
+}
+// An option with a wait (a charged shot, every other turn): the round it's
+// ready again, or 0 when it is now. used: { fight, round } of its last use.
+export const optionReadyAt = (option, used, combat) => option.every && used && used.fight === fightTag(combat) && (combat?.round ?? 1) < used.round + option.every
+  ? used.round + option.every : 0;
+// An option that lasts a number of the character's turns (Berserk: this turn
+// and the next): still on? started: { fight, round }.
+export const optionRunning = (option, started, combat) => Boolean(option.turns && started && started.fight === fightTag(combat)
+  && (combat?.round ?? 1) < started.round + option.turns);
+// One damage roll shared evenly over several targets (Volley of Arrows).
+export const splitDamage = (total, targets) => Math.floor(total / Math.max(1, targets));
 
 // ── Death saves (5e): d20, 10+ succeeds; a 1 counts as two failures; a 20
 // brings the character back with 1 HP. Three successes: stable. Three
@@ -756,6 +786,17 @@ const proficiencyOf = sheet => Number.parseInt(Object.fromEntries(sheet?.combat 
 export function attackBreakdown(attack, sheet, options = []) {
   const mod = abilityMods(sheet).find(entry => entry.ability === attack.ability)?.mod ?? 0;
   const parts = attack.ability ? [[attack.ability, mod]] : [];
+  // The DM's own numbers aren't built from the ability scores: shown as set.
+  if (attack.dmSet && !attack.save) {
+    const extra = options.filter(option => option.hit);
+    const auto = attack.auto || options.some(option => option.auto);
+    const total = (attack.hit ?? 0) + extra.reduce((sum, option) => sum + option.hit, 0);
+    return {
+      hit: auto ? "always hits, no d20" : "d20 " + signed(attack.hit) + extra.map(option => " + " + option.name + " " + signed(option.hit)).join("") + (extra.length ? " = " + signed(total) : "") + " (set by the DM)",
+      dc: null,
+      damage: [attack.damage, ...options.filter(option => option.damage).map(option => option.name.replace(/ \(.*\)$/, "") + " " + option.damage)].join(" + ")
+    };
+  }
   if (attack.save) {
     return {
       hit: null,
@@ -3327,6 +3368,9 @@ export function parseSquare(text) {
 // An enemy that fights from afar: its usual attack is a bow, a thrown
 // weapon, a ray or a spell (it keeps its distance instead of closing in).
 const RANGED = /(bow|sling|dart|javelin|rock|shot|\bray|bolt|blast|spit|hurl|throw|missile|beam|spell|eldritch)/i;
+// Whether an attack from an enemy beside its target is a melee one: a bow is
+// still a bow up close, while a javelin in hand is a stab.
+export const meleeAttack = label => /javelin/i.test(String(label ?? "")) || !RANGED.test(String(label ?? ""));
 export function enemyRanged(enemy) {
   const first = enemyRoutine(enemy)[0]?.[0];
   if (!first) return false;
@@ -3664,7 +3708,7 @@ export function sheetWithNumbers(base, numbers) {
   const bump = value => (Number.parseInt(value, 10) + delta >= 0 ? "+" : "") + (Number.parseInt(value, 10) + delta);
   return {
     ...base,
-    attacks: (base.attacks ?? []).map(attack => ({ ...attack,
+    attacks: (base.attacks ?? []).map(attack => attack.dmSet ? attack : ({ ...attack,
       ...(Number.isFinite(attack.hit) ? { hit: attack.hit + delta } : {}),
       ...(Number.isFinite(attack.dc) ? { dc: attack.dc + delta } : {}) })),
     combat: (base.combat ?? []).map(([label, value]) => label === "Proficiency" && delta ? [label, "+" + numbers.proficiency] : [label, value]),
@@ -3673,4 +3717,93 @@ export function sheetWithNumbers(base, numbers) {
     resources: (base.resources ?? []).map(resource => resource.slots && numbers.slots
       ? { ...resource, slots: Object.fromEntries(numbers.slots.map((count, i) => [i + 1, count]).filter(([, count]) => count > 0)) } : resource)
   };
+}
+
+// ── The DM's edits to a saved sheet, on the built-in sheet ──
+// "Edit character sheets" changes a character's text (role and abilities).
+// The Attack card, the healing buttons, the AC and the quick numbers come
+// from the built-in sheet, so an edit there used to change what a player
+// read and not what the app rolled. These put the edited numbers on top.
+
+// One way to write a line, however it was typed on a phone: "Combat | Volley
+// of Arrows -- +6 to hit" reads as "combat | Volley of Arrows — +6 to hit",
+// which every reader of a sheet (names, rules, suggestions, loot) expects.
+export function tidyMoves(moves) {
+  return String(moves ?? "").split("\n").map(line => {
+    const bar = line.indexOf("|");
+    const tag = bar < 0 ? "" : line.slice(0, bar).trim();
+    const known = /^(combat|danger|aid|explore|social|any|check)$/i.test(tag);
+    const body = known ? line.slice(bar + 1).trim() : line;
+    const dash = body.indexOf(" — ");
+    const typed = body.match(/\s*--+\s*/);
+    const fixed = typed && typed.index > 0 && (dash < 0 || typed.index < dash)
+      ? body.slice(0, typed.index) + " — " + body.slice(typed.index + typed[0].length) : body;
+    return known ? tag.toLowerCase() + " | " + fixed : fixed;
+  }).join("\n");
+}
+export const tidyParty = party => Array.isArray(party) ? party.map(member => ({ ...member, moves: tidyMoves(member?.moves) })) : party;
+
+const roleAc = role => Number(String(role ?? "").match(/\bAC (\d+)\b/)?.[1]) || null;
+const lineKey = name => String(name).toLowerCase().replace(/[‘’ʼ]/g, "'").replace(/^fighting style:\s*/, "").replace(/\s*\(.*?\)/g, "").trim();
+// The numbers on the line that names an ability: every "+7 to hit" and every
+// damage or healing roll, in order.
+function lineNumbers(moves, name) {
+  for (const line of tidyMoves(moves).split("\n")) {
+    if (/^check\s*\|/i.test(line)) continue;
+    const [list, ...rest] = line.slice(line.indexOf("|") + 1).split(" — ");
+    if (!rest.length || !list.split(/,\s*/).some(entry => lineKey(entry) === lineKey(name))) continue;
+    const text = rest.join(" — ").replace(/−/g, "-");
+    return { hits: [...text.matchAll(/([+-]\d+) to hit/g)].map(match => Number(match[1])),
+      dice: [...text.matchAll(/\b\d*d\d+(?:\s?[+-]\s?\d+(?!d))?/g)].map(match => match[0].replace(/\s/g, "")) };
+  }
+  return null;
+}
+// base: the built-in sheet (with any level-up numbers). shipped: the same
+// character as the app ships them ({ role, moves }). member: as saved at the
+// table. Only a number the DM changed from the shipped text is applied, so a
+// sheet nobody edited, or one a level-up raised, stays as it was.
+export function sheetWithEdits(base, shipped, member) {
+  if (!base || !shipped || !member) return base;
+  const edited = (name, at, field) => {
+    const before = lineNumbers(shipped.moves, name)?.[field]?.[at];
+    const now = lineNumbers(member.moves, name)?.[field]?.[at];
+    return now !== undefined && now !== before ? { before, now } : null;
+  };
+  const relabel = new Map(); // quick numbers that repeat an attack's: old → new
+  const attacks = (base.attacks ?? []).map((attack, order) => {
+    if (attack.save) return attack;
+    const line = attack.line ?? attack.name;
+    const at = attack.pick ?? 0;
+    const hit = Number.isFinite(attack.hit) ? edited(line, at, "hits") : null;
+    const first = attack.steps?.[0] ?? attack.damage;
+    const shippedDice = lineNumbers(shipped.moves, line)?.dice ?? [];
+    // The line's roll has to be this attack's damage to begin with: a spell's
+    // "4d6 fire" and a feature's extra die are left alone.
+    const damage = shippedDice[at] === first ? edited(line, at, "dice") : null;
+    const steps = attack.steps?.map((step, index) => shippedDice[index] === step ? edited(line, index, "dice")?.now ?? step : step);
+    const next = { ...attack, ...(hit && hit.now !== attack.hit ? { hit: hit.now, dmSet: true } : {}), ...(damage ? { damage: damage.now, dmSet: true } : {}), ...(steps ? { steps } : {}) };
+    if (next.hit !== attack.hit) relabel.set(attack.name, [signed(attack.hit), signed(next.hit)]);
+    if (order === 0 && next.damage !== attack.damage) relabel.set("Damage", [attack.damage, next.damage]);
+    return next;
+  });
+  const heals = base.heals?.map(entry => {
+    const heal = lineNumbers(shipped.moves, entry.name)?.dice?.[0] === entry.heal ? edited(entry.name, 0, "dice") : null;
+    return heal ? { ...entry, heal: heal.now } : entry;
+  });
+  const ac = roleAc(member.role);
+  const newAc = ac && ac !== roleAc(shipped.role) ? String(ac) : null;
+  return {
+    ...base,
+    attacks,
+    ...(heals ? { heals } : {}),
+    combat: (base.combat ?? []).map(([label, value]) => newAc && label === "AC" ? [label, newAc] : [label, value]),
+    rolls: (base.rolls ?? []).map(([label, value]) => newAc && label === "AC" ? [label, newAc]
+      : relabel.get(label)?.[0] === value ? [label, relabel.get(label)[1]] : [label, value])
+  };
+}
+// The AC the DM just gave a character on the sheet form, or null when the
+// role line's AC didn't change: the number saved with their HP follows it.
+export function editedAc(before, after) {
+  const now = roleAc(after?.role);
+  return now && now !== roleAc(before?.role) ? now : null;
 }

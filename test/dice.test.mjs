@@ -153,7 +153,7 @@ test("combat stats come from the sheet, with a confirmed AC on top", async () =>
   assert.equal(pick(wizard, "Passive Perc.").value, "18");
   assert.equal(pick(wizard, "Spell DC").value, "16");
   const dumDum = combatStats(sheets["Dum Dum"]);
-  assert.equal(pick(dumDum, "AC").value, "20");
+  assert.equal(pick(dumDum, "AC").value, "18");
   assert.equal(pick(dumDum, "AC").unconfirmed, false);
   // An unsure sheet AC is still flagged until the DM sets it.
   assert.equal(pick(combatStats({ combat: [["AC", "20 plate, or 18 half plate"]] }), "AC").unconfirmed, true);
@@ -214,7 +214,7 @@ test("character attacks: options, crits, Brutal Critical, and the report line", 
 
   for (const sheet of Object.values(sheets)) {
     for (const attack of sheet.attacks) {
-      assert.ok(attack.hit !== undefined || (attack.save && attack.dc), sheet.title + " " + attack.name);
+      assert.ok(attack.hit !== undefined || attack.auto || (attack.save && attack.dc), sheet.title + " " + attack.name);
       assert.ok(buildAttack(attack, sheet.attackOptions, { crit: true }).damage.match(/^\d+d\d+/), attack.name);
     }
   }
@@ -236,18 +236,19 @@ test("attacks show their ability modifier, and the math adds up", async () => {
   assert.equal(greataxe.hit, "d20 + STR +4 + Prof +4 = +8");
   assert.equal(greataxe.damage, "1d12 + STR +4 + Raging +3");
   const arcturus = sheets.Arcturus;
-  assert.equal(attackBreakdown(arcturus.attacks[0], arcturus).hit, "d20 + DEX +5 + Prof +4 + Archery +2 = +11");
+  assert.equal(attackBreakdown(arcturus.attacks[0], arcturus).hit, "d20 +7 (set by the DM)");
   const wizard = sheets["The White Wizard"];
   assert.equal(attackBreakdown(wizard.attacks.find(attack => attack.name === "Fireball"), wizard).dc, "DC 16 = 8 + WIS +4 + Prof +4");
   const dumDum = sheets["Dum Dum"];
-  assert.equal(attackBreakdown(dumDum.attacks[0], dumDum).damage, "1d8 + STR +4 + Dueling +2");
+  assert.equal(attackBreakdown(dumDum.attacks[0], dumDum, dumDum.attackOptions).damage, "1d12+8 + Berserk +4");
   // Every attack's listed bonus matches ability + proficiency + bonuses, and
-  // weapon damage includes the ability modifier.
+  // weapon damage includes the ability modifier (the DM's own numbers aside).
   for (const sheet of Object.values(sheets)) {
     const prof = Number.parseInt(Object.fromEntries(sheet.combat).Proficiency, 10);
     for (const attack of sheet.attacks) {
       const mod = abilityMods(sheet).find(entry => entry.ability === attack.ability)?.mod;
       assert.ok(Number.isFinite(mod), attack.name + " has an ability");
+      if (attack.dmSet) continue;
       if (attack.save) assert.equal(attack.dc, 8 + mod + prof, attack.name + " DC");
       else assert.equal(attack.hit, mod + prof + (attack.bonus ?? []).reduce((sum, [, value]) => sum + value, 0), attack.name + " to hit");
       const flat = mod + (attack.damageBonus ?? []).reduce((sum, [, value]) => sum + value, 0);
@@ -378,7 +379,7 @@ test("an unconfirmed AC is a range: rolls inside it are the DM's call", async ()
   assert.equal(attackOutcome({ total: 17 }, range), "miss");
   // The DM's number on the Party HP card settles it.
   assert.equal(attackOutcome({ total: 19 }, acRange(unsure, { hp: 1, max: 9, ac: 18 })), "hit");
-  assert.deepEqual(acRange(sheets["Dum Dum"], null).text, "20");
+  assert.deepEqual(acRange(sheets["Dum Dum"], null).text, "18");
   assert.deepEqual(acRange(sheets.Arcturus, null).text, "17");
   const logan = acRange(sheets["Logan Ninefingers"], null);
   assert.deepEqual([logan.low, logan.high, logan.unconfirmed, logan.text], [16, 16, false, "16"]);
@@ -434,7 +435,7 @@ test("Roan's Shadow Energy gates his shadow moves, Death Mark at 2", async () =>
   assert.ok(names({ "Death Mark": 1 }).includes("Death Mark"), "used this rest");
 });
 
-test("Primeval Awareness waits for a spell slot like a spell does", async () => {
+test("Primal Awareness waits for a spell slot like a spell does", async () => {
   const { spentAbilities, spendResource, slotKey } = await import("../src/encounter.js");
   const { party, sheets } = await import("../src/campaign.js");
   const arcturus = party.find(member => member.name === "Arcturus");
@@ -442,8 +443,8 @@ test("Primeval Awareness waits for a spell slot like a spell does", async () => 
   let state = {};
   for (const level of [1, 2, 3]) state = spendResource(sheet, state, slotKey(level), 9);
   const names = spentAbilities(arcturus, sheet, state).map(line => line.split(":")[0]);
-  assert.ok(names.includes("Primeval Awareness"), "no slots: no Primeval Awareness");
-  assert.ok(!spentAbilities(arcturus, sheet, {}).some(line => line.startsWith("Primeval Awareness")));
+  assert.ok(names.includes("Primal Awareness"), "no slots: no Primal Awareness");
+  assert.ok(!spentAbilities(arcturus, sheet, {}).some(line => line.startsWith("Primal Awareness")));
 });
 
 test("a second d20 for advantage or disadvantage keeps the right roll", () => {

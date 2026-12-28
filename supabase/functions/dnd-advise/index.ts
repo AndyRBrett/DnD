@@ -10,7 +10,7 @@ import { storyReady, newestActionId, tableText, turnPosts, tauntPost, lootPlan, 
   saveAnswer, saveAskText, narrationDue, roundDue, alreadyRan, conditionLine, turnEndCursor,
   lairTurn, lairDamage, phaseStep, fightUsed, shieldFromUsed, reactionSpent, usedAsk, reactionsDue, usedSettle, reactionWaitText,
   lairDueUsed, legendaryDueUsed, fightLayout, enemyMove, turnMapPlan, mapPiecesOf, mapZones, enemyFlee, coverOn, strikeFrom, strikesFromAfar, noStrikeLine, withSight, sightEdge, seesFrom, FIGHT_OVER } from "./autopilot.js";
-import { enemyTurnCheck, fightTurnNow, freshFight, zoneFromMap, withZone, zoneOf, cleanMap, cleanTerrain, OPPORTUNITY, enemyOut, cleanSky } from "./encounter.js";
+import { enemyTurnCheck, fightTurnNow, freshFight, zoneFromMap, withZone, zoneOf, cleanMap, cleanTerrain, OPPORTUNITY, enemyOut, cleanSky, tidyMoves, tidyParty } from "./encounter.js";
 import { RULES } from "./rules-version.js";
 import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish, MERCHANT_MODE, merchantRequest, readMerchant, NPC_MODE, NPC_PROMPT_CHARS, npcRequest, readNpc, readRiddle, readBallad, SIDE_QUEST_MODE, SIDE_QUEST_STEPS, sideQuestWeek, sideQuestNext, sideQuestPrompt, sideQuestRequest, readSideQuest } from "./advice.js";
 
@@ -112,7 +112,7 @@ Deno.serve(async req => {
     const story = await loadStory(code);
     const recap = await currentRecap(code, story);
     const advice = await readAdvice(await fetch(CLAUDE_URL, {
-      ...claudeRequest(ANTHROPIC_API_KEY, plan.character, story.scenes.length ? story.scenes : plan.scenes, story.history, story.actions.length ? story.actions : plan.actions ?? [], "", "", recap),
+      ...claudeRequest(ANTHROPIC_API_KEY, { ...plan.character, moves: tidyMoves(plan.character?.moves) }, story.scenes.length ? story.scenes : plan.scenes, story.history, story.actions.length ? story.actions : plan.actions ?? [], "", "", recap),
       signal: AbortSignal.timeout(60000)
     }), tokens.onUsage);
     await fetch(SUPABASE_URL + "/rest/v1/dnd_advice", {
@@ -223,6 +223,7 @@ async function answerQuestion(req: Request, reply: (body: unknown, status?: numb
     body: JSON.stringify({ p_code: code })
   });
   const room = await roomResponse.json().catch(() => ({}));
+  if (room.party) room.party = tidyParty(room.party);
   if (!roomResponse.ok) return reply({ error: room.message ?? "Could not reach the room." }, roomResponse.status);
   const sheet = room.party?.[character] ? { ...room.party[character], spent } : null;
   const uid = tokenSubject(req);
@@ -278,6 +279,7 @@ async function answerSideQuest(req: Request, reply: (body: unknown, status?: num
     body: JSON.stringify({ p_code: code })
   });
   const room = await roomResponse.json().catch(() => ({}));
+  if (room.party) room.party = tidyParty(room.party);
   if (!roomResponse.ok) return reply({ error: room.message ?? "Could not reach the room." }, roomResponse.status);
   const member = room.party?.[character];
   const uid = tokenSubject(req);
@@ -405,6 +407,7 @@ async function answerDm(req: Request, reply: (body: unknown, status?: number) =>
     mode === "run" ? countUsage("code=eq." + code + "&character_index=eq." + AI_DM) : Promise.resolve(0)
   ]);
   const room = await roomResponse.json().catch(() => ({}));
+  if (room.party) room.party = tidyParty(room.party);
   if (!roomResponse.ok) return reply({ error: room.message ?? "Could not reach the room." }, roomResponse.status);
   const uid = tokenSubject(req);
   if (!room.isHost || !/^[0-9a-f-]{36}$/.test(uid)) return reply({ error: "Only the DM can ask this." }, 403);
@@ -514,7 +517,11 @@ const rpcService = async (fn: string, args: Record<string, unknown> = {}) => {
   if (!response.ok) throw new Error((body && (body as { message?: string }).message) || fn + " failed (" + response.status + ")");
   return body;
 };
-const asHost = (code: string, fn: string, args: Record<string, unknown> = {}) => rpcService("dnd_ap_call", { p_code: code, p_fn: fn, p_args: args });
+const asHost = async (code: string, fn: string, args: Record<string, unknown> = {}) => {
+  const answer = await rpcService("dnd_ap_call", { p_code: code, p_fn: fn, p_args: args });
+  // Sheets as the DM typed them, read the way every screen reads them.
+  return fn === "room" && (answer as Record<string, unknown> | null)?.party ? { ...(answer as Record<string, unknown>), party: tidyParty((answer as Record<string, unknown>).party) } : answer;
+};
 
 async function autopilotSweep(req: Request, reply: (body: unknown, status?: number) => Response) {
   const ok = await rpcService("dnd_ap_key_ok", { p_key: req.headers.get("x-dnd-autopilot") ?? "" }).catch(() => false);

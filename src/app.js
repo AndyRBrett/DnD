@@ -17,12 +17,16 @@ import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { lineOfSight, sheetNames, MAP_PLACES, LIGHTS, cleanLights, litTokens, lightOn, sightFn, sightLabel, sightNotes, templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, hitMark, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, mapLines, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hazardAt, hazardIcon, coverWord, enemyOut, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER, campScene, parseCampScene, campBreakScene, campNow, campLines, campPost, campShown, campExtra, campGold, campGoods, campPrice, campRumors, campDeed, rumorGrade, RUMOR_WORDS, trainedSkills, trainingUse, trainingSpender, CAMP_ASKS, CAMP_BUY_MAX, CAMP_EVENINGS, CAMP_BREAK } from "./encounter.js";
+import { optionFits, meleeAttack, liveAttack, optionReadyAt, optionRunning, splitDamage, sheetWithEdits, tidyMoves, editedAc, tidyParty, COUNTER_DIE, COUNTER_NEEDS, lineOfSight, sheetNames, MAP_PLACES, LIGHTS, cleanLights, litTokens, lightOn, sightFn, sightLabel, sightNotes, templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, hitMark, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, mapLines, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hazardAt, hazardIcon, coverWord, enemyOut, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER, campScene, parseCampScene, campBreakScene, campNow, campLines, campPost, campShown, campExtra, campGold, campGoods, campPrice, campRumors, campDeed, rumorGrade, RUMOR_WORDS, trainedSkills, trainingUse, trainingSpender, CAMP_ASKS, CAMP_BUY_MAX, CAMP_EVENINGS, CAMP_BREAK } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
 const HIDDEN_OPTION = { name: "Hidden or unseen", mode: "advantage", lasts: "attack", hidden: true,
   note: "Attacking from hiding, unseen, or Invisible: advantage. The attack gives your position away." };
+// Sheets as the DM typed them ("Combat | Counter -- …") read the same way
+// everywhere: names, rules, suggestions, loot and the Attack card.
+const readRoom = backend.room;
+backend.room = async code => { const room = await readRoom(code); return room?.party ? { ...room, party: tidyParty(room.party) } : room; };
 for (const sheet of Object.values(sheets)) {
   if (sheet?.attacks?.length && !(sheet.attackOptions ?? []).some(option => option.hidden)) sheet.attackOptions = [...(sheet.attackOptions ?? []), HIDDEN_OPTION];
 }
@@ -876,10 +880,13 @@ function applyRoom(fresh, options) {
 // saved sheet carries (proficiency, spell slots) put on top of them, so the
 // Combat tab rolls the new bonuses and offers the new slots on every phone.
 const baseSheets = structuredClone(sheets);
+const shippedSheet = name => [...starterParty, ...heroes].find(member => member.name === name);
 function applySheetNumbers(party) {
   for (const member of party) {
     if (!baseSheets[member.name]) continue;
-    sheets[member.name] = sheetWithNumbers(baseSheets[member.name], readNumbers(member.moves));
+    // Then the numbers the DM edited on the saved sheet, so the Attack card
+    // rolls what "Edit character sheets" says.
+    sheets[member.name] = sheetWithEdits(sheetWithNumbers(baseSheets[member.name], readNumbers(member.moves)), shippedSheet(member.name), member);
   }
 }
 // What the story last showed (its updates and posts). A refresh draws the
@@ -1317,7 +1324,7 @@ $("party-form").onsubmit = async event => {
     // Every character on the form (one to eight), not a fixed five.
     const count = [...data.keys()].filter(key => /^name\d+$/.test(key)).length;
     const party = Array.from({length: count}, (_, index) => Object.fromEntries(
-      ["name", "role", "moves"].map(key => [key, data.get(key + index)])
+      ["name", "role", "moves"].map(key => [key, key === "moves" ? tidyMoves(data.get(key + index)) : data.get(key + index)])
     ));
     // The full sheet, HP, and resources all follow the name: say so before a
     // rename quietly drops them.
@@ -1325,7 +1332,11 @@ $("party-form").onsubmit = async event => {
       .filter(([before, after]) => before && after && before !== after && (sheets[before] || hpRecord(state.party.findIndex(character => character.name === before)) || state.resources?.[before]));
     if (renamed.length && !window.confirm(renamed.map(([before, after]) => before + " → " + after).join("\n")
       + "\n\nThe full sheet, HP, and spell slots are kept by name, so a renamed character starts without them (rename back to get them again). Save anyway?")) return;
+    // The AC saved with a character's HP wins over their sheet's, so a new AC
+    // on the role line goes there too.
+    const armored = party.map((entry, index) => ({ index, ac: String(entry.name ?? "").trim() === state.party[index]?.name && hpRecord(index)?.ac ? editedAc(state.party[index], entry) : null })).filter(({ ac }) => ac);
     await backend.saveParty(room, party);
+    for (const { index, ac } of armored) if (hpRecord(index).ac !== ac) await saveHp(index, { ...hpRecord(index), ac }, $("notice"));
     $("notice").textContent = "Character sheets updated.";
     await sync();
   } catch (error) {
@@ -3586,13 +3597,13 @@ function drawTurnGuide() {
     text = per && made < cap
       ? "You get " + (cap - made) + " more attack" + (cap - made === 1 ? "" : "s") + ": tap Next attack on the card. Or end your turn."
       : attacksSpent(me) ? "That's your attacks for this turn. End your turn so the next player goes."
-      : actionSpent(me) ? "Your action is used. You still have a bonus action (" + bonusAttacksLeft(me).join(" or ") + "), or end your turn."
+      : actionSpent(me) ? "Your action is used. You still have a bonus action (" + [...bonusAttacksLeft(me), ...moreSwings(me)].join(" or ") + "), or end your turn."
       : "Done? End your turn so the next player goes.";
     $("combat-end-turn").classList.add("is-next");
   } else if (attackFlow.step === "ready" && actionSpent(me)) {
     // Back on a fresh Attack card with the action already used.
     step = 3;
-    const bonus = bonusAttacksLeft(me);
+    const bonus = [...bonusAttacksLeft(me), ...moreSwings(me)];
     text = "You've used your action this turn. " + (bonus.length ? "You still have a bonus action (" + bonus.join(" or ") + "), or e" : "E") + "nd your turn so the next player goes.";
     $("combat-end-turn").classList.add("is-next");
   } else {
@@ -3604,8 +3615,8 @@ function drawTurnGuide() {
     // Name the options on the card, so Reckless or a maneuver isn't missed.
     const sheet = sheets[partyName(me)];
     const current = attacksFor(me)[attackFlow.index];
-    const offered = attackFlow.step === "ready" && current && !current.save
-      ? (sheet?.attackOptions ?? []).filter(option => !(option.melee && current.ranged) && !option.rage) : [];
+    const offered = attackFlow.step === "ready" && current && !current.save && !current.auto
+      ? (sheet?.attackOptions ?? []).filter(option => optionFits(option, current) && !option.rage && !(option.needsBloodied && !attackFlow.options.has(option.name) && !isBloodied(me))) : [];
     const on = offered.filter(option => attackFlow.options.has(option.name)).map(option => baseName(option.name));
     const off = offered.filter(option => !attackFlow.options.has(option.name)).map(option => option.name);
     text = middle + (off.length ? " Options on the card: " + off.join(", ") + "." : "") + (on.length ? " On: " + on.join(", ") + "." : "");
@@ -3746,7 +3757,8 @@ function checkReactionAsks(fresh) {
   reactionAsk = ask;
   opportunityTarget = null;
   $("oa-text").textContent = "⚡ " + ask.source + " hits you (" + ask.total + " vs AC " + ask.ac + "). "
-    + (ask.name === "Shield" ? "Cast Shield? +5 AC makes it miss (your reaction and a 1st-level slot)." : "Use Uncanny Dodge? Half damage (your reaction).");
+    + (ask.name === "Shield" ? "Cast Shield? +5 AC makes it miss (your reaction and a 1st-level slot)."
+      : ask.name === "Counter" ? "Counter? Roll " + COUNTER_DIE + ": " + COUNTER_NEEDS + " or higher negates it (your reaction)." : "Use Uncanny Dodge? Half damage (your reaction).");
   $("oa-go").textContent = "Use " + ask.name;
   $("oa-skip").textContent = "Take the hit";
   $("oa-prompt").hidden = false;
@@ -3783,6 +3795,17 @@ $("oa-go").onclick = () => {
     reactionAsk = null;
     $("oa-prompt").hidden = true;
     setReaction(me, true);
+    if (ask.name === "Counter") {
+      // The roll decides: high enough and the hit is negated, else it lands.
+      openDice(COUNTER_DIE, "Counter (" + COUNTER_NEEDS + "+ negates the hit)", total => {
+        dice.onResult = null;
+        const worked = total >= COUNTER_NEEDS;
+        tellTable(me, worked ? reactionUsedText("Counter", ask.id) : reactionDeclinedText(ask.id, "Counter rolled " + total));
+        $("notice").textContent = worked ? "⚡ Counter: " + total + ". The hit is negated!" : "⚡ Counter: " + total + ", not enough. The hit lands.";
+        setTimeout(closeDice, 1200);
+      });
+      return;
+    }
     tellTable(me, reactionUsedText(ask.name, ask.id));
     $("notice").textContent = ask.name === "Shield" ? "🛡️ Shield: +5 AC until your next turn. Mark a 1st-level slot as used on your Sheet." : "⚡ Uncanny Dodge: the damage is halved.";
     return;
@@ -8549,7 +8572,8 @@ const customKey = index => "dnd-custom-attacks:" + (isPractice() ? room : "campa
 const customAttacks = index => readJson(customKey(index), []).filter(entry =>
   entry && typeof entry.name === "string" && Number.isInteger(entry.hit) && parseDice(String(entry.damage ?? "")))
   .map(entry => ({ ...entry, custom: true }));
-const attacksFor = index => [...(sheets[partyName(index)]?.attacks ?? []), ...customAttacks(index)];
+// Heavy Weapon's swings and damage follow the turn (liveAttack).
+const attacksFor = index => [...(sheets[partyName(index)]?.attacks ?? []).map(attack => liveAttack(attack, { round: state?.combat?.round ?? 0, landed: landedThisTurn(index, attack.name) })), ...customAttacks(index)];
 $("attack-custom-form").onsubmit = event => {
   event.preventDefault();
   const me = Number($("character").value);
@@ -8631,7 +8655,7 @@ function resetAttack(keepChoice = true) {
     const line = state.actions.find(action => Number(action.id) > after && String(action.text).startsWith(text));
     if (line) storage.set(RESUMED_KEY(), JSON.stringify([...readJson(RESUMED_KEY(), []), line.id].slice(-100)));
   }
-  Object.assign(attackFlow, { step: "ready", toHit: null, crit: false, damage: null, sent: [], spent: false, spentManeuver: false, notes: [], choice: {}, second: false, missTold: false, missText: "", area: new Set(), areaSeeded: false, ask: null, rolledAt: null });
+  Object.assign(attackFlow, { step: "ready", toHit: null, crit: false, damage: null, sent: [], spent: false, spentManeuver: false, notes: [], choice: {}, second: false, missTold: false, missText: "", area: new Set(), areaSeeded: false, ask: null, rolledAt: null, shared: null });
   if (!keepChoice) Object.assign(attackFlow, { index: 0, level: null, options: new Set() });
 }
 // The options each character has on (Great Weapon Master, Reckless, Hunter's
@@ -8655,12 +8679,20 @@ function attackOptionsState(index, sheet, combat) {
     const option = byName[name];
     if (!option || option.lasts === "attack" && !attackFlow.options.has(name)) return false;
     if (option.lasts === "turn" && turnOver) return false;
+    if (option.turns && !optionRunning(option, saved.started?.[name], combat)) return false;
     return !option.cast || cast.includes(name);
   });
-  const next = { names, cast, turn: myTurn ? combat.round : turnOver ? null : saved.turn ?? null };
+  const next = { ...(saved.started ? { started: saved.started } : {}), ...(saved.last ? { last: saved.last } : {}), names, cast, turn: myTurn ? combat.round : turnOver ? null : saved.turn ?? null };
   if (JSON.stringify(next) !== JSON.stringify(saved)) storage.set(attackOptionsKey(index), JSON.stringify(next));
   return next;
 }
+// When this character's option was last used (a charged shot) or started
+// (Berserk), kept with their other choices: { fight, round }.
+function markOption(index, field, name) {
+  const saved = readJson(attackOptionsKey(index), {});
+  storage.set(attackOptionsKey(index), JSON.stringify({ ...saved, [field]: { ...saved[field], [name]: { fight: fightTag(state?.combat), round: state?.combat?.round ?? 1 } } }));
+}
+const isBloodied = index => { const record = hpRecord(index); return Boolean(record) && record.hp > 0 && record.hp <= record.max / 2; };
 function setDiceMode(mode) {
   dice.mode = mode;
   for (const button of $("dice-mode").children) button.classList.toggle("is-active", button.dataset.mode === mode);
@@ -8739,7 +8771,21 @@ const featuresThisTurn = index => { const entry = usedFeatures.get(index); retur
 // Action Surge this turn: each one adds a whole Attack action.
 const surges = turnMemory("surges"); // character index → { turn, count }
 const surgesThisTurn = index => { const entry = surges.get(index); return entry && entry.turn === turnTag() ? entry.count : 0; };
-const attackCap = (index, per) => per * (1 + surgesThisTurn(index));
+// Attacks added on top of the Attack action by a bonus action (Dum Dum's
+// Extra Attack and Action Surge): they don't add an action, only swings.
+const extraSwings = turnMemory("swings"); // character index → { turn, count, from }
+const swingsThisTurn = index => { const entry = extraSwings.get(index); return entry && entry.turn === turnTag() ? entry.count : 0; };
+const attackCap = (index, per) => per * (1 + surgesThisTurn(index)) + swingsThisTurn(index);
+// Hits landed this turn with an attack whose damage steps down (Heavy Weapon).
+const landedHits = turnMemory("landed"); // character index → { turn, names }
+const landedThisTurn = (index, name) => { const entry = landedHits.get(index); return entry && entry.turn === turnTag() ? entry.names.filter(other => other === name).length : 0; };
+// The bonus actions that buy more swings and can still be used this turn.
+function moreSwings(index) {
+  const sheet = sheets[partyName(index)];
+  if (!turnsRunning() || usesThisTurn(index).bonus >= 1) return [];
+  return [...(sheet?.extraAttack && attacksThisTurn(index) ? [sheet.extraAttack.name] : []),
+    ...(sheet?.resources ?? []).filter(resource => resource.surge && resource.adds && resourceLeft(sheet, readRes(index), resource.name) >= 1 && !(resource.notBloodied && isBloodied(index))).map(resource => resource.name)];
+}
 function attacksThisTurn(index) {
   const entry = attacksMade.get(index);
   return entry && entry.turn === turnTag() ? entry.count : 0;
@@ -8768,7 +8814,7 @@ function markUsedOnce(index, attack) {
     if (uses.bonus < 1) Object.assign(uses, { bonus: 1, lastBonus: attack.name });
   } else if (attack.perAction) {
     // Called after countAttack: this swing is in attacksThisTurn already.
-    const actions = Math.ceil(attacksThisTurn(index) / attack.perAction);
+    const actions = Math.ceil(Math.min(attacksThisTurn(index), attack.perAction * (1 + surgesThisTurn(index)) + (swingsThisTurn(index) ? 0 : Infinity)) / attack.perAction);
     if (actions > uses.attackActions) Object.assign(uses, { attackActions: actions, last: "the Attack action" });
   } else if (isBonusAction(attack)) {
     Object.assign(uses, { bonus: uses.bonus + 1, lastBonus: attack.name, bonusSpell: uses.bonusSpell || (castsSpell(index, attack) ? attack.name : "") });
@@ -8806,9 +8852,11 @@ function markTurnUse(index, name, kind, leveled = false) {
 function actionSpent(index) {
   if (!turnsRunning() || state?.combat?.turn !== "pc:" + index) return false;
   const uses = usesThisTurn(index);
-  const per = attacksFor(index).find(attack => attack.perAction)?.perAction ?? 0;
   const made = attacksThisTurn(index);
-  if (per && made % per !== 0) return false; // swings left in this Attack action
+  // The weapon in hand counts: Dum Dum swings a heavy weapon once, or two
+  // one-handed ones twice.
+  const per = (made ? attacksMade.get(index)?.per : 0) || attacksFor(index).find(attack => attack.perAction)?.perAction || 0;
+  if (per && !swingsThisTurn(index) && made % per !== 0) return false; // swings left in this Attack action
   if (per && made && made < attackCap(index, per)) return false; // Action Surge swings
   return actionsUsed(uses) >= 1 + surgesThisTurn(index);
 }
@@ -8825,7 +8873,7 @@ function bonusAttacksLeft(index) {
     && (!attack.whileRaging || res.raging)
     && !(usesThisTurn(index).actionSpell && castsSpell(index, attack))).map(attack => attack.name);
 }
-const attacksSpent = index => actionSpent(index) && !bonusAttacksLeft(index).length;
+const attacksSpent = index => actionSpent(index) && !bonusAttacksLeft(index).length && !moreSwings(index).length;
 // Why this attack would be one action (or bonus action) too many, or "".
 // A monk's bonus-action strike (bonusStrike names the feature that doubles
 // it): one a turn from Martial Arts, two once Flurry of Blows is used, and
@@ -8854,6 +8902,7 @@ function turnBlock(index, attack) {
   }
   // Swings left in an Attack action already started: the swing count on the card handles those.
   if (attack.perAction && attacksThisTurn(index) % attack.perAction !== 0) return "";
+  if (attack.perAction && swingsThisTurn(index) && attacksThisTurn(index) < attackCap(index, attack.perAction)) return "";
   if (actionsUsed(uses) < 1 + surgesThisTurn(index)) return "";
   // Only offer a bonus action when one is on the sheet and still unused.
   const bonusLeft = uses.bonus < 1 && attacksFor(index).some(isBonusAction);
@@ -8861,16 +8910,19 @@ function turnBlock(index, attack) {
   return "You've already used your action this turn (" + uses.last + "). Only one action a turn: "
     + (bonusLeft ? "pick a bonus action, or end your turn." : "end your turn.") + (hint ? " " + hint : "");
 }
-function countAttack(index) {
-  attacksMade.set(index, { turn: turnTag(), count: attacksThisTurn(index) + 1 });
+function countAttack(index, per) {
+  attacksMade.set(index, { turn: turnTag(), count: attacksThisTurn(index) + 1, per });
 }
 function attackCountText(index, attack) {
   const made = attacksThisTurn(index);
   const per = attack.perAction;
   const cap = attackCap(index, per);
-  if (!made) return "Your Attack action is " + per + " attacks (Extra Attack)." + (cap > per ? " Action Surge: " + cap + " this turn." : "");
-  if (made < cap) return "Attack " + (made + 1) + " of " + cap + (cap > per ? " this turn (Action Surge)." : " in this Attack action.");
-  return "That's " + made + " attacks this turn. Action Surge (or a first-turn Dread Ambusher shot) gives more.";
+  const why = swingsThisTurn(index) ? extraSwings.get(index).from : "Action Surge";
+  if (!made) return (attack.countNote ? attack.countNote : attack.firstTurn ? "First turn of the fight: " + per + " attacks. Damage by hit: " + attack.steps.join(", then ") + "."
+    : per === 1 ? "Your Attack action is one attack." : "Your Attack action is " + per + " attacks" + (sheets[partyName(index)]?.extraAttack ? "." : " (Extra Attack).")) + (cap > per ? " " + why + ": " + cap + " this turn." : "");
+  if (made < cap) return "Attack " + (made + 1) + " of " + cap + (cap > per ? " this turn (" + why + ")." : attack.countNote ? ": only at another target next to the first." : " in this Attack action.");
+  const more = moreSwings(index);
+  return "That's " + made + " attack" + (made === 1 ? "" : "s") + " this turn. " + (more.length ? more.join(" or ") + " (bonus action) gives more." : "Action Surge, if you have one, gives more.");
 }
 // ── This turn: the features a character uses on their turn (Rage, Action
 // Surge, Second Wind), one tap each on the Attack card, showing what's
@@ -8900,6 +8952,19 @@ function drawTurnFeatures(me, sheet, res) {
         startEffect(me, "Rage", false);
         drawAttack();
       }, !left));
+    } else if (resource.surge && resource.adds) {
+      // Dum Dum's Action Surge: a bonus action for more swings, not a second action.
+      if (swingsThisTurn(me) && extraSwings.get(me).from === resource.name) { items.push(chip("⚡ " + resource.name + ": +" + resource.adds + " attacks this turn")); continue; }
+      const bloodied = resource.notBloodied && isBloodied(me);
+      const bonusGone = turnsRunning() && usesThisTurn(me).bonus >= 1;
+      items.push(button("⚡ " + resource.name + (!left ? ": none left (short rest)" : bloodied ? ": not while Bloodied" : bonusGone ? ": bonus action used" : " · bonus action, " + resource.adds + " more attacks (" + left + " left)"), () => {
+        saveRes(me, spendResource(sheet, readRes(me), resource.name));
+        extraSwings.set(me, { turn: turnTag(), count: swingsThisTurn(me) + resource.adds, from: resource.name });
+        markTurnUse(me, resource.name, "bonus");
+        tellTable(me, "⚡ uses " + resource.name + ": " + resource.adds + " more attacks this turn");
+        drawHp();
+        drawAttack();
+      }, !left || bloodied || bonusGone));
     } else if (resource.surge) {
       const used = surgesThisTurn(me);
       if (used) items.push(chip("⚡ Action Surge: " + attackCap(me, attacksFor(me).find(attack => attack.perAction)?.perAction ?? 1) + " attacks this turn"));
@@ -8910,6 +8975,22 @@ function drawTurnFeatures(me, sheet, res) {
         drawHp();
         drawAttack();
       }, !left));
+    }
+  }
+  // Dum Dum's Extra Attack: a bonus action for the weapon's swings again, at
+  // a second target.
+  if (sheet.extraAttack) {
+    const { name, needs } = sheet.extraAttack;
+    const weapon = attacksFor(me)[attackFlow.index];
+    if (swingsThisTurn(me) && extraSwings.get(me).from === name) items.push(chip("⚔️ " + name + ": +" + swingsThisTurn(me) + " this turn"));
+    else if (weapon?.extraSwings) {
+      const bonusGone = turnsRunning() && usesThisTurn(me).bonus >= 1;
+      items.push(button("⚔️ " + name + (bonusGone ? ": bonus action used" : " · bonus action, " + weapon.extraSwings + " more with " + weapon.name + " (" + needs + ")"), () => {
+        extraSwings.set(me, { turn: turnTag(), count: swingsThisTurn(me) + weapon.extraSwings, from: name });
+        markTurnUse(me, name, "bonus");
+        tellTable(me, "✨ uses " + name + " (" + weapon.name + ")");
+        drawAttack();
+      }, bonusGone));
     }
   }
   // Features a resource pays for that aren't attacks (Roan's Living Shadow and
@@ -9027,6 +9108,7 @@ function drawAttack() {
   if (attackFlow.step === "ready") {
     for (const option of sheet.attackOptions ?? []) {
       if (option.spends && resourceLeft(sheet, res, option.spends) < 1) attackFlow.options.delete(option.name);
+      if (optionReadyAt(option, optionState.last?.[option.name], combat)) attackFlow.options.delete(option.name); // still charging
     }
   }
   const attack = baseAttack?.slot && attackFlow.level ? upcastAttack(baseAttack, attackFlow.level) : baseAttack;
@@ -9041,7 +9123,7 @@ function drawAttack() {
   $("attack-slots").textContent = slotLevels.length ? "Slots left: " + slotLevels.map(level => ORDINAL[level] + " " + resourceLeft(sheet, res, slotKey(level))).join(" · ") : "";
   $("attack-list").replaceChildren(...attacks.map((entry, index) => {
     const outOfSlots = Boolean(entry.slot) && !(entry.lasting && lastingUp.has(me + ":" + entry.name)) && !castableLevels(entry, sheet, res).length;
-    const label = (entry.save ? entry.name + " · DC " + entry.dc + " " + entry.save : entry.name + " +" + entry.hit + " · " + entry.damage) + (outOfSlots ? " · no slots left" : "");
+    const label = (entry.save ? entry.name + " · DC " + entry.dc + " " + entry.save : entry.auto ? entry.name + " · always hits · " + entry.damage : entry.name + " +" + entry.hit + " · " + entry.damage) + (outOfSlots ? " · no slots left" : "");
     const chip = stepButton(label, "chip" + (index === attackFlow.index ? " is-active" : "") + (outOfSlots ? " is-spent" : ""), () => {
       attackFlow.index = index;
       attackFlow.level = null;
@@ -9052,7 +9134,7 @@ function drawAttack() {
     return chip;
   }));
   // Melee-only options (Raging, Reckless) don't apply to a thrown or ranged attack.
-  const options = attack && !attack.save ? (sheet.attackOptions ?? []).filter(option => !(option.melee && attack.ranged)) : [];
+  const options = attack && !attack.save && !attack.auto ? (sheet.attackOptions ?? []).filter(option => optionFits(option, attack)) : [];
   if (attack?.custom) {
     $("attack-note").replaceChildren(...["To hit: " + signedNumber(attack.hit), "Damage: " + attack.damage + (attack.type ? " " + attack.type : ""), "Your own attack (kept on this phone)."].map((text, index) => {
       const line = document.createElement(index < 2 ? "strong" : "span");
@@ -9085,14 +9167,23 @@ function drawAttack() {
     box.checked = isOn(option);
     const castUp = Boolean(option.cast) && optionState.cast.includes(option.name);
     const castLevels = option.cast && !castUp ? castableLevels({ slot: option.cast }, sheet, res) : [];
-    const spentOut = !box.checked && (option.spends ? resourceLeft(sheet, res, option.spends) < 1 : Boolean(option.cast) && !castUp && !castLevels.length);
+    // Still charging, whatever step the attack is at (one already picked for
+    // this attack stays picked).
+    const readyAt = optionReadyAt(option, optionState.last?.[option.name], combat);
+    const running = optionRunning(option, optionState.started?.[option.name], combat);
+    const tooHealthy = Boolean(option.needsBloodied) && !running && !isBloodied(me);
+    const spentOut = !box.checked && (readyAt || tooHealthy ? true : option.spends ? resourceLeft(sheet, res, option.spends) < 1 : Boolean(option.cast) && !castUp && !castLevels.length);
     // Once the d20 is rolled, options that change it (to-hit, advantage) are
     // locked; damage-only ones (a maneuver on a hit) stay open until damage.
     const locked = attackFlow.step === "damage" || attackFlow.step === "miss"
-      || (attackFlow.step !== "ready" && Boolean(option.hit || option.mode));
+      || (attackFlow.step !== "ready" && Boolean(option.hit || option.mode || option.auto));
     box.disabled = spentOut || locked;
     box.onchange = () => {
       if (box.checked) attackFlow.options.add(option.name); else attackFlow.options.delete(option.name);
+      if (box.checked && option.turns && !running) {
+        markOption(me, "started", option.name);
+        tellTable(me, "✨ goes " + option.name + " (" + option.turns + " turns)");
+      }
       const saved = readJson(attackOptionsKey(me), {});
       const casting = box.checked && option.cast && !castUp;
       if (casting) saved.cast = [...new Set([...(saved.cast ?? []), option.name])];
@@ -9127,6 +9218,7 @@ function drawAttack() {
     if (option.unconfirmed) label.classList.add("is-unconfirmed");
     text.textContent = option.name + (option.unconfirmed ? " (DM OK?)" : "") + (option.rage && res.raging ? " 😤" : "")
       + (option.cast ? (castUp ? " · up" : spentOut ? " (no slots left)" : " · uses a " + ORDINAL[castLevels[0]] + "-level slot")
+        : readyAt ? " (charging: ready in round " + readyAt + ")" : tooHealthy ? " (only while Bloodied)" : running ? " · until the end of round " + (optionState.started[option.name].round + option.turns - 1)
         : spentOut ? " (none left)" : option.spends ? " · " + resourceLeft(sheet, res, option.spends) + " left" : "");
     label.append(box, text);
     return label;
@@ -9154,12 +9246,13 @@ function drawAttack() {
   // A saving-throw spell (Fireball, Flame Strike) can catch several enemies:
   // tick each one in the area instead of picking a single target, and the
   // same damage roll goes to all of them (the DM rolls each one's save).
-  const area = Boolean(attack?.save && attack.area); // area spells only: Sacred Flame still has one target
+  // A volley (split) rolls once to hit and shares its damage out the same way.
+  const area = Boolean(attack?.area && (attack.save || attack.split)); // area spells only: Sacred Flame still has one target
   select.closest("label").hidden = area;
   if (!attack) { steps.replaceChildren(); return; }
   // Weather and night: an enemy this character can't see is attacked at
   // disadvantage, one that can't see them at advantage.
-  const aim = attack.save ? null : (combat.enemies ?? []).find(enemy => enemy.name === select.value);
+  const aim = attack.save || area ? null : (combat.enemies ?? []).find(enemy => enemy.name === select.value);
   const edge = aim && !mapMissing ? sightEdge({ tokens: mapTokens, terrain: mapTerrain }, "pc:" + partyName(me), "en:" + aim.id) : { unseen: false, blind: false };
   const chosenOptions = [...options.filter(isOn), ...(edge.blind ? [{ name: "Can't see them", mode: "disadvantage" }] : []), ...(edge.unseen ? [{ name: "They can't see you", mode: "advantage" }] : [])];
   const built = buildAttack(attack, chosenOptions, { crit: attackFlow.crit, extraCritDice: attack.ranged ? 0 : sheet.critExtraDice ?? 0 }); // Brutal Critical is melee only
@@ -9231,11 +9324,18 @@ function drawAttack() {
     blocked = baseAttack.name + " is only while you're raging. Start a rage first (This turn, above).";
   } else if (baseAttack.spends && !attackFlow.spent && resourceLeft(sheet, res, baseAttack.spends) < 1) {
     blocked = "No " + baseAttack.spends + " left — it comes back on a rest.";
+  } else if (baseAttack.onBloodied && (combat.enemies ?? []).find(enemy => enemy.name === select.value)?.status !== "bloodied") {
+    blocked = baseAttack.name + " only works on a Bloodied enemy (half HP or less). " + ((combat.enemies ?? []).some(enemy => enemy.status === "bloodied") ? "Pick one above." : "Nobody is Bloodied yet.");
+  } else if (baseAttack.split && standingNames.length < baseAttack.split) {
+    blocked = baseAttack.name + " needs " + baseAttack.split + " or more targets.";
   }
   const onceText = turnBlock(me, baseAttack);
   const once = Boolean(onceText);
-  const rollDamage = () => { spend("damage"); openDice(built.damage, attack.name + " damage", total => {
+  // The charged shot is used up whether it hits or not; it charges again.
+  const chargeUsed = () => { for (const option of chosenOptions.filter(option => option.every)) markOption(me, "last", option.name); };
+  const rollDamage = () => { spend("damage"); chargeUsed(); openDice(built.damage, attack.name + " damage", total => {
     dice.onResult = null; // one roll per tap: a second tap doesn't replace the damage
+    if (baseAttack.steps) landedHits.set(me, { turn: turnTag(), names: [...(landedHits.get(me)?.turn === turnTag() ? landedHits.get(me).names : []), baseAttack.name] });
     attackFlow.damage = total;
     attackFlow.step = "damage";
     drawAttack();
@@ -9252,7 +9352,7 @@ function drawAttack() {
   // free swing.
   const turnDone = attacksSpent(me);
   // Action used, a bonus-action attack still open: say so instead of "Next attack".
-  const bonusOnly = !turnDone && actionSpent(me) ? bonusAttacksLeft(me) : [];
+  const bonusOnly = !turnDone && actionSpent(me) ? [...bonusAttacksLeft(me), ...moreSwings(me)] : [];
   // The card stays on this attack's result, so the turn guide up top keeps
   // pointing at End my turn.
   const next = turnDone ? stepButton("Done attacking: end your turn ▲", "quiet", () => {
@@ -9260,10 +9360,11 @@ function drawAttack() {
     scrollToCard($("combat-head"), TURN_CARD_GLIDE);
   }) : bonusOnly.length ? stepButton("Bonus action left: " + bonusOnly.join(" or "), "quiet", () => {
     resetAttack(); drawAttack();
+    if (moreSwings(me).includes(bonusOnly[0])) { scrollToCard($("attack-card")); return; } // one tap on the This turn strip
     const pick = attacksFor(me).findIndex(attack => attack.name === bonusOnly[0]);
     if (pick >= 0 && pick !== attackFlow.index) $("attack-list").children[pick]?.click();
   }) : stepButton(baseAttack.perAction && made && made < cap
-    ? "Next attack (" + (cap - made) + " more this turn" + (cap > baseAttack.perAction ? ", Action Surge" : "") + ")"
+    ? "Next attack (" + (cap - made) + " more this turn" + (cap > baseAttack.perAction ? ", " + (swingsThisTurn(me) ? extraSwings.get(me).from : "Action Surge") : "") + ")"
     : actionDone ? "Attack action done" + (made > baseAttack.perAction ? " (+" + (made - baseAttack.perAction) + " extra)" : "") : "Next attack", "quiet", event => {
       if (actionDone && !confirmTap(event.currentTarget, "Tap again: an extra attack (Action Surge or a bonus action)")) return;
       resetAttack(); drawAttack();
@@ -9290,7 +9391,7 @@ function drawAttack() {
     return [take("advantage"), take("disadvantage")];
   };
   const tellMiss = () => {
-    const target = $("attack-target").value;
+    const target = area ? [...attackFlow.area].join(", ") : $("attack-target").value;
     const rolled = attackFlow.toHit ? " (" + (attackFlow.toHit.fumble ? "natural 1" : attackFlow.toHit.total + " to hit") + ")" : "";
     attackFlow.missText = "🎯 missed " + (target || "the target") + " with " + attack.name + rolled;
     if (!secondRoll().length) flushMiss(); // nothing left to change it
@@ -9346,8 +9447,17 @@ function drawAttack() {
       if (baseAttack.perAction) parts.push(stepText(attackCountText(me, baseAttack), "fineprint attack-count"));
       const startToHit = () => {
         spend("hit");
-        if (baseAttack.perAction) countAttack(me);
+        chargeUsed();
+        if (baseAttack.perAction) countAttack(me, baseAttack.perAction);
         markUsedOnce(me, baseAttack);
+        // Berserk: each attack costs her HP, hit or not.
+        for (const option of chosenOptions.filter(option => option.selfDamage)) {
+          attackFlow.notes = [...(attackFlow.notes ?? []), option.name + ": you take " + option.selfDamage + " damage for this attack"];
+          if (hpRecord(me)) {
+            adjustHp(me, -option.selfDamage, $("combat-status"));
+            tellTable(me, "🩸 takes " + option.selfDamage + " damage (" + option.name + ")");
+          }
+        }
         // A Frenzy swing makes this rage a frenzy: exhaustion when it ends.
         if (baseAttack.whileRaging) storage.set(FRENZY_KEY(me), "1");
       };
@@ -9358,7 +9468,7 @@ function drawAttack() {
           // As at the table: the roll goes to the DM, who calls hit or miss.
           // A natural 20 or 1 needs no call.
           const target = $("attack-target").value;
-          if (attackFlow.step === "rolled" && target && backend.postAction && Array.isArray(state?.actions)) {
+          if (attackFlow.step === "rolled" && target && !area && backend.postAction && Array.isArray(state?.actions)) {
             const cast = baseAttack.slot && attackFlow.level ? " (" + ORDINAL[attackFlow.level] + "-level)" : "";
             const text = attackAskText(target, "with " + attack.name + cast + ", " + result.total + " to hit");
             const after = Math.max(0, ...(state.actions ?? []).map(action => Number(action.id) || 0));
@@ -9370,7 +9480,12 @@ function drawAttack() {
           drawAttack();
       };
       if (once) parts.push(stepText(onceText, "is-miss"));
-      parts.push(stepButton("Roll to hit · " + built.toHit + (built.mode !== "normal" ? " (" + built.mode + ")" : ""), once ? "quiet" : "cta", event => {
+      if (built.auto) parts.push(stepText("This always hits: no d20, straight to damage."), stepButton("Roll damage · " + built.damage, once ? "quiet" : "cta", event => {
+        if (once && !confirmTap(event.currentTarget, "Tap again: use it anyway")) return;
+        startToHit();
+        rollDamage();
+      }));
+      else parts.push(stepButton("Roll to hit · " + built.toHit + (built.mode !== "normal" ? " (" + built.mode + ")" : ""), once ? "quiet" : "cta", event => {
         if (once && !confirmTap(event.currentTarget, "Tap again: use it anyway")) return;
         startToHit();
         openDice(built.toHit, attack.name + " to hit", (total, result) => {
@@ -9381,8 +9496,8 @@ function drawAttack() {
           setTimeout(closeDice, 1200);
         }, built.mode);
       }));
-      typedToHit = total => {
-        if (!$("attack-target").value) return "Pick which enemy you're attacking on the Combat tab, then send it.";
+      if (!built.auto) typedToHit = total => {
+        if (area ? !attackFlow.area.size : !$("attack-target").value) return "Pick which enemy you're attacking on the Combat tab, then send it.";
         startToHit();
         landToHit({ total, natural: null, critical: false, fumble: false, mode: "normal", typed: true });
         return "";
@@ -9427,18 +9542,23 @@ function drawAttack() {
       return " + " + name + (effect ? " (" + effect + ")" : "");
     }).join("");
     const detail = "with " + attack.name + choiceNotes + (baseAttack.slot && attackFlow.level ? " (" + ORDINAL[attackFlow.level] + "-level)" : "") + (built.save ? ", " + built.save
-      : ", " + attackFlow.toHit.total + " to hit" + (attackFlow.crit ? ", critical" : ""));
+      : built.auto || !attackFlow.toHit ? ", always hits" : ", " + attackFlow.toHit.total + " to hit" + (attackFlow.crit ? ", critical" : ""));
     parts.push(stepText(attackFlow.damage + " " + (attack.type ?? "") + " damage" + (attackFlow.crit ? " (critical)" : ""), "is-big"));
     const target = select.value;
     if (area && backend.postAction && Array.isArray(state?.actions)) {
       // One roll, one hit report per enemy in the area.
-      const waiting = [...attackFlow.area].filter(name => !attackFlow.sent.includes(name));
-      const send = stepButton(waiting.length ? "Send " + attackFlow.damage + " to the DM · " + waiting.join(", ")
+      // A volley's roll is shared out: everyone ticked at the first send, and
+      // nobody can be added after it.
+      const waiting = attack.split && attackFlow.sent.length ? (attackFlow.shared ?? []).filter(name => !attackFlow.sent.includes(name)) : [...attackFlow.area].filter(name => !attackFlow.sent.includes(name));
+      const few = Boolean(attack.split) && !attackFlow.sent.length && waiting.length < attack.split;
+      const each = attack.split ? splitDamage(attackFlow.damage, attackFlow.sent.length ? attackFlow.shared.length : waiting.length) : attackFlow.damage;
+      const send = stepButton(few ? "Tick " + attack.split + " or more targets above" : waiting.length ? "Send " + each + (attack.split ? " each" : "") + " to the DM · " + waiting.join(", ")
         : attackFlow.sent.length ? "Sent to " + attackFlow.sent.join(", ") : "Tick the targets above to send", "cta", async () => {
         send.disabled = true;
         // This roll and its sent list, taken now: Next attack or another
         // attack mid-batch starts a fresh flow, and must not get these.
-        const damage = attackFlow.damage;
+        const damage = each;
+        if (attack.split && !attackFlow.sent.length) attackFlow.shared = [...waiting];
         const sentList = attackFlow.sent;
         try {
           for (const name of waiting) {
@@ -9453,9 +9573,9 @@ function drawAttack() {
           drawAttack();
         }
       });
-      send.disabled = !waiting.length;
+      send.disabled = !waiting.length || few;
       parts.push(send);
-      if (attackFlow.sent.length) parts.push(stepText("Sent to the DM for " + attackFlow.sent.join(", ") + ". Each makes the save; the DM rolls it. Missed someone? Tick them and send again.", "fineprint"));
+      if (attackFlow.sent.length) parts.push(stepText("Sent to the DM for " + attackFlow.sent.join(", ") + (attack.split ? ". The DM checks the roll against each one's AC." : ". Each makes the save; the DM rolls it. Missed someone? Tick them and send again."), "fineprint"));
     } else if (backend.postAction && Array.isArray(state?.actions)) {
       // One attack, one target: once sent, the same roll can't go to another
       // enemy (only an area spell's roll goes to several).
@@ -10022,6 +10142,12 @@ function resolveRuling(id, option) {
     for (const other of openRulings().filter(entry => entry.hit === ruling.hit)) settleRuling(other.id);
   }
   if (chosen?.reaction === "Uncanny Dodge") markReacted(ruling.index);
+  // A Counter that rolled high enough: the hit and all it carried are gone.
+  if (chosen?.reaction === "Counter") {
+    markReacted(ruling.index);
+    for (const other of openRulings().filter(entry => entry.hit === ruling.hit)) settleRuling(other.id);
+    addNarration(ruling.who + " counters: " + ruling.source + " is turned aside.");
+  }
   if (!chosen?.amount) return;
   if (chosen.reaction === "Uncanny Dodge") dodgeHit(ruling.hit);
   // A rider of a hit already halved by Uncanny Dodge is halved too.
@@ -10728,7 +10854,7 @@ function enemyCard(enemy) {
           // about; later swings of the same turn join that ask only if it's
           // Shield (its +5 AC lasts the turn) and Shield would stop them too.
           const asked = turn.reacted?.index === index ? turn.reacted : null;
-          const hit = { total: toHit.total, critical: toHit.critical, ac: ac?.low };
+          const hit = { total: toHit.total, critical: toHit.critical, ac: ac?.low, melee: zoneOf(enemy) === "Melee" && meleeAttack(name) };
           const reaction = !(outcome === "hit" || outcome === "crit") ? null
             : asked ? (asked.name === "Shield" && hitReaction(state.party?.[index]?.moves, hit)?.name === "Shield" ? { name: "Shield", effect: "miss" } : null)
             : reactionSpentHere(index) ? null // used this round (here or by the server): back at their turn
@@ -10741,7 +10867,7 @@ function enemyCard(enemy) {
             text: enemy.name + "'s " + name + " → " + verdict.textContent + " · " + shown.total + " damage" + (readRes(index).raging ? " (" + who + " is raging: weapon damage is halved)" : "")
               + (reaction ? " · ⚡ " + who + " may use " + reaction.name + " (asked on their phone)" : ""),
             options: [{ label: "Apply " + shown.total, amount: shown.total, note: "" }, { label: "Half (" + Math.floor(shown.total / 2) + ")", amount: Math.floor(shown.total / 2), note: " (halved)" },
-              ...(reaction ? [{ label: "⚡ " + reaction.name + (reaction.effect === "miss" ? ": misses" : ": " + reactionAmount), amount: reactionAmount, note: " (" + reaction.name + ")", reaction: reaction.name }] : [])],
+              ...(reaction ? [{ label: "⚡ " + reaction.name + (reaction.effect === "miss" ? ": misses" : reaction.effect === "chance" ? ": negated" : ": " + reactionAmount), amount: reactionAmount, note: " (" + reaction.name + ")", reaction: reaction.name }] : [])],
             ...(reaction ? { reaction: reaction.name, ask: askId } : {}) };
           const apply = (amount, chosen) => {
             settleRuling(ruling.id);
@@ -10776,20 +10902,22 @@ function enemyCard(enemy) {
           const riderBox = rider ? riderRow(rider, toHit.critical, index, who, enemy.name + "'s " + name, landed) : null;
           let react = null;
           if (reaction) {
-            react = element("button", "ghost", "⚡ " + reaction.name + (reaction.effect === "miss" ? ": misses" : " (" + reactionAmount + ")"));
+            react = element("button", "ghost", "⚡ " + reaction.name + (reaction.effect === "miss" ? ": misses" : reaction.effect === "chance" ? ": negated" : " (" + reactionAmount + ")"));
             react.type = "button";
             react.onclick = () => {
               // Uncanny Dodge halves the whole hit: its extra damage too.
               if (reaction.effect === "half") { markReacted(index); dodgeHit(landed.id); apply(reactionAmount, react); return; }
               // Shield: the hit becomes a miss, so nothing it carried lands,
-              // and +5 AC holds until the start of their next turn.
-              recordShield(index);
+              // and +5 AC holds until the start of their next turn. A Counter
+              // negates this one hit the same way, with no AC after it.
+              const countered = reaction.name === "Counter";
+              if (countered) markReacted(index); else recordShield(index);
               settleRuling(ruling.id);
               for (const other of openRulings().filter(entry => entry.hit === landed.id)) settleRuling(other.id);
               for (const button of [...row.querySelectorAll("button"), ...(riderBox?.querySelectorAll("button") ?? [])]) button.disabled = true;
               react.classList.add("is-chosen");
-              status.textContent = who + " casts Shield: the hit misses.";
-              addNarration(who + " throws up a Shield, and " + enemy.name + "'s " + name + " glances off.");
+              status.textContent = countered ? who + " counters: the hit is negated." : who + " casts Shield: the hit misses.";
+              addNarration(countered ? who + " counters, and " + enemy.name + "'s " + name + " is turned aside." : who + " throws up a Shield, and " + enemy.name + "'s " + name + " glances off.");
             };
             if (!asked) tellTable(index, reactionAskText(enemy.name + "'s " + name, toHit.total, ac?.text ?? "?", reaction, askId));
             // Kept with the table too: if the server takes over before the
