@@ -3,7 +3,7 @@
 // the database has it. Pure functions only (no network, no storage), so the
 // app's tests run them and supabase/functions/dnd-advise/autopilot.js is a
 // copy (npm test checks).
-import { mapLines, zoneFromMap, withZone, enemyStep, canStrike, lineOfSight, mapFeet, coverBonus, coverWord, enemyOut, moraleDue, moraleCheck, fleeStep, isFleeing, onMapEdge, FLEEING, FLED, MORALE_DC, enemyRanged, readMapChanges, mapChangePlan, mapChangesEmpty, cleanMap, squareName, twistLines, favorLines, FAVOR_MARK, strongholdUseLines, STRONGHOLD_MARK, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
+import { mapLines, zoneFromMap, withZone, enemyStep, canStrike, lineOfSight, mapFeet, coverBonus, coverWord, enemyOut, moraleDue, moraleCheck, fleeStep, isFleeing, onMapEdge, FLEEING, FLED, MORALE_DC, enemyRanged, readMapChanges, mapChangePlan, mapChangesEmpty, cleanMap, squareName, twistLines, favorLines, FAVOR_MARK, strongholdUseLines, STRONGHOLD_MARK, campLines, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
   mergeJournal, addressScene, tidyModelText, coinAmount, setGold, readInventory, createEnemies, rollInitiative,
   publicEnemies, combatOrder, isSittingOut, parseAttackAsk, attackVerdictText, parseHitReport, hitHandledText, hitMark,
   applyHp, enemySave, planTurn, isSaveSpell, swingCount, enemyAttackMode, storyConditions, attackOutcome, acRange,
@@ -21,8 +21,9 @@ import { conditions as CONDITIONS } from "./rules.js";
 // ballots and uses ("⭐ ") aren't the story either, and neither is a side
 // quest a player finished between game nights ("📜 "), nor a secret plot
 // twist a player slipped the AI DM ("🌀 Twist: ", read in TABLE STATE), nor a
-// tavern game ("🍺 ", played between scenes).
-export const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 |🌀 Twist: |🍺 )/u.test(String(action?.text ?? ""));
+// tavern game ("🍺 ", played between scenes), nor an evening at camp between
+// game nights ("🏕️ At camp: ").
+export const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 |🌀 Twist: |🍺 |🏕️ At camp: )/u.test(String(action?.text ?? ""));
 // Something a character tried, as opposed to the app's own lines.
 // Calling in a faction's favor ("🤝 Calls in a favor from …") is acting too.
 // So is calling on the stronghold ("🏰 Calls on the stronghold: …").
@@ -108,9 +109,10 @@ export function tableText({ room, difficulty = "medium", journal = null, enemies
   const twists = twistLines(room?.actions ?? [], room?.scenes ?? [], party.map(member => member.name));
   const favors = favorLines(room?.actions ?? [], room?.scenes ?? [], journal, party.map(member => member.name), mark?.after);
   const holds = strongholdUseLines(room?.actions ?? [], room?.scenes ?? [], journal, party.map(member => member.name), mark?.after);
+  const camp = combat ? "" : campLines(room?.scenes ?? [], room?.actions ?? [], party.map(member => member.name));
   // In a fight the battle map comes right after the fight (the journal gets less room).
   const grid = combat && map ? mapLines({ tokens: cleanMap(map.tokens ?? map), terrain: map.terrain ?? {}, pieces: mapPiecesOf(room, enemies) }) : "";
-  return [AI_DM_DIFFICULTIES[difficulty] ?? AI_DM_DIFFICULTIES.medium, spotlight, state, grid, twists, favors, holds, journal ? journalLines(journal, grid ? 800 : 1500, nemesisTauntReady(journal, room?.scenes, combat)) : ""]
+  return [AI_DM_DIFFICULTIES[difficulty] ?? AI_DM_DIFFICULTIES.medium, spotlight, state, grid, camp, twists, favors, holds, journal ? journalLines(journal, grid ? 800 : 1500, nemesisTauntReady(journal, room?.scenes, combat)) : ""]
     .filter(Boolean).join("\n").slice(0, 3000);
 }
 

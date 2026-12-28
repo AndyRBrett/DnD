@@ -1,7 +1,7 @@
 // Game-night moments for the TV board and the phones: crit and fumble
 // cinematics, loot reveals and the awards ceremony. Pure helpers (no DOM), so
 // tests can check them; app.js draws them.
-import { boardMoment, parseHitReport, sceneAudience, cleanHall, HALL_BADGES, sessionStats, isTwistPost, cleanNemesis, PREVIOUSLY, previouslyOn, previouslyParts } from "./encounter.js";
+import { boardMoment, parseHitReport, sceneAudience, cleanHall, HALL_BADGES, sessionStats, isTwistPost, cleanNemesis, PREVIOUSLY, previouslyOn, previouslyParts, campShown } from "./encounter.js";
 
 const short = name => String(name ?? "").replace(/^The /, "").trim();
 // A small stable hash, so every screen picks the same line for the same roll.
@@ -1300,7 +1300,7 @@ export function creditsRoll({ title = "", party = [], actions = [], scenes = [],
   if (!cast.length) return null;
   // A player's secret twist is for the DM alone, never the TV.
   const posts = (Array.isArray(actions) ? actions : []).filter(action => !isTwistPost(action?.text))
-    .map(action => ({ name: action?.name, text: inspireShown(tavernShown(String(action?.text ?? ""))) }));
+    .map(action => ({ name: action?.name, text: inspireShown(tavernShown(campShown(String(action?.text ?? "")))) }));
   const story = (Array.isArray(scenes) ? scenes : []).map(scene => String(scene?.text ?? "")).filter(text => !sceneAudience(text) && !parseCredits(text));
   const all = " " + [...story, ...posts.map(post => post.text)].join(" \n ").toLowerCase().replace(/\s+/g, " ") + " ";
   const { rows } = sessionStats(posts, cast.map(member => member.name));

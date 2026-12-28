@@ -1102,6 +1102,7 @@ export function boardMoment(name, text) {
   }
   const heal = raw.match(/^💚 (?:regains (\d+) HP|heals (.+?) for (\d+) HP) \((.+)\)$/u);
   if (heal) return { kind: "heal", who, text: heal[1] ? "regains " + heal[1] + " HP" : "heals " + heal[2].replace(/^The /, "") + " for " + heal[3] + " HP", note: heal[4] };
+  if (isCampPost(raw)) return { kind: "status", who, text: campDeed(raw) };
   if (/^(😤|✨|⚡|🧠|🥵|is |has |🛌|💤)/u.test(raw) || /^is no longer /.test(raw)) return { kind: "status", who, text: raw.replace(/\s*[\p{Extended_Pictographic}\u{FE0F}]+\s*$/u, "") };
   return chronicleLine(name, text);
 }
@@ -2294,12 +2295,13 @@ export function actionPop(name, text) {
     return { text: (potion ? "🧪 " + who + " drinks " + match[2] + ": +" : "💚 " + who + " regains ") + match[1] + " HP" + (potion ? "" : " (" + match[2] + ")"), tone: "up" };
   }
   if ((match = raw.match(/^💚 heals (.+?) for (\d+) HP \((.+)\)$/u))) return { text: "💚 " + who + " heals " + match[1] + " for " + match[2] + " HP (" + match[3] + ")", tone: "up" };
-  if ((match = raw.match(/^🎒 uses (.+)$/u))) return { text: (/potion|elixir|draught|tonic/i.test(match[1]) ? "🧪 " : "🎒 ") + who + " uses " + match[1], tone: "item" };
+  if ((match = campShown(raw).match(/^🎒 uses (.+)$/u))) return { text: (/potion|elixir|draught|tonic/i.test(match[1]) ? "🧪 " : "🎒 ") + who + " uses " + match[1], tone: "item" };
   if ((match = raw.match(/^🎒 gives (.+?) to (.+)$/u))) return { text: "🤝 " + who + " gives " + match[1] + " to " + match[2], tone: "item" };
   if ((match = raw.match(/^🎒 found (.+?)(?::.*)?$/u))) return { text: "🎁 " + who + " found " + match[1], tone: "gold" };
   if ((match = raw.match(/^💰 buys (.+)$/u))) return { text: "💰 " + who + " buys " + match[1], tone: "gold" };
   if ((match = raw.match(/^🏰 gives (\d+) gp to the stronghold$/u))) return { text: "🏰 " + who + " puts " + match[1] + " gp in the stronghold's chest", tone: "gold" };
   if ((match = raw.match(/^🏰 Calls on the stronghold: (.+?): /u))) return { text: "🏰 " + who + " calls on the " + match[1], tone: "gold" };
+  if (parseCampPost(raw)) return { text: "🏕️ " + who + " " + campDeed(raw), tone: "gold" };
   if ((match = raw.match(/^🍺 wins (\d+) gp at (.+?)(?: · game \S+)?$/u))) return { text: "🍺 " + who + " wins " + match[1] + " gp at " + match[2] + "!", tone: "gold" };
   if (/^😤 starts raging/u.test(raw)) return { text: "😤 " + who + " flies into a rage!", tone: "power" };
   if (/^😤 ends the rage/u.test(raw)) return { text: "😮‍💨 " + who + "'s rage ends", tone: "status" };
@@ -2562,7 +2564,7 @@ export function sideQuestReward(text) {
 export function inventoryRequest(text) {
   const raw = String(text ?? "");
   let match;
-  if ((match = raw.match(/^🎒 uses (.+)$/u))) return { kind: "use", item: match[1].trim() };
+  if ((match = raw.match(/^🎒 uses (.+)$/u))) return { kind: "use", item: match[1].replace(TRAINING_TAG, "").trim() };
   if ((match = raw.match(/^🎒 drops (.+)$/u))) return { kind: "drop", item: match[1].trim() };
   if ((match = raw.match(/^🎒 gives (.+) to (.+)$/u))) return { kind: "give", item: match[1].trim(), to: match[2].trim() };
   if ((match = raw.match(/^💰 buys (.+) for (\d+) gp$/u))) return { kind: "buy", item: match[1].trim(), gold: Number(match[2]) };
@@ -2571,6 +2573,10 @@ export function inventoryRequest(text) {
   if ((match = raw.match(/^📜 .* 🎁 (.+)$/u))) return { kind: "sidequest", ...sideQuestReward(match[1]) };
   if ((match = raw.match(/^🏰 gives (\d+) gp to the stronghold$/u))) return { kind: "stronghold", gold: Number(match[1]) };
   // A tavern game's last call (gamenight.js tavernSettle).
+  // An evening at camp that changes the sheet (campPost below).
+  const camp = parseCampPost(raw);
+  if (camp?.act === "train") return { kind: "camp", act: "train", skill: camp.skill, camp: camp.camp };
+  if (camp?.act === "shop") return { kind: "camp", act: "shop", items: camp.items, camp: camp.camp };
   if ((match = raw.match(/^🍺 (wins|loses) (\d+) gp at (.+?)(?: · game (\S+))?$/u))) return { kind: "wager", gold: (match[1] === "wins" ? 1 : -1) * Number(match[2]), game: match[3].trim(), ...(match[4] ? { round: match[4] } : {}) };
   return null;
 }
@@ -2630,6 +2636,22 @@ function changeInventory(party, who, request) {
     me.moves = setGold(me.moves, gold + change);
     return { party: next, note: short(who) + (change >= 0 ? " won " + change : " lost " + -change) + " gp at " + request.game + "." };
   }
+  if (request.kind === "camp") {
+    if (request.act === "train") {
+      if (!request.skill) return { party: next, note: "" };
+      if (trainedSkills(me.moves).some(skill => skill.toLowerCase() === request.skill.toLowerCase())) return { party: null, note: short(who) + " already has a training die for " + request.skill + "." };
+      me.moves = addItem(me.moves, TRAINING_ITEM + request.skill, "Add 1d4 to one " + request.skill + " roll, then it's used up.");
+      return { party: next, note: short(who) + " trained " + request.skill + "." };
+    }
+    // The prices are the trader's own, whatever the post says.
+    const goods = (request.items ?? []).map(name => CAMP_GOODS.find(good => sameName(good.name, name)));
+    if (!goods.length) return { party: next, note: "" };
+    const cost = goods.reduce((sum, good) => sum + (good?.gold ?? 0), 0);
+    if (goods.some(good => !good)) return { party: null, note: short(who) + " asked the trader for something not on the cart." };
+    if (cost > gold) return { party: null, note: short(who) + " can't afford " + joinWords(goods.map(good => good.name)) + " (" + cost + " gp, has " + gold + ")." };
+    me.moves = goods.reduce((moves, good) => addItem(moves, good.name, good.detail), setGold(me.moves, gold - cost));
+    return { party: next, note: short(who) + " bought " + joinWords(goods.map(good => good.name)) + " for " + cost + " gp." };
+  }
   if (request.kind === "sidequest") {
     me.moves = setGold(me.moves, gold + request.gold);
     if (request.item) me.moves = addItem(me.moves, request.item);
@@ -2659,6 +2681,169 @@ function changeInventory(party, who, request) {
   }
   me.moves = setGold(me.moves, gold + request.gold);
   return { party: next, note: short(who) + " got " + request.gold + " gp." };
+}
+
+// ── Camp between sessions ────────────────────────────────────────────────
+// At the end of a night the host makes camp ("🏕️ Camp: The Old Mill. Two
+// evenings by the fire: spend them on your phone."), and until the next game
+// every character has CAMP_EVENINGS evenings to spend from their phone: rest
+// (a long rest and a few temporary HP), train (a one-use +1d4 for one skill),
+// buy from a passing trader, or chase a rumor from the journal with a skill
+// roll. Each evening is one story post tagged with the camp's update id, and
+// the first two per character count. The TV shows the camp and what everyone
+// is doing, so next time opens on it. When the host breaks camp ("🌅 Camp
+// breaks at …"), the AI DM reads what everyone did and which rumors to pay
+// off (campLines, in TABLE STATE). The host's phone puts training and
+// purchases on the sheets like any inventory request. No Claude call of its
+// own and no database change; the AI DM takes no turn for these posts. ──
+export const CAMP_OPEN = "🏕️ Camp: ";
+const CAMP_REST = ". Two evenings by the fire: spend them on your phone.";
+export const CAMP_BREAK = "🌅 Camp breaks at ";
+export const CAMP_MARK = "🏕️ At camp: ";
+export const CAMP_EVENINGS = 2;
+export const TRAINING_ITEM = "Training die: ";
+export const CAMP_BUY_MAX = 4;
+// The trader's cart: ordinary adventuring gear at the free rules' prices.
+export const CAMP_GOODS = [
+  { name: "Potion of Healing", gold: 50, detail: "Action: drink it or give it to someone next to you. 2d4+2 HP back." },
+  { name: "Healer's Kit", gold: 5, detail: "Ten uses: steady someone at 0 HP without a roll." },
+  { name: "Lantern", gold: 5, detail: "Bright light 30 ft, dim light 30 ft more. Rain doesn't put it out." },
+  { name: "Bundle of Torches", gold: 1, detail: "Ten torches: bright light 20 ft, dim light 20 ft more, an hour each." },
+  { name: "Rope", gold: 1, detail: "50 ft of hemp rope." },
+  { name: "Antitoxin", gold: 50, detail: "Advantage on saves against poison for 1 hour." },
+  { name: "Holy Water", gold: 25, detail: "Throw it 20 ft: 2d6 radiant damage to a fiend or an undead." },
+  { name: "Flask of Oil", gold: 1, detail: "Splash it on something and it burns: 5 more fire damage." },
+  { name: "Caltrops", gold: 1, detail: "Cover a 5-ft square: whoever walks in makes a DC 15 Dexterity save or stops, with 1 damage." },
+  { name: "Crowbar", gold: 2, detail: "Advantage on Strength checks where leverage helps." }
+];
+// The healing potion is always there; the rest of the cart changes by camp.
+export function campGoods(camp) {
+  const [first, ...rest] = CAMP_GOODS;
+  const start = Math.abs(Math.trunc(Number(camp) || 0)) % rest.length;
+  return [first, ...[0, 1, 2, 3, 4].map(step => rest[(start + step * 2) % rest.length])];
+}
+// How a character goes after a rumor, each with its own skill.
+export const CAMP_ASKS = [
+  { skill: "Persuasion", ability: "CHA", label: "Make friends" },
+  { skill: "Investigation", ability: "INT", label: "Follow the paper" },
+  { skill: "Perception", ability: "WIS", label: "Listen in" }
+];
+export const RUMOR_WORDS = { solid: "a solid lead", half: "half the story", shaky: "hard to say if it's true" };
+export const rumorGrade = total => Number(total) >= 15 ? "solid" : Number(total) >= 10 ? "half" : "shaky";
+const joinWords = list => list.length > 1 ? list.slice(0, -1).join(", ") + " and " + list.at(-1) : list[0] ?? "";
+const campWord = (value, max) => journalText(value, max).replace(/[()·]/g, " ").replace(/\s+/g, " ").replace(/[.\s]+$/, "").trim();
+export const campScene = place => CAMP_OPEN + (campWord(place, 40) || "by the roadside") + CAMP_REST;
+export function parseCampScene(text) {
+  const raw = String(text ?? "");
+  if (!raw.startsWith(CAMP_OPEN) || !raw.endsWith(CAMP_REST)) return null;
+  const place = raw.slice(CAMP_OPEN.length, -CAMP_REST.length).trim();
+  return place ? { place } : null;
+}
+// What there is to ask about, from the journal: open quests, the nemesis,
+// factions and places the table can see, then whatever people are saying.
+export function campRumors(journal) {
+  const topics = [
+    ...(cleanJournal(journal).quests ?? []).filter(quest => !quest.done).slice(-3).map(quest => quest.title),
+    ...(journal?.nemesis?.name && !journal.nemesis.beaten ? [journal.nemesis.name] : []),
+    ...cleanFactions(journal?.factions).slice(0, 1).map(faction => faction.name),
+    ...cleanPlaces(journal?.places).filter(place => place.shown).slice(-1).map(place => place.name)
+  ].map(topic => campWord(topic, 60)).filter(Boolean);
+  return [...topics.filter((topic, index) => topics.findIndex(other => sameName(other, topic)) === index).slice(0, 5), "the road ahead"];
+}
+export function campPost(act, camp, detail = {}) {
+  const tag = " · camp " + String(camp ?? "");
+  if (act === "rest") return CAMP_MARK + "sleeps deep" + (detail.temp ? " (" + detail.temp + " temporary HP)" : "") + tag;
+  if (act === "train") return CAMP_MARK + "trains " + campWord(detail.skill, 40) + tag;
+  if (act === "shop") {
+    const goods = (detail.items ?? []).map(name => CAMP_GOODS.find(good => sameName(good.name, name))).filter(Boolean).slice(0, CAMP_BUY_MAX);
+    return CAMP_MARK + "buys " + goods.map(good => good.name).join(", ") + " for " + goods.reduce((sum, good) => sum + good.gold, 0) + " gp" + tag;
+  }
+  return CAMP_MARK + "chases a rumor about " + (campWord(detail.topic, 60) || "the road ahead") + " (" + detail.skill + " " + Math.round(Number(detail.total) || 0) + ": " + RUMOR_WORDS[rumorGrade(detail.total)] + ")" + tag;
+}
+export function parseCampPost(text) {
+  const raw = String(text ?? "");
+  if (!raw.startsWith(CAMP_MARK)) return null;
+  const found = raw.slice(CAMP_MARK.length).match(/^(.+) · camp (\S+)$/u);
+  if (!found) return null;
+  const [, deed, camp] = found;
+  let match;
+  if ((match = deed.match(/^sleeps deep(?: \((\d+) temporary HP\))?$/))) return { act: "rest", camp, temp: Number(match[1] ?? 0) };
+  if ((match = deed.match(/^trains (.{1,40})$/u))) return { act: "train", camp, skill: match[1].trim() };
+  if ((match = deed.match(/^buys (.+) for (\d+) gp$/u))) return { act: "shop", camp, items: match[1].split(", ").slice(0, CAMP_BUY_MAX), gold: Number(match[2]) };
+  if ((match = deed.match(/^chases a rumor about (.+) \((\w[\w ]*) (-?\d+): .+\)$/u))) return { act: "rumor", camp, topic: match[1], skill: match[2], total: Number(match[3]), grade: rumorGrade(match[3]) };
+  return null;
+}
+export const isCampPost = text => String(text ?? "").startsWith(CAMP_MARK);
+// The story and the TV show an evening without its tag.
+export const campShown = text => isCampPost(text) ? String(text).replace(/ · camp \S+$/u, "") : parseTrainingUse(text) ? String(text).replace(TRAINING_TAG, "") : String(text ?? "");
+// A training die spent ("🎒 uses Training die: Stealth · use k3x9"): each device
+// tags its use, so when two tap at once only the first gets the d4.
+const TRAINING_TAG = / · use [a-z0-9]{4,8}$/;
+export const trainingUse = (skill, tag) => "🎒 uses " + TRAINING_ITEM + skill + " · use " + tag;
+export function parseTrainingUse(text) {
+  const found = String(text ?? "").match(/^🎒 uses Training die: (.+?)(?: · use ([a-z0-9]{4,8}))?$/u);
+  return found ? { skill: found[1].trim(), tag: found[2] ?? "" } : null;
+}
+// The use that spent a character's die: the first after `upto` (the newest
+// request on the sheet that still showed the die), or null.
+export const trainingSpender = (actions, name, skill, upto = 0) => [...(actions ?? [])].sort((a, b) => Number(a.id) - Number(b.id))
+  .filter(action => Number(action.id) > upto && sameName(action.name, name)).map(action => parseTrainingUse(action.text)).find(use => use && sameName(use.skill, skill)) ?? null;
+// "sleeps deep", "trains Stealth", "buys Rope for 1 gp", "chases a rumor about …".
+export const campDeed = text => campShown(text).slice(CAMP_MARK.length).replace(/ \((?:\d+ temporary HP)\)$/, "").replace(/ \(\w[\w ]* -?\d+: (.+)\)$/u, ": $1");
+// The camp in play: the newest camp update and whether it was broken since.
+// Returns null or { camp, place, open, broke (the scene), heroes: [{ name,
+// evenings: [{ id, act, …, text }], left }] }, in party order.
+export function campNow(scenes, actions, names = []) {
+  const list = scenes ?? [];
+  let at = -1;
+  for (let i = list.length - 1; i >= 0; i--) if (parseCampScene(list[i].text)) { at = i; break; }
+  if (at < 0) return null;
+  const camp = String(list[at].id);
+  const broke = list.slice(at + 1).find(scene => String(scene.text).startsWith(CAMP_BREAK)) ?? null;
+  const posts = [...(actions ?? [])].filter(action => isCampPost(action.text)).sort((a, b) => Number(a.id) - Number(b.id));
+  const heroes = names.map(name => {
+    const evenings = posts.filter(action => sameName(action.name, name)).map(action => ({ id: action.id, text: campDeed(action.text), ...(parseCampPost(action.text) ?? {}) }))
+      .filter(evening => evening.act && evening.camp === camp).slice(0, CAMP_EVENINGS);
+    return { name, evenings, left: CAMP_EVENINGS - evenings.length };
+  });
+  return { camp, place: parseCampScene(list[at].text).place, created: Number(list[at].created) || 0, open: !broke, broke, heroes };
+}
+// An evening past a character's two for the same camp (two devices tapped at
+// once): the host's phone changes nothing for it.
+export function campExtra(actions, action) {
+  const post = parseCampPost(action?.text);
+  if (!post) return false;
+  return (actions ?? []).filter(other => Number(other.id) < Number(action.id) && sameName(other.name, action.name) && parseCampPost(other.text)?.camp === post.camp).length >= CAMP_EVENINGS;
+}
+// Gold a character can still spend: the sheet's, less what they bought at
+// camp that the host's phone hasn't taken off it yet.
+export function campGold(moves, evenings = []) {
+  const { gold, upto } = readInventory(moves);
+  return Math.max(0, gold - evenings.filter(evening => evening.act === "shop" && Number(evening.id) > upto).reduce((sum, evening) => sum + campPrice(evening.items), 0));
+}
+export const campPrice = items => (items ?? []).reduce((sum, name) => sum + (CAMP_GOODS.find(good => sameName(good.name, name))?.gold ?? 0), 0);
+export const trainedSkills = moves => readInventory(moves).items.filter(item => item.name.startsWith(TRAINING_ITEM)).map(item => item.name.slice(TRAINING_ITEM.length).trim()).filter(Boolean);
+const campPast = evening => evening.act === "rest" ? "slept deep" : evening.act === "train" ? "trained " + evening.skill
+  : evening.act === "shop" ? "bought " + joinWords(evening.items) : "chased a rumor about " + evening.topic;
+export function campBreakScene(now) {
+  const who = hero => String(hero.name).replace(/^The /, "");
+  const heroes = now?.heroes ?? [];
+  const idle = heroes.filter(hero => !hero.evenings.length).map(who);
+  return CAMP_BREAK + (now?.place ?? "the roadside") + ". " + [...heroes.filter(hero => hero.evenings.length).map(hero => who(hero) + " " + joinWords(hero.evenings.map(campPast)) + "."),
+    ...(idle.length ? [joinWords(idle) + " kept watch by the fire."] : [])].join(" ");
+}
+const plainScene = text => /^[\p{L}"“'(]/u.test(String(text ?? "")) && !/^Previously on/i.test(String(text ?? ""));
+// TABLE STATE's lines: while camp is open the story stays by the fire; once
+// it breaks, the next narration opens on it and pays the rumors off.
+export function campLines(scenes = [], actions = [], names = []) {
+  const now = campNow(scenes, actions, names);
+  if (!now) return "";
+  if (now.open) return "CAMP: the party is camped at " + now.place + " between game nights, spending quiet evenings. Keep any narration to the campfire: no travel, no fight, no new danger until the host breaks camp.";
+  if ((scenes ?? []).some(scene => Number(scene.id) > Number(now.broke.id) && plainScene(scene.text))) return "";
+  const rumors = now.heroes.flatMap(hero => hero.evenings.filter(evening => evening.act === "rumor").map(evening => ({ hero: hero.name, ...evening })));
+  const pays = { solid: "SOLID: tell them one new, true, useful fact they can act on", half: "HALF: tell them one true fact with something important missing", shaky: "SHAKY: tell them a tale that may well be wrong, and never say which" };
+  return ["CAMP JUST BROKE: this narration opens a new game night. Start at the camp at " + now.place + " in the morning, touch on what each character did (" + now.heroes.map(hero => hero.name + ": " + (hero.evenings.length ? hero.evenings.map(campPast).join(", ") : "kept watch")).join("; ") + "), then set the story moving.",
+    ...rumors.map(rumor => "CAMP RUMOR for " + rumor.hero + " about " + rumor.topic + ", " + pays[rumor.grade] + ".")].join("\n").slice(0, 1200);
 }
 
 // ── Positions in a fight (theater of the mind): an enemy is in Melee unless
