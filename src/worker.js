@@ -296,7 +296,8 @@ const endpoints = {
       name: String(enemy?.name ?? "Enemy").slice(0, 60),
       initiative: Number.isFinite(enemy?.initiative) ? enemy.initiative : null,
       status: ["ok", "bloodied", "down"].includes(enemy?.status) ? enemy.status : "ok",
-      conditions: Array.isArray(enemy?.conditions) ? enemy.conditions.slice(0, 16).map(condition => String(condition).slice(0, 30)) : []
+      conditions: Array.isArray(enemy?.conditions) ? enemy.conditions.slice(0, 16).map(condition => String(condition).slice(0, 30)) : [],
+      ...(Number.isFinite(enemy?.eyes) ? { eyes: Math.max(0, Math.min(300, Math.round(enemy.eyes))) } : {})
     }));
     if (body.enemiesOnly) {
       // Only the enemies change, and only in a fight that's still on.
@@ -411,11 +412,22 @@ const endpoints = {
       if (!terrain || typeof terrain !== "object" || Array.isArray(terrain) || !Array.isArray(terrain.walls ?? []) || !Array.isArray(terrain.difficult ?? [])
         || !Array.isArray(terrain.hazards ?? []) || JSON.stringify(terrain).length > 6000 || (image && !/^https:\/\/\S{1,490}$/.test(image))) return json({ error: "Invalid terrain." }, 400);
       await db.prepare("INSERT OR IGNORE INTO map (code) VALUES (?)").bind(code).run();
-      await db.prepare("UPDATE map SET terrain = ? WHERE code = ?").bind(JSON.stringify({ image, walls: terrain.walls ?? [], difficult: terrain.difficult ?? [], hazards: terrain.hazards ?? [], fog: terrain.fog === true, ai: terrain.ai === true }), code).run();
+      await db.prepare("UPDATE map SET terrain = ? WHERE code = ?").bind(JSON.stringify({ image, walls: terrain.walls ?? [], difficult: terrain.difficult ?? [], hazards: terrain.hazards ?? [], fog: terrain.fog === true, ai: terrain.ai === true, ...(["lit", "dark"].includes(terrain.place) ? { place: terrain.place } : {}) }), code).run();
       return json({ ok: true });
     }
     const key = String(body?.key ?? "");
     if (!/^(pc|en):.{1,60}$/.test(key)) return json({ error: "Invalid token." }, 400);
+    // Who carries a light (weather and night on the map): anyone, for a character.
+    if (body.light !== undefined) {
+      if (!key.startsWith("pc:") || !["", "torch", "lantern", "spell"].includes(body.light)) return json({ error: "Invalid light." }, 400);
+      const row = await db.prepare("SELECT lights FROM map WHERE code = ?").bind(code).first();
+      const lights = row ? JSON.parse(row.lights || "{}") : {};
+      if (body.light) lights[key] = body.light; else delete lights[key];
+      if (Object.keys(lights).length > 12) return json({ error: "Too many lights." }, 400);
+      await db.prepare("INSERT OR IGNORE INTO map (code) VALUES (?)").bind(code).run();
+      await db.prepare("UPDATE map SET lights = ? WHERE code = ?").bind(JSON.stringify(lights), code).run();
+      return json({ ok: true });
+    }
     if (key.startsWith("en:") && !host) return json({ error: "Only the host can make changes." }, 403);
     const off = body.x === null || body.x === undefined;
     const x = Number(body.x), y = Number(body.y);
@@ -641,8 +653,8 @@ export default {
       }
       // The battle map: anyone at the table reads it; reading isn't activity.
       if (operation === "map" && request.method === "GET") {
-        const row = await env.DB.prepare("SELECT tokens, terrain FROM map WHERE code = ?").bind(code).first();
-        return json(row ? { ...JSON.parse(row.tokens), _terrain: JSON.parse(row.terrain || "{}") } : {});
+        const row = await env.DB.prepare("SELECT tokens, terrain, lights FROM map WHERE code = ?").bind(code).first();
+        return json(row ? { ...JSON.parse(row.tokens), _terrain: JSON.parse(row.terrain || "{}"), _lights: JSON.parse(row.lights || "{}") } : {});
       }
       // A phone saying who it's playing isn't table activity: it doesn't keep the table open.
       if (operation === "here" && request.method === "POST") return await endpoints.here(request, room, code);

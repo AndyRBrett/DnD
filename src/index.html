@@ -174,6 +174,7 @@
         <p id="board-turn" class="board-turn" hidden></p>
         <div id="board-zones" class="board-zones" hidden aria-label="Where the enemies are"></div>
         <div id="board-map" class="battle-map board-map" hidden aria-label="Battle map"></div>
+        <p id="board-sight" class="board-sight" hidden></p>
         <ul id="board-effects" class="board-effects" hidden aria-label="Spells and effects running"></ul>
         <ul id="board-clocks" class="board-clocks" hidden aria-label="Clocks"></ul>
         <ul id="board-factions" class="board-factions" hidden aria-label="Faction standing"></ul>
@@ -493,6 +494,7 @@
             <h3 class="journal-head">🌤️ Sky over the table</h3>
             <p id="journal-sky-label" class="fineprint"></p>
             <div id="journal-sky-pick" class="sky-pick" hidden></div>
+            <label id="journal-sight-row" class="map-tool sight-switch" hidden><input id="journal-sight" type="checkbox"> <span><b>Weather and night change the battle map</b><br><span class="fineprint">Fog hides enemies until they're close, night shortens everyone's sight, and rain puts out torches. Players light a torch from the map on their phone. Off: the sky is only for show, as before.</span></span></label>
           </div>
           <div id="journal-stronghold-box" hidden>
             <h3 class="journal-head">🏰 Stronghold</h3>
@@ -611,6 +613,8 @@
           <h3 class="display xs">🗺️ Battle map</h3>
           <div id="battle-map" class="battle-map" aria-label="Battle map: tap a token, then a square"></div>
           <div id="map-tray" class="map-tray" hidden></div>
+          <p id="map-sight" class="map-sight" hidden></p>
+          <div id="map-light" class="map-light" role="group" aria-label="Your light" hidden></div>
           <p id="map-status" class="fineprint" role="status"></p>
           <div class="map-tools">
             <label class="map-tool">📐 Area <select id="map-area" aria-label="Area of effect"><option value="">None</option></select></label>
@@ -623,6 +627,10 @@
             <p class="fineprint">With a brush on, tap squares to paint them. Walls block movement; difficult terrain costs double. A hazard (fire, acid, poison, spikes) marks a square that hurts: tap it again with the same brush to clear it. Enemies never stop on one, and the AI DM rules what it does to whoever stands in it. Every phone and the TV see it, and it stays when a new fight starts.</p>
             <label class="map-tool"><input id="map-fog" type="checkbox"> 🌫️ Fog of war</label>
             <p class="fineprint">With fog on, the TV and the players see only what the party can see from where they stand (walls block sight), squares they've seen this fight dimmed, and no enemy out of sight. Your phone still shows everything, with hidden squares shaded.</p>
+            <div id="map-place-row" hidden>
+              <label class="map-tool">🌦️ This fight is <select id="map-place" aria-label="Where this fight is"></select></label>
+              <p class="fineprint">Weather and night are on (the journal's sky). Outdoors, the hour and the weather decide how far everyone sees; the AI DM picks this when it starts a fight.</p>
+            </div>
             <div class="action-row"><input id="map-image" type="url" maxlength="490" placeholder="https:// link to a map picture (optional)" aria-label="Map picture link"><button id="map-image-set" class="ghost" type="button">Use picture</button></div>
           </details>
         </section>

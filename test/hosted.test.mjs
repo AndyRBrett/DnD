@@ -508,17 +508,17 @@ test("the battle map: the hosted move locks the map and refuses a taken square; 
   assert.match(sql, /select tokens into current from public\.dnd_maps where code = r\.code for update;/);
   assert.match(sql, /raise exception 'Someone is already on that square\.'/);
   const app = await read("src/app.js");
-  assert.ok(app.includes("const key = tokenAt(sightedTokens(visibleTokens(pieces), isHost ? null : fogView(pieces)), ...spot);"), "taps see only who's in the fight");
+  assert.ok(app.includes("const key = tokenAt(sightedTokens(visibleTokens(pieces), fog), ...spot);"), "taps see only who's in the fight");
   assert.ok(app.includes("backend.moveToken(room, key, null, null)"), "the host's phone clears stale tokens");
 });
 
 test("fog of war stays on when the party can't see, starts over each fight, and hides enemies from area results", async () => {
   const app = await read("src/app.js");
-  assert.ok(app.includes("const now = eyes.length ? visibleSquares(eyes, mapTerrain.walls) : new Set();"), "all down keeps the fog");
+  assert.ok(app.includes("const inView = eyes.length ? visibleSquares(eyes, mapTerrain.walls) : new Set();"), "all down keeps the fog");
   assert.ok(!app.includes("if (!eyes.length) return null;"), "no early exit reveals the map");
   assert.ok(app.includes("saved && saved.fight === fight"), "exploration is kept per fight");
   assert.ok(app.includes("mapTokens = {};\n        forgetFog();"), "the host forgets at a new fight");
-  assert.ok(app.includes("const shown = sightedTokens(visibleTokens(pieces), isHost ? null : fogView(pieces));\n  return pieces.filter"), "area results honour the fog");
+  assert.ok(app.includes("const fog = isHost ? null : fogView(pieces);\n  const shown = sightedTokens(visibleTokens(pieces), fog);\n  return pieces.filter"), "area results honour the fog");
 });
 
 test("massive damage counts a hit's weapon damage and rider together", async () => {
@@ -558,7 +558,7 @@ test("painting the room: a poll never replaces a layout with an unsaved newer ed
   const app = await read("src/app.js");
   assert.ok(app.includes("if (terrainSaved >= terrainEdit) mapTerrain = cleanTerrain(data._terrain);"));
   assert.ok(app.includes("const edit = ++terrainEdit;") && app.includes("finally { terrainSaved = Math.max(terrainSaved, edit); }"));
-  assert.ok(app.includes("const layout = mapTerrain;") && app.includes("await backend.saveTerrain(room, layout);"));
+  assert.ok(app.includes("const layout = cleanTerrain(mapTerrain);") && app.includes("await backend.saveTerrain(room, layout);"));
 });
 
 test("Shield holds for every attack until the caster's next turn, and isn't asked for twice", async () => {

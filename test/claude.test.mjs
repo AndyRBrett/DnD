@@ -484,7 +484,7 @@ test("one odd field in a DM turn's updates never costs the table the turn or its
   const example = await read(shown);
   assert.equal(example.combat.enemies[0].count, 2);
   assert.equal(example.combat.enemies[0].attacks.length, 1);
-  assert.deepEqual(example.combat.map, { walls: [[5, 3]], difficult: [[6, 4]], enemies: [{ name: "Masked Croupier", x: 7, y: 3 }] });
+  assert.deepEqual(example.combat.map, { walls: [[5, 3]], difficult: [[6, 4]], enemies: [{ name: "Masked Croupier", x: 7, y: 3 }], place: "lit" });
 });
 
 test("an AI DM turn keeps only real names, one roll each, and sensible DCs", async () => {

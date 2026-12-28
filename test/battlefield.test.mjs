@@ -143,11 +143,11 @@ test("the server and the host screen check the shot after the move, before any r
   const index = await read("supabase/functions/dnd-advise/index.ts");
   const strike = index.slice(index.indexOf("const strike = async"), index.indexOf("const run = enemyTurn({ enemy, room, index"));
   assert.match(strike, /const at = moved \? move\.to : tokens\["en:" \+ enemy\.id\];/);
-  assert.match(strike, /if \(battle && !strikeFrom\(at, tokens\[target\], terrain\.walls \?\? \[\], ranged\)\)[\s\S]*return \{ line, damage: 0, held: true \};/);
+  assert.match(strike, /if \(battle && !strikeFrom\(at, tokens\[target\], terrain\.walls \?\? \[\], ranged, sees\)\)[\s\S]*return \{ line, damage: 0, held: true \};/);
   assert.match(strike, /const ranged = strikesFromAfar\(enemy\);/);
   assert.match(index, /log\(run\.fled \|\| run\.held \? run\.line :/);
   const app = await read("src/app.js");
   assert.match(app, /const ranged = strikesFromAfar\(latest\);/);
   const run = app.slice(app.indexOf("if (step) moveToken(step.key, step.to);"), app.indexOf("const plan = planTurn(latest);"));
-  assert.match(run, /!strikeFrom\(mapTokens\["en:" \+ enemy\.id\], mapTokens\["pc:" \+ partyName\(index\)\], mapTerrain\.walls \?\? \[\], ranged\)[\s\S]*return;/);
+  assert.match(run, /!strikeFrom\(mapTokens\["en:" \+ enemy\.id\], mapTokens\["pc:" \+ partyName\(index\)\], mapTerrain\.walls \?\? \[\], ranged, sees\)[\s\S]*return;/);
 });

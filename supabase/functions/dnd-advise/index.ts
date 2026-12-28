@@ -9,8 +9,8 @@ import { storyReady, newestActionId, tableText, turnPosts, tauntPost, lootPlan, 
   fightMemory, attackCalls, hitPlans, hitLine, handledText, initiativeStep, nextStep, turnEnded, enemyTarget, enemyTurn, landHit,
   saveAnswer, saveAskText, narrationDue, roundDue, alreadyRan, conditionLine, turnEndCursor,
   lairTurn, lairDamage, phaseStep, fightUsed, shieldFromUsed, reactionSpent, usedAsk, reactionsDue, usedSettle, reactionWaitText,
-  lairDueUsed, legendaryDueUsed, fightLayout, enemyMove, turnMapPlan, mapPiecesOf, mapZones, enemyFlee, coverOn, strikeFrom, strikesFromAfar, noStrikeLine, FIGHT_OVER } from "./autopilot.js";
-import { enemyTurnCheck, fightTurnNow, freshFight, zoneFromMap, withZone, zoneOf, cleanMap, cleanTerrain, OPPORTUNITY, enemyOut } from "./encounter.js";
+  lairDueUsed, legendaryDueUsed, fightLayout, enemyMove, turnMapPlan, mapPiecesOf, mapZones, enemyFlee, coverOn, strikeFrom, strikesFromAfar, noStrikeLine, withSight, sightEdge, seesFrom, FIGHT_OVER } from "./autopilot.js";
+import { enemyTurnCheck, fightTurnNow, freshFight, zoneFromMap, withZone, zoneOf, cleanMap, cleanTerrain, OPPORTUNITY, enemyOut, cleanSky } from "./encounter.js";
 import { RULES } from "./rules-version.js";
 import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish, MERCHANT_MODE, merchantRequest, readMerchant, NPC_MODE, NPC_PROMPT_CHARS, npcRequest, readNpc, readRiddle, readBallad, SIDE_QUEST_MODE, SIDE_QUEST_STEPS, sideQuestWeek, sideQuestNext, sideQuestPrompt, sideQuestRequest, readSideQuest } from "./advice.js";
 
@@ -595,7 +595,7 @@ async function serverTurn(code: string, uid: string, room: Record<string, any>, 
   ]);
   let enemies: any[] = Array.isArray(encounter?.enemies) ? encounter!.enemies : [];
   // In a fight the AI DM reads the battle map too.
-  const map = battle ? { tokens: cleanMap(battle), terrain: cleanTerrain(battle._terrain) } : null;
+  const map = battle ? { tokens: cleanMap(battle), terrain: withSight(cleanTerrain(battle._terrain), room, enemies, cleanSky(journal?.sky), battle._lights) } : null;
   const table = tableText({ room, difficulty: String(settings.difficulty ?? "medium"), journal, enemies, map, mark: prevMark as { after?: number } | null });
   const tokens = tokenLog(code, "run");
   let turn;
@@ -778,10 +778,9 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
     // and its zone follows (leaving melee draws opportunity attacks).
     let note = "";
     let cover = 0;
+    let edge = { unseen: false, blind: false }; // who sees whom in the dark or the weather
     if (!legendary) {
-      const battle = await asHost(code, "map_get").catch(() => null) as Record<string, any> | null;
-      const tokens: Record<string, [number, number]> = battle ? cleanMap(battle) : {};
-      const terrain = cleanTerrain(battle?._terrain);
+      const { battle, tokens, terrain } = await battlefield(code, room, enemies);
       // Morale first: a badly hurt enemy may lose its nerve and run
       // (Disengage, so no opportunity attacks); one already running that
       // starts on the map's edge escapes the fight.
@@ -824,15 +823,18 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
       // one past the walls; otherwise no roll and no damage this turn.
       const at = moved ? move.to : tokens["en:" + enemy.id];
       const ranged = strikesFromAfar(enemy);
-      if (battle && !strikeFrom(at, tokens[target], terrain.walls ?? [], ranged)) {
+      const after = at ? { ...tokens, ["en:" + enemy.id]: at } : tokens;
+      const sees = seesFrom({ tokens: after, terrain }, "en:" + enemy.id, at, target);
+      edge = sightEdge({ tokens: after, terrain }, "en:" + enemy.id, target, room.party?.[index]?.moves);
+      if (battle && !strikeFrom(at, tokens[target], terrain.walls ?? [], ranged, sees)) {
         enemies = enemies.map(foe => foe.id === enemy.id ? { ...foe, ran: round } : foe);
         await asHost(code, "encounter_save", { enemies });
-        const line = noStrikeLine(enemy, String(room.party?.[index]?.name ?? "").replace(/^The /, ""), ranged) + note + ".";
+        const line = noStrikeLine(enemy, String(room.party?.[index]?.name ?? "").replace(/^The /, ""), ranged, sees) + note + ".";
         await tell(index, line);
         return { line, damage: 0, held: true };
       }
     }
-    const run = enemyTurn({ enemy, room, index, random: undefined, legendary, cover,
+    const run = enemyTurn({ enemy, room, index, random: undefined, legendary, cover, ...edge,
       shielded: shieldFromUsed(room, enemies, used, index), canReact: !reactionSpent(room, enemies, used, index) });
     if (!legendary) {
       enemies = enemies.map(foe => foe.id === enemy.id ? { ...foe, spent: run.spent, ran: round } : foe);
@@ -995,8 +997,8 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
       if (alreadyRan(room, enemy)) continue; // a screen ran it just before handing over
       if (enemyTurnCheck(enemy, room.combat)) continue; // it already took its turn this round (a screen ran it)
       // On the battle map it goes after someone it can reach or shoot.
-      const battle = await asHost(code, "map_get").catch(() => null) as Record<string, any> | null;
-      const near = battle ? { tokens: cleanMap(battle), terrain: cleanTerrain(battle._terrain), enemies, enemy } : null;
+      const { battle, tokens, terrain } = await battlefield(code, room, enemies);
+      const near = battle ? { tokens, terrain, enemies, enemy } : null;
       const index = enemyTarget(room, String(settings.difficulty ?? "medium"), Math.random(), near);
       if (index === null || !enemy.attacks?.length) {
         log(enemy.name + " holds back this turn.");
@@ -1015,6 +1017,18 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
     return { retry: 10 }; // a player's turn: theirs to take
   }
   return { retry: 5 };
+}
+
+// The battle map as this fight's turn reads it: the tokens, and the terrain
+// with what everyone sees on it when the table plays with weather and night
+// (the sky is the journal's; without it, or switched off, nothing changes).
+async function battlefield(code: string, room: Record<string, any>, enemies: any[]) {
+  const [battle, journal] = await Promise.all([
+    asHost(code, "map_get").catch(() => null) as Promise<Record<string, any> | null>,
+    asHost(code, "journal_get").catch(() => null) as Promise<Record<string, any> | null>
+  ]);
+  const tokens: Record<string, [number, number]> = battle ? cleanMap(battle) : {};
+  return { battle, tokens, terrain: withSight(cleanTerrain(battle?._terrain), room, enemies, cleanSky(journal?.sky), battle?._lights) as Record<string, any> };
 }
 
 // Damage to a character from an enemy (the app's adjustHp): their HP, any
