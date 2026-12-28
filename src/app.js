@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, momentumPin, momentumHeld, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, ASSAULT_HOLD_MS, withFeatRound, stripFeatRound, earnedFeats, featKeys, newFeats, featShow, featLine, FEAT_ART, nemesisInFight, nemesisEntrance, nemesisGetaway, nemesisFallen, autoRecap } from "./gamenight.js";
+import { fightSkyCard, naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, momentumPin, momentumHeld, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, ASSAULT_HOLD_MS, withFeatRound, stripFeatRound, earnedFeats, featKeys, newFeats, featShow, featLine, FEAT_ART, nemesisInFight, nemesisEntrance, nemesisGetaway, nemesisFallen, autoRecap } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -12,12 +12,12 @@ const PRACTICE_MARK = "PRACTICE TABLE";
 import { backend, storage } from "./backend.js";
 import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan, seasonalStory, withSeasonalStory } from "./gamenight.js";
 import { seatsFor, firstMoves, fightRecap } from "./gamenight.js";
-import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound, mapPiecesOf, enemyMove, turnMapPlan, inReach, enemyFlee, coverOn, withCover, strikeFrom, strikesFromAfar, noStrikeLine, FIGHT_OVER, newFoes } from "./autopilot.js";
+import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound, mapPiecesOf, enemyMove, turnMapPlan, inReach, enemyFlee, coverOn, withCover, strikeFrom, strikesFromAfar, noStrikeLine, withSight, sightEdge, seesFrom, FIGHT_OVER, newFoes } from "./autopilot.js";
 import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, hitMark, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, mapLines, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hazardAt, hazardIcon, coverWord, enemyOut, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER } from "./encounter.js";
+import { lineOfSight, sheetNames, MAP_PLACES, LIGHTS, cleanLights, litTokens, lightOn, sightFn, sightLabel, sightNotes, templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, hitMark, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, mapLines, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hazardAt, hazardIcon, coverWord, enemyOut, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -917,6 +917,8 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   step(() => { if (!boardMode) popStatusChanges(fresh, cached); });
   // A cached scene can render before the journal; fetch it on the first live poll.
   step(() => { if (!cached && (!journalLoaded || !previous || scenesChanged)) loadJournal(); });
+  // A fight just began: the sky it opens under counts (weather and night).
+  step(() => { if (!cached && fresh.combat && !previous?.combat) { journalAt = 0; loadJournal(); } });
   step(() => { if (!cached) { rememberEffects(fresh); catchUpEffects(); } });
   step(() => { if (!cached && fresh.combat) loadMap(); else if (!fresh.combat && Object.keys(mapTokens).length) { mapTokens = {}; mapPick = null; } });
   step(() => { if (!cached && asHost) applyInventoryRequests(fresh).then(() => drawInventory()); });
@@ -3812,6 +3814,13 @@ $("oa-skip").onclick = () => {
 // TV agree). Null tokens: the store isn't there (migration 0027). ──
 let mapTokens = {};
 let mapTerrain = cleanTerrain({});
+let mapLights = {}; // who carries a light, for weather and night on the map
+// What everyone sees on the map (weather and night, when the host switched
+// them on under the journal's sky): kept on mapTerrain.sight, worked out
+// again whenever the map, the sky or the table changes, and never saved.
+function refreshSight() {
+  mapTerrain = withSight(mapTerrain, state, isHost && !boardMode ? enemies : state?.combat?.enemies ?? [], cleanSky(journal?.sky), mapLights);
+}
 let mapArea = { id: "", origin: null, target: null }; // the area being shown on this phone
 let mapAt = 0;
 let mapMissing = false;
@@ -3827,7 +3836,9 @@ async function loadMap(force = false) {
     if (!Object.keys(mapTokens).length) forgetFog(); // a new fight starts in the dark again
     // Not over an edit still on its way to the table (newest wins).
     if (terrainSaved >= terrainEdit) mapTerrain = cleanTerrain(data._terrain);
+    if (!lightBusy) mapLights = cleanLights(data._lights);
   } catch { return; }
+  refreshSight();
   if (isHost && !boardMode) {
     // Tokens of enemies removed from the fight, or characters sitting out,
     // come off the map so they don't hold a square.
@@ -3892,12 +3903,14 @@ let fogFight = "";
 // encounter rolls new ones). What's been seen belongs to one fight only.
 const fightKey = () => (state?.combat?.enemies ?? []).map(enemy => String(enemy.id)).sort().join("|");
 function fogView(pieces) {
-  if (!mapTerrain.fog) return null;
+  if (!mapTerrain.fog) return mapTerrain.sight ? sightView(pieces) : null;
   const shown = visibleTokens(pieces);
   // With nobody standing to look (not placed yet, or all down) the party sees
   // nothing new, but the fog stays: no enemy shows itself.
   const eyes = pieces.filter(piece => piece.kind === "pc" && piece.status !== "down" && shown[piece.key]).map(piece => shown[piece.key]);
-  const now = eyes.length ? visibleSquares(eyes, mapTerrain.walls) : new Set();
+  const inView = eyes.length ? visibleSquares(eyes, mapTerrain.walls) : new Set();
+  const tiers = mapTerrain.sight ? sightView(pieces).tiers : null;
+  const now = tiers ? new Set([...inView].filter(key => tiers.get(key) > 0)) : inView;
   const fight = fightKey();
   if (!fogSeen || fogFight !== fight) {
     let saved = null;
@@ -3908,8 +3921,25 @@ function fogView(pieces) {
   const before = fogSeen.size;
   for (const key of now) fogSeen.add(key);
   if (fogSeen.size !== before) storage.set(FOG_SEEN(), JSON.stringify({ fight, seen: [...fogSeen] }));
-  return { now, seen: fogSeen };
+  return { now, seen: fogSeen, tiers, war: true };
 }
+// Weather and night: how well the party sees each square, the best of
+// everyone standing: 2 clearly, 1 a shape, 0 nothing. With fog of war off the
+// walls hide nobody, as before, only the dark and the weather do.
+function sightView(pieces) {
+  const shown = visibleTokens(pieces);
+  const look = sightFn({ tokens: shown, terrain: mapTerrain });
+  const walls = new Set(mapTerrain.walls.map(([x, y]) => x + "," + y));
+  const eyes = pieces.filter(piece => piece.kind === "pc" && piece.status !== "down" && shown[piece.key]).map(piece => piece.key);
+  const tiers = new Map();
+  for (let y = 0; y < MAP_ROWS; y++) for (let x = 0; x < MAP_COLS; x++) {
+    tiers.set(x + "," + y, Math.max(0, ...eyes.map(key => mapTerrain.fog && !lineOfSight(shown[key], [x, y], walls) ? 0 : look(key, shown[key], [x, y]))));
+  }
+  return { now: new Set([...tiers].filter(([, tier]) => tier > 0).map(([key]) => key)), seen: new Set(), tiers, war: false };
+}
+// An enemy the party only half sees is a shape: no name, no wounds.
+const SHAPE = "A shape";
+const isShape = (piece, spot, fog) => piece?.kind === "en" && fog?.tiers?.get(spot.join(",")) === 1;
 // Tokens without the enemies the fog hides (fog null: all of them).
 const sightedTokens = (tokens, fog) => fog ? Object.fromEntries(Object.entries(tokens).filter(([key, spot]) => !key.startsWith("en:") || fog.now.has(spot.join(",")))) : tokens;
 function forgetFog() {
@@ -3930,6 +3960,8 @@ function mapCells(pieces, interactive) {
   const hit = area && mapArea.target ? new Set(areaSquares(area, mapArea.origin, mapArea.target).map(([x, y]) => x + "," + y)) : new Set();
   const walls = new Set(mapTerrain.walls.map(([x, y]) => x + "," + y));
   const rough = new Set(mapTerrain.difficult.map(([x, y]) => x + "," + y));
+  const lights = mapTerrain.sight ? lightOn({ tokens: visibleTokens(pieces), terrain: mapTerrain }) : null;
+  const carried = mapTerrain.sight ? litTokens(mapTerrain.sight) : {};
   const cells = [];
   for (let y = 0; y < MAP_ROWS; y++) for (let x = 0; x < MAP_COLS; x++) {
     const cell = element(interactive ? "button" : "div", "map-cell");
@@ -3937,10 +3969,17 @@ function mapCells(pieces, interactive) {
     cell.dataset.y = String(y);
     if (interactive) cell.type = "button";
     const spotKey = x + "," + y;
-    if (fog && !fog.now.has(spotKey)) cell.classList.add(!hiding ? "is-fog-dm" : fog.seen.has(spotKey) ? "is-remembered" : "is-fog");
+    const unseen = Boolean(fog) && !fog.now.has(spotKey);
+    if (unseen) cell.classList.add(!fog.war ? "is-dark" : !hiding ? "is-fog-dm" : fog.seen.has(spotKey) ? "is-remembered" : "is-fog");
+    if (fog?.tiers && (!unseen || !fog.war)) {
+      const light = mapTerrain.sight.dark ? lights.lightAt([x, y]) : 0;
+      if (!unseen && fog.tiers.get(spotKey) === 1) cell.classList.add("is-dim");
+      else if (!unseen && light) cell.classList.add("is-lit", ...(light === 2 ? ["is-bright"] : []));
+      if (mapTerrain.sight.caps && !mapTerrain.sight.dark) cell.classList.add("is-murk");
+    }
     if (walls.has(spotKey)) cell.classList.add("is-wall");
     else if (rough.has(spotKey)) cell.classList.add("is-difficult");
-    const hazard = !walls.has(spotKey) && !(hiding && !fog.now.has(spotKey) && !fog.seen.has(spotKey)) ? hazardAt(mapTerrain.hazards, x, y) : "";
+    const hazard = !walls.has(spotKey) && !(hiding && fog.war && !fog.now.has(spotKey) && !fog.seen.has(spotKey)) ? hazardAt(mapTerrain.hazards, x, y) : "";
     if (hazard) {
       cell.classList.add("is-hazard", "is-hazard-" + hazard);
       const mark = element("span", "map-hazard", hazardIcon(hazard));
@@ -3952,11 +3991,22 @@ function mapCells(pieces, interactive) {
     if (interactive && mapArea.origin && mapArea.origin[0] === x && mapArea.origin[1] === y && area?.shape !== "radius") cell.classList.add("is-origin");
     const key = tokenAt(shown, x, y);
     const piece = key ? byKey.get(key) : null;
-    if (piece) {
+    if (piece && hiding && isShape(piece, [x, y], fog)) {
+      cell.append(element("span", "map-token is-en is-shape", "?"));
+      cell.title = SHAPE + (mapTerrain.sight.dark ? " in the dark" : " in the " + mapTerrain.sight.weather);
+      if (picked && key !== mapPick) cell.append(element("span", "map-feet", String(mapFeet(picked, [x, y]))));
+    } else if (piece) {
       const mine = interactive && piece.kind === "pc" && piece.index === myIndex();
       const token = element("span", "map-token is-" + piece.kind + " is-" + piece.status + (mine ? " is-mine" : "") + (key === mapPick ? " is-picked" : ""), tokenLabel(piece.name));
       cell.title = piece.name + (piece.status === "down" ? " (down)" : piece.status === "bloodied" ? " (bloodied)" : "") + (hazard ? ", standing in " + hazard : "");
       cell.append(token);
+      if (unseen && fog.tiers && piece.kind === "en") { token.classList.add("is-unseen"); cell.title += " (the party can't see it)"; }
+      if (carried[key] && piece.status !== "down") {
+        const torch = element("span", "map-torch", LIGHTS[carried[key]].icon);
+        torch.setAttribute("aria-hidden", "true");
+        cell.append(torch);
+        cell.title += ", carrying a " + LIGHTS[carried[key]].name.toLowerCase();
+      }
       if (picked && key !== mapPick) cell.append(element("span", "map-feet", String(mapFeet(picked, [x, y]))));
     } else if (reach?.walk.has(spotKey)) cell.classList.add("is-reach");
     else if (reach?.dash.has(spotKey)) cell.classList.add("is-dash");
@@ -3979,8 +4029,10 @@ function areaCaught() {
   const squares = new Set(areaSquares(area, mapArea.origin, mapArea.target).map(([x, y]) => x + "," + y));
   // Under fog a player's phone names only the enemies the party can see.
   const pieces = mapPieces();
-  const shown = sightedTokens(visibleTokens(pieces), isHost ? null : fogView(pieces));
-  return pieces.filter(piece => shown[piece.key] && squares.has(shown[piece.key].join(",")) && piece.status !== "down").map(piece => piece.name.replace(/^The /, ""));
+  const fog = isHost ? null : fogView(pieces);
+  const shown = sightedTokens(visibleTokens(pieces), fog);
+  return pieces.filter(piece => shown[piece.key] && squares.has(shown[piece.key].join(",")) && piece.status !== "down")
+    .map(piece => isShape(piece, shown[piece.key], fog) ? "a shape in the dark" : piece.name.replace(/^The /, ""));
 }
 function drawMap() {
   const combat = state?.combat;
@@ -3994,6 +4046,7 @@ function drawMap() {
   mapImage($("battle-map"));
   $("map-terrain").hidden = !isHost;
   $("map-fog").checked = mapTerrain.fog;
+  drawMapSight(pieces);
   const unplaced = pieces.filter(piece => !mapTokens[piece.key] && piece.status !== "down" && (isHost || canMoveToken(piece)));
   $("map-tray").hidden = !unplaced.length;
   renderInto($("map-tray"), unplaced.map(piece => {
@@ -4018,12 +4071,72 @@ function drawMap() {
   else if (!Object.keys(mapTokens).length) setText("map-status", isHost ? "Nobody's on the map yet: Place everyone, or tap a name below and then a square." : "The DM hasn't set up the map yet.");
   else setText("map-status", "Tap " + (isHost ? "a token" : "your token") + ", then a square to move it.");
 }
+// Weather and night under the map: what it does to everyone's eyes, the
+// light this player carries (the host: the character they picked), and where
+// the host says the fight is.
+let lightBusy = false;
+function drawMapSight(pieces) {
+  const on = Boolean(cleanSky(journal?.sky)?.sight);
+  const sight = mapTerrain.sight ?? null;
+  const mine = pieces.find(piece => piece.kind === "pc" && piece.index === myIndex()) ?? null;
+  const who = isHost ? pieces.find(piece => piece.kind === "pc" && piece.key === mapPick) ?? mine : mine;
+  const eyes = who && sight ? Number(sight.eyes[who.key]) || 0 : 0;
+  $("map-sight").hidden = !sight;
+  setText("map-sight", sight ? sightLabel(sight) + ". " + sightNotes(sight).join(" ") + (eyes && sight.dark ? " " + (who === mine && !isHost ? "You have" : who.name.replace(/^The /, "") + " has") + " darkvision, " + eyes + " ft." : "") : "");
+  $("map-place-row").hidden = !on || !isHost;
+  if (document.activeElement !== $("map-place")) $("map-place").value = mapTerrain.place ?? "";
+  const box = $("map-light");
+  box.hidden = !on || !who || !backend.carryLight || ended || !(sight?.dark || mapLights[who.key]);
+  if (box.hidden) { box.dataset.key = ""; return; }
+  const has = mapLights[who.key] ?? "";
+  const names = sheetNames(state.party[who.index]?.moves);
+  const text = String(state.party[who.index]?.moves ?? "");
+  // A torch is anyone's; a lantern or the Light cantrip only when the sheet has one.
+  const choices = Object.entries(LIGHTS).filter(([id]) => id === "torch" || id === has || (id === "lantern" ? /\blantern\b/i.test(text) : names.has("light")));
+  const key = JSON.stringify([who.key, has, sight?.doused ?? false, choices.map(([id]) => id), lightBusy]);
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  const chip = (id, label) => {
+    const button = element("button", "chip" + (has === id ? " is-on" : ""), label);
+    button.type = "button";
+    button.disabled = lightBusy;
+    button.setAttribute("aria-pressed", String(has === id));
+    button.onclick = () => carryLight(who.key, id);
+    return button;
+  };
+  box.replaceChildren(element("span", "", (who === mine && !isHost ? "Your light" : who.name.replace(/^The /, "") + "'s light") + ":"), chip("", "None"),
+    ...choices.map(([id, light]) => chip(id, light.icon + " " + light.name + (sight?.doused && light.flame ? " (rained out)" : ""))));
+}
+async function carryLight(key, light) {
+  if (lightBusy || (mapLights[key] ?? "") === light) return;
+  const before = mapLights;
+  lightBusy = true;
+  mapLights = cleanLights({ ...mapLights, [key]: light });
+  refreshSight();
+  drawMap();
+  try { await backend.carryLight(room, key, light); }
+  catch (error) { mapLights = before; setText("map-status", "The light didn't catch: " + error.message); }
+  finally { lightBusy = false; refreshSight(); drawMap(); }
+}
+$("map-place").append(...MAP_PLACES.map(place => new Option(place.icon + " " + place.name, place.id)));
+$("map-place").onchange = () => saveTerrain({ ...mapTerrain, place: $("map-place").value });
 // The TV marks a token that just moved (an enemy closing in, someone
 // repositioning) with a short pulse, so the room sees the fight shift.
 let boardTokensSeen = null;
 function drawBoardMap() {
   const show = Boolean(state?.combat) && Object.keys(mapTokens).length > 0;
   $("board-map").hidden = !show;
+  const sight = show ? mapTerrain.sight ?? null : null;
+  $("board-sight").hidden = !sight;
+  if (sight) $("board-sky").hidden = true;
+  setText("board-sight", sight ? sightLabel(sight) + ". " + sightNotes(sight).join(" ") : "");
+  // A fight that just opened in the dark or bad weather gets its card, once
+  // everyone is on the map (the place is set by then).
+  if (show && board.sightDue && Date.now() >= board.sightDue) {
+    board.sightDue = 0;
+    const card = fightSkyCard(sight, sightNotes(sight));
+    if (card) boardShow({ type: "chapter", kicker: card.icon, title: card.title, line: card.line, sky: true });
+  }
   if (show) {
     $("board-zones").hidden = true;
     renderInto($("board-map"), mapCells(mapPieces(), false));
@@ -4124,7 +4237,7 @@ async function placeAll(enemiesOnly) {
 let aiDmLayout = null;
 async function layOutFight(rawLayout) {
   const layout = cleanLayout(rawLayout);
-  if (layoutEmpty(layout) || !backend.map) return false;
+  if ((layoutEmpty(layout) && layout.place === undefined) || !backend.map) return false;
   const data = await backend.map(room);
   if (data === null) return false;
   const terrain = layoutTerrain(data._terrain, layout);
@@ -4140,10 +4253,11 @@ async function layOutFight(rawLayout) {
     for (const [key, x, y] of moves) await backend.moveToken(room, key, x, y);
   }
   if (terrain) { mapTerrain = terrain; terrainSaved = ++terrainEdit; }
+  refreshSight();
   mapTokens = { ...mapTokens, ...tokens };
   drawMap();
   if (moves.length) zonesFromMap();
-  aiDmLog("🗺️ " + (terrain ? "Laid out the battle map." : "Placed everyone (your painted layout stays)."));
+  aiDmLog("🗺️ " + (terrain?.ai ? "Laid out the battle map." : "Placed everyone (your painted layout stays)."));
   return true;
 }
 
@@ -4174,11 +4288,12 @@ function paintSquare(spot, brush) {
 }
 function saveTerrain(next) {
   mapTerrain = cleanTerrain(next);
+  refreshSight();
   const edit = ++terrainEdit;
   drawMap();
   clearTimeout(terrainTimer);
   terrainTimer = setTimeout(async () => {
-    const layout = mapTerrain; // this edit's layout (and any before it)
+    const layout = cleanTerrain(mapTerrain); // this edit's layout (and any before it)
     try { await backend.saveTerrain(room, layout); }
     catch (error) { setText("map-status", error.message); }
     finally { terrainSaved = Math.max(terrainSaved, edit); }
@@ -4201,12 +4316,13 @@ $("battle-map").onclick = event => {
     return;
   }
   const pieces = mapPieces();
-  const key = tokenAt(sightedTokens(visibleTokens(pieces), isHost ? null : fogView(pieces)), ...spot);
+  const fog = isHost ? null : fogView(pieces);
+  const key = tokenAt(sightedTokens(visibleTokens(pieces), fog), ...spot);
   if (key) {
     const piece = pieces.find(entry => entry.key === key);
     if (key === mapPick) mapPick = null;
     else if (canMoveToken(piece)) mapPick = key;
-    else if (piece && mapPick && mapTokens[mapPick]) setText("map-status", piece.name.replace(/^The /, "") + " is " + mapFeet(mapTokens[mapPick], spot) + " ft away.");
+    else if (piece && mapPick && mapTokens[mapPick]) setText("map-status", (isShape(piece, spot, fog) ? "The shape" : piece.name.replace(/^The /, "")) + " is " + mapFeet(mapTokens[mapPick], spot) + " ft away.");
     drawMap();
     return;
   }
@@ -4271,14 +4387,26 @@ async function loadJournal() {
     journal = data === null ? null : cleanJournal(data);
     journalLoaded = true;
   } catch { /* keep what this phone has */ }
+  skyMoved();
   drawJournal();
   if (boardMode) { drawBoardClocks(); drawBoardFactions(); drawBoardWorld(); drawBoardStronghold(); drawBoardHall(); drawBoardSky(); drawBoardNemesis(); }
   if (boardMode && board.show?.type === "chapter") drawBoardChapterAtlas(board.show);
+}
+// The sky counts in a fight (weather and night): a change redraws the map.
+let skyWas = "";
+function skyMoved() {
+  const now = JSON.stringify(cleanSky(journal?.sky));
+  if (now === skyWas) return;
+  skyWas = now;
+  if (!state?.combat) return;
+  refreshSight();
+  if (boardMode) drawBoardMap(); else { drawMap(); drawAttack(); }
 }
 // The TV reads the journal too, for the clocks (every 15 seconds while shown).
 setInterval(() => { if (!document.hidden && state && (boardMode || Date.now() - journalAt >= 30000)) loadJournal(); }, 15000);
 async function saveJournal(next) {
   journal = cleanJournal(next);
+  skyMoved();
   drawJournal();
   try {
     await backend.saveJournal(room, journal);
@@ -4335,6 +4463,8 @@ function drawSky() {
   const sky = cleanSky(journal?.sky);
   $("journal-sky-box").hidden = !sky && !isHost;
   $("journal-sky-label").textContent = sky ? skyLabel(sky) : "No sky set: the TV shows the table as usual.";
+  $("journal-sight-row").hidden = !isHost;
+  $("journal-sight").checked = Boolean(sky?.sight);
   const picker = $("journal-sky-pick");
   picker.hidden = !isHost || ended;
   if (picker.hidden) return;
@@ -4361,6 +4491,10 @@ function drawSky() {
   }
   picker.replaceChildren(...parts);
 }
+$("journal-sight").onchange = () => {
+  const { sight: _was, ...sky } = cleanSky(journal?.sky) ?? { time: "day", weather: "clear" };
+  saveJournal({ ...journal, sky: { ...sky, ...($("journal-sight").checked ? { sight: true } : {}) } });
+};
 function drawBoardSky() {
   const sky = ended ? null : cleanSky(journal?.sky);
   // The time of day moving on gets a title card ("Night falls"); the board's
@@ -4371,7 +4505,7 @@ function drawBoardSky() {
   if (sky) { document.body.dataset.skyTime = sky.time; document.body.dataset.skyWeather = sky.weather; }
   else { delete document.body.dataset.skyTime; delete document.body.dataset.skyWeather; }
   const line = $("board-sky");
-  line.hidden = !sky;
+  line.hidden = !sky || !$("board-sight").hidden; // in a fight the map says it
   line.textContent = sky ? skyLabel(sky) : "";
 }
 // ── Clocks in the journal: everyone sees the pies; the host ticks them by
@@ -8701,7 +8835,11 @@ function drawAttack() {
   const area = Boolean(attack?.save && attack.area); // area spells only: Sacred Flame still has one target
   select.closest("label").hidden = area;
   if (!attack) { steps.replaceChildren(); return; }
-  const chosenOptions = options.filter(isOn);
+  // Weather and night: an enemy this character can't see is attacked at
+  // disadvantage, one that can't see them at advantage.
+  const aim = attack.save ? null : (combat.enemies ?? []).find(enemy => enemy.name === select.value);
+  const edge = aim && !mapMissing ? sightEdge({ tokens: mapTokens, terrain: mapTerrain }, "pc:" + partyName(me), "en:" + aim.id) : { unseen: false, blind: false };
+  const chosenOptions = [...options.filter(isOn), ...(edge.blind ? [{ name: "Can't see them", mode: "disadvantage" }] : []), ...(edge.unseen ? [{ name: "They can't see you", mode: "advantage" }] : [])];
   const built = buildAttack(attack, chosenOptions, { crit: attackFlow.crit, extraCritDice: attack.ranged ? 0 : sheet.critExtraDice ?? 0 }); // Brutal Critical is melee only
   const parts = [];
   if (!attackFlow.area) attackFlow.area = new Set();
@@ -8837,6 +8975,8 @@ function drawAttack() {
   };
 
   const extras = [];
+  if (attackFlow.step === "ready" && (edge.blind || edge.unseen)) parts.push(stepText("🌑 " + (edge.blind && edge.unseen ? "You and " + aim.name + " can't see each other: a normal roll."
+    : edge.blind ? "You can't see " + aim.name + " from here: disadvantage. A light, or getting closer, helps." : aim.name + " can't see you from here: advantage."), "fineprint"));
   for (const note of attackFlow.notes ?? []) parts.push(stepText("✨ " + note, "fineprint"));
   if (attackFlow.step === "ready" && baseAttack.custom) {
     extras.push(stepButton("Remove " + baseAttack.name, "quiet", event => {
@@ -8908,7 +9048,7 @@ function drawAttack() {
           drawAttack();
       };
       if (once) parts.push(stepText(onceText, "is-miss"));
-      parts.push(stepButton("Roll to hit · " + built.toHit + (built.mode === "advantage" ? " (advantage)" : ""), once ? "quiet" : "cta", event => {
+      parts.push(stepButton("Roll to hit · " + built.toHit + (built.mode !== "normal" ? " (" + built.mode + ")" : ""), once ? "quiet" : "cta", event => {
         if (once && !confirmTap(event.currentTarget, "Tap again: use it anyway")) return;
         startToHit();
         openDice(built.toHit, attack.name + " to hit", (total, result) => {
@@ -10225,7 +10365,9 @@ function enemyCard(enemy) {
         attacker: enemy.conditions ?? [],
         target: storyConditions(state.actions ?? [], partyName(aimed), Object.keys(conditionByName)),
         melee: enemyInMelee(enemy, aimed),
-        targetDown: (hpRecord(aimed)?.hp ?? 1) <= 0
+        targetDown: (hpRecord(aimed)?.hp ?? 1) <= 0,
+        // The dark and the weather: who sees whom from where they stand.
+        ...(state?.combat && !mapMissing ? sightEdge({ tokens: mapTokens, terrain: mapTerrain }, "en:" + enemy.id, "pc:" + partyName(aimed), state.party[aimed]?.moves) : {})
       });
       const rolled = roll("d20" + (hit >= 0 ? "+" : "") + hit, { mode: edge.mode });
       const autoCrit = edge.autoCrit && !rolled.critical && attackOutcome(rolled, aimed === null ? null : attackAc(aimed, enemy)) === "hit";
@@ -10443,9 +10585,10 @@ function enemyCard(enemy) {
       // ranged one past the walls; otherwise no roll this turn (the DM can
       // move it by hand and tap again to overrule).
       const ranged = strikesFromAfar(latest);
-      if (state?.combat && !mapMissing && !strikeFrom(mapTokens["en:" + enemy.id], mapTokens["pc:" + partyName(index)], mapTerrain.walls ?? [], ranged)) {
+      const sees = seesFrom({ tokens: mapTokens, terrain: mapTerrain }, "en:" + enemy.id, mapTokens["en:" + enemy.id], "pc:" + partyName(index));
+      if (state?.combat && !mapMissing && !strikeFrom(mapTokens["en:" + enemy.id], mapTokens["pc:" + partyName(index)], mapTerrain.walls ?? [], ranged, sees)) {
         setTurnTaken(enemy.id, latest.spent ?? [], Number(state.combat.round) || 1);
-        const line = noStrikeLine(latest, who, ranged) + moraleNote + (step ? " · " + step.note : "") + ".";
+        const line = noStrikeLine(latest, who, ranged, sees) + moraleNote + (step ? " · " + step.note : "") + ".";
         tellTable(index, line);
         result.replaceChildren(element("strong", "verdict", line));
         result.hidden = false;
@@ -12012,7 +12155,7 @@ function drawBoard() {
     const effects = effectsNow();
     $("board-effects").hidden = !effects.length;
     renderInto($("board-effects"), effects.map(effect => element("li", effect.left === 1 ? "is-ending" : "", "⏳ " + effectText(effect))));
-  } else { $("board-effects").hidden = true; $("board-map").hidden = true; }
+  } else { $("board-effects").hidden = true; $("board-map").hidden = true; $("board-sight").hidden = true; }
   drawBoardClocks();
   drawBoardWorld();
   if (combat && !board.combat && !first) boardFlash("ROLL INITIATIVE", "red");
@@ -12026,6 +12169,7 @@ function drawBoard() {
   if (combat && !board.combat) {
     board.fightFrom = first ? null : Math.max(0, ...(state.actions ?? []).map(action => Number(action.id) || 0));
     board.fightLog = new Map();
+    board.sightDue = first ? 0 : Date.now() + 3000; // the weather card, once the map has settled
     board.fightGap = false;
     board.fightTo = board.fightFrom;
   }

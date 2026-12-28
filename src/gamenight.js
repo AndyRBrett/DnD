@@ -1045,6 +1045,20 @@ export function latestChapter(scenes) {
 // The card for the sky moving to a new time of day, or null (no change, or
 // the board's first look at the sky).
 const SKY_CARDS = { dawn: "Dawn breaks", day: "The sun is up", dusk: "Dusk falls", night: "Night falls" };
+// The card the TV plays when a fight opens in the dark or in weather that
+// hides things (sight: src/encounter.js mapSight; notes: what it does to
+// eyes and torches). Null when it changes nothing.
+export function fightSkyCard(sight, notes = []) {
+  if (!sight) return null;
+  const icons = { fog: "🌫️", storm: "⛈️", snow: "🌨️", rain: "🌧️" };
+  const hour = { night: "🌙", dusk: "🌇", dawn: "🌅" };
+  const wet = { fog: "Fog closes in", storm: "The storm breaks overhead", snow: "Snow blinds the field" };
+  const title = sight.place === "dark" ? "Into the dark"
+    : wet[sight.weather] ? wet[sight.weather] + (sight.dark === "night" ? ", and it's night" : "")
+    : sight.dark === "night" ? sight.weather === "rain" ? "A black, wet night" : "Steel in the moonlight"
+    : sight.time === "dawn" ? "First light" : "Fading light";
+  return { icon: sight.place === "dark" ? "🕳️" : [sight.dark ? hour[sight.time] : "", icons[sight.weather]].filter(Boolean).join(" "), title, line: notes.join(" ") };
+}
 export function skyChapter(before, after) {
   if (!before || !after || before === after || !SKY_CARDS[after]) return null;
   return { time: after, title: SKY_CARDS[after] };

@@ -10,7 +10,8 @@ import { mapLines, zoneFromMap, withZone, enemyStep, canStrike, lineOfSight, map
   rageResists, saveDamage, damageAtZero, riderSaveAnswer, nextTurn, enemyTargetIndex, fightBeats, fightNarrationDue,
   zoneOf, ABILITY_FULL, readNumbers, sheetWithNumbers, fightTag, rechargeOf, enemyTurnTaken, turnEndCursor, hitReaction, sheetNames, reactionAskText, reactionAnswer, enemyRoutine,
   legendaryLeft, legendaryStamp, lairAction, phaseDue, phaseLine, shieldUp, fixTurnCall, fightTurnLine,
-  cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, cleanTerrain } from "./encounter.js";
+  cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, cleanTerrain,
+  mapSight, cleanLights, darkvisionOf, torchFolk, sightFn, unseenEdge } from "./encounter.js";
 import { roll, critExpression } from "./dice.js";
 import { sheets as baseSheets } from "./campaign.js";
 import { conditions as CONDITIONS } from "./rules.js";
@@ -125,6 +126,33 @@ export function mapPiecesOf(room, enemies = []) {
   const foes = (enemies ?? []).map(enemy => ({ key: "en:" + enemy.id, name: enemy.name, down: (enemy.hp ?? 1) <= 0 }));
   return [...party, ...foes];
 }
+// The terrain with what everyone sees on it (terrain.sight, src/encounter.js
+// mapSight), worked out from the journal's sky, the fight's place and who
+// carries a light; the terrain as it is when the table hasn't switched that
+// on. The host's screen, every phone, the TV and the server all use this.
+// Never saved: cleanTerrain leaves sight out.
+export function withSight(terrain, room, enemies = [], sky = null, lights = {}) {
+  const { sight: _old, ...ground } = terrain ?? {};
+  if (!sky?.sight || !room?.combat) return ground;
+  const eyes = {};
+  const lit = cleanLights(lights);
+  for (const member of room.party ?? []) eyes["pc:" + member.name] = darkvisionOf([member.moves, ...(baseSheets[member.name]?.identity ?? []).map(entry => entry.join(": "))].join("\n"), member.role);
+  for (const enemy of enemies ?? []) {
+    const folk = torchFolk(enemy);
+    eyes["en:" + enemy.id] = darkvisionOf(enemy.abilities) || (folk ? 0 : 60);
+    // By name alone, so a phone (which never gets the stat block) sees the same torch.
+    if (folk && enemy.status !== "down" && (enemy.hp ?? 1) > 0) lit["en:" + enemy.id] = "torch";
+  }
+  const sight = mapSight({ sky, place: ground.place, lights: lit, eyes });
+  return sight ? { ...ground, sight } : ground;
+}
+// Whether attacker and target see each other on the map, for the attack roll
+// (enemyAttackMode's unseen and blind). A character with the Alert feat gives
+// nothing away to an attacker they can't see.
+export function sightEdge({ tokens = {}, terrain = {} } = {}, attacker, target, targetMoves = "") {
+  const edge = unseenEdge({ tokens: cleanMap(tokens), terrain }, attacker, target);
+  return edge.unseen && sheetNames(targetMoves).has("alert") ? { ...edge, unseen: false } : edge;
+}
 // After enemies moved on the map: each enemy's Melee / Near / Far from where
 // it stands now, as the host screen's zonesFromMap does. moved: ids of the
 // enemies that just moved; one of them leaving melee (still standing) calls
@@ -212,17 +240,23 @@ export function enemyMove({ tokens = {}, terrain = {} } = {}, room, enemies, ene
 // past the walls. Off the map (either square unknown) the map has no say.
 // Dot, Dec 14: an archer that couldn't walk to a clear shot still scored the
 // hit through a solid wall.
-export function strikeFrom(spot, goal, walls = [], ranged = false) {
+// sees: whether it can make the target out at all in the dark or the weather.
+export function strikeFrom(spot, goal, walls = [], ranged = false, sees = true) {
   if (!spot || !goal) return true;
   if (mapFeet(spot, goal) <= 5) return true;
-  return Boolean(ranged) && lineOfSight(spot, goal, new Set((walls ?? []).map(([x, y]) => x + "," + y)));
+  return Boolean(ranged) && sees && lineOfSight(spot, goal, new Set((walls ?? []).map(([x, y]) => x + "," + y)));
 }
 // Does this turn reach from afar? A ranged routine, or a recharge move that's
 // ready before any roll (a dragon's breath), which planTurn picks first.
 export const strikesFromAfar = enemy => enemyRanged(enemy)
   || (enemy?.attacks ?? []).some((attack, index) => rechargeOf(attack) > 0 && !(enemy.spent ?? []).includes(index));
 // What its turn says instead of an attack when it can't strike from there.
-export const noStrikeLine = (enemy, who, ranged) => "🧱 " + enemy.name + (ranged ? " has no clear shot at " : " can't reach ") + who + " this turn";
+export const noStrikeLine = (enemy, who, ranged, sees = true) => (ranged && !sees ? "🌑 " : "🧱 ") + enemy.name + (!ranged ? " can't reach " : sees ? " has no clear shot at " : " can't see ") + who + " this turn";
+// Does the attacker, standing at spot, make the target out (light and weather)?
+export function seesFrom({ tokens = {}, terrain = {} } = {}, key, spot, target) {
+  const map = cleanMap(tokens);
+  return !spot || !map[target] || sightFn({ tokens: map, terrain })(key, spot, map[target]) > 0;
+}
 // The AI DM's battlemap line on this map: { moves: [[key, x, y]], terrain }
 // or null when it changes nothing.
 export function turnMapPlan({ tokens = {}, terrain = {} } = {}, enemies = [], battlemap = "") {
@@ -319,7 +353,7 @@ export function fightJoin(existing, fight, inCombat = false, random) {
 // terrain that ends up in use. Null when the DM drew nothing.
 export function fightLayout(party, enemies, rawLayout, currentTerrain) {
   const layout = cleanLayout(rawLayout);
-  if (layoutEmpty(layout)) return null;
+  if (layoutEmpty(layout) && layout.place === undefined) return null;
   const terrain = layoutTerrain(currentTerrain, layout);
   const walls = (terrain ?? cleanTerrain(currentTerrain)).walls;
   const foes = (enemies ?? []).filter(enemy => enemy.hp > 0).map(enemy => ({ key: "en:" + enemy.id, name: enemy.name, zone: zoneOf(enemy) }));
@@ -469,7 +503,7 @@ export function enemyTarget(room, difficulty = "medium", random = Math.random(),
 // throw (a spell, or a rider's) is asked of the target and settled when
 // they roll it. Returns { spent, line, hits: [{ amount, crit, source }],
 // saves: [{ save, source, failed, saved, condition, type }], damage }.
-export function enemyTurn({ enemy, room, index, random, shielded = false, legendary = false, canReact = true, cover = 0 }) {
+export function enemyTurn({ enemy, room, index, random, shielded = false, legendary = false, canReact = true, cover = 0, unseen = false, blind = false }) {
   const rand = random ? { random } : {};
   // A legendary action: one swing of its first attack, outside its own turn
   // (no recharge rolls, nothing spent).
@@ -516,7 +550,7 @@ export function enemyTurn({ enemy, room, index, random, shielded = false, legend
         rolls.push(rider.save + " save, DC " + rider.dc);
         continue;
       }
-      const edge = enemyAttackMode({ attacker: enemy.conditions ?? [], target: conditions, melee: zoneOf(enemy) === "Melee", targetDown: (record?.hp ?? 1) <= 0 });
+      const edge = enemyAttackMode({ attacker: enemy.conditions ?? [], target: conditions, melee: zoneOf(enemy) === "Melee", targetDown: (record?.hp ?? 1) <= 0, unseen, blind });
       const rolled = roll("d20" + (hit >= 0 ? "+" : "") + hit, { mode: edge.mode, ...rand });
       const autoCrit = edge.autoCrit && !rolled.critical && attackOutcome(rolled, ac) === "hit";
       const toHit = autoCrit ? { ...rolled, critical: true } : rolled;
@@ -554,7 +588,7 @@ export function enemyTurn({ enemy, room, index, random, shielded = false, legend
   }
   const names = picks.map(([[label]]) => label.replace(/\s*\([×x]\d\)/i, "")).join(" and ");
   const recharge = plan.rolls.map(entry => "🎲 " + entry.name + " recharge: " + entry.die + (entry.back ? ", it's back!" : ", not yet")).join("; ");
-  const after = (cover && coverWord(cover) ? " · " + who + " has " + coverWord(cover) : "") + (damage ? " · " + damage + " damage" : "") + (saves.length ? " · " + who + " rolls the save" : "")
+  const after = (cover && coverWord(cover) ? " · " + who + " has " + coverWord(cover) : "") + (unseen !== blind ? unseen ? " · unseen by " + who + " (advantage)" : " · can't see " + who + " (disadvantage)" : "") + (damage ? " · " + damage + " damage" : "") + (saves.length ? " · " + who + " rolls the save" : "")
     + (reaction ? " · " + who + " may use " + reaction.name : "");
   const line = legendary
     ? "👑 " + enemy.name + " takes a legendary action: " + names + " at " + who + ": " + rolls.join(", ") + after

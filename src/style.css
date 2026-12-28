@@ -1137,6 +1137,27 @@ body.in-combat .card-link{display:block}
 .map-cell.is-remembered::after,.map-cell.is-fog-dm::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit}
 .map-cell.is-remembered::after{background:rgba(5,5,8,.62)}
 .map-cell.is-fog-dm::after{background:rgba(5,5,8,.4);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+/* Weather and night on the map: what nobody sees is dark, what they only half
+   see is dim, and light warms the squares it reaches. */
+.map-cell.is-dark::after,.map-cell.is-dim::after,.map-cell.is-lit::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit}
+.map-cell.is-dark::after{background:rgba(6,10,28,.78)}
+.map-cell.is-dim::after{background:rgba(10,18,48,.42)}
+.map-cell.is-lit::after{background:rgba(255,170,60,.09)}
+.map-cell.is-lit.is-bright::after{background:rgba(255,180,70,.2)}
+.map-cell.is-murk::after{background:rgba(150,160,175,.62)}
+.map-cell.is-murk.is-dim::after{background:rgba(150,160,175,.3)}
+.map-cell.is-dark .map-token.is-unseen{opacity:.55;border-style:dotted}
+.map-token{position:relative;z-index:1}
+.map-token.is-shape{background:rgba(20,22,34,.92);border:2px dashed #8b90a8;color:#d5d9ea}
+.map-torch{position:absolute;left:0;top:-1px;z-index:2;font-size:.62em;line-height:1;pointer-events:none;filter:drop-shadow(0 0 4px rgba(255,150,40,.9));animation:hazard-flicker 1.6s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.map-torch{animation:none}}
+.map-sight{margin:8px 0 0;padding:8px 10px;border-left:3px solid var(--gold);background:var(--gold-dim);border-radius:6px;font-size:.9rem}
+.map-light{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:.9rem}
+.map-light .chip.is-on{border-color:var(--gold);background:var(--gold-dim)}
+.sight-switch{align-items:flex-start;margin-top:10px}
+.sight-switch input{margin-top:4px;flex:none}
+.sight-switch .fineprint{font-weight:400}
+.board-sight{margin:2px auto 6px;padding:6px 16px;border-radius:999px;background:rgba(0,0,0,.45);border:1px solid var(--border2);font-size:clamp(.85rem,1.4vw,1.2rem);width:max-content;max-width:92%}
 .map-cell.is-wall{background:repeating-linear-gradient(45deg,#5b5b66 0 4px,#33333b 4px 8px)!important;border-color:#6b6b77}
 .map-cell.is-difficult::before{content:"";position:absolute;inset:0;background:radial-gradient(circle,rgba(201,162,39,.45) 1.5px,transparent 2px) 0 0/8px 8px;pointer-events:none}
 .map-cell.is-hazard{box-shadow:inset 0 0 0 2px rgba(220,90,40,.55)}

@@ -259,7 +259,7 @@ test("the journal: everyone reads it, only the host saves it, campaign tables sh
   assert.deepEqual((await call("/api/rooms/" + practice.code + "/journal")).body, {}, "a practice table has its own");
 });
 
-const tokensOf = ({ _terrain, ...tokens }) => tokens;
+const tokensOf = ({ _terrain, _lights, ...tokens }) => tokens;
 
 test("the battle map: anyone moves a character's token, only the host moves enemies or clears it, one token at a time", async () => {
   const room = (await call("/api/rooms", { method: "POST", headers: { "x-table-action": "create" } })).body;
@@ -296,7 +296,7 @@ test("the battle map's terrain: walls, difficult terrain and a picture, host onl
   assert.equal((await post(map, { terrain }, { "x-table-host": room.host })).status, 200);
   assert.equal((await post(map, { key: "pc:Roan", x: 1, y: 1 })).status, 200);
   assert.equal((await post(map, { reset: true }, { "x-table-host": room.host })).status, 200);
-  assert.deepEqual((await call(map)).body, { _terrain: { ...terrain, hazards: [], fog: false, ai: false } }, "the tokens go, the layout stays");
+  assert.deepEqual((await call(map)).body, { _terrain: { ...terrain, hazards: [], fog: false, ai: false }, _lights: {} }, "the tokens go, the layout stays");
   const fire = [[4, 4, "fire"], [4, 5, "acid"]];
   assert.equal((await post(map, { terrain: { ...terrain, hazards: fire } }, { "x-table-host": room.host })).status, 200);
   assert.deepEqual((await call(map)).body._terrain.hazards, fire, "hazards are kept with the layout");

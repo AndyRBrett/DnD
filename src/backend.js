@@ -141,6 +141,7 @@ function localBackend() {
     moveToken: (code, key, x, y) => post(code, "map", { key, x: x ?? null, y: y ?? null }),
     resetMap: code => post(code, "map", { reset: true }),
     saveTerrain: (code, terrain) => post(code, "map", { terrain }),
+    carryLight: (code, key, light) => post(code, "map", { key, light }),
     here: (code, character) => post(code, "here", { character, phone: phoneId() }, false),
     whisperSend: (code, character, text) => post(code, "whisper", { character, text }),
     moodTap: (code, kind) => post(code, "mood", { kind }, false),
@@ -299,6 +300,8 @@ function hostedBackend({ url, anonKey }) {
     moveToken: (code, key, x, y) => rpc("dnd_map_move", { p_code: code, p_key: key, p_x: x ?? null, p_y: y ?? null }),
     resetMap: code => rpc("dnd_map_reset", { p_code: code }),
     saveTerrain: (code, terrain) => rpc("dnd_map_terrain", { p_code: code, p_terrain: terrain }),
+    // Who carries a light (migration 0055).
+    carryLight: (code, key, light) => rpc("dnd_map_light", { p_code: code, p_key: key, p_light: light }),
     mapLayout: (code, terrain, tokens) => rpc("dnd_map_layout", { p_code: code, p_terrain: terrain, p_tokens: tokens }),
     // What this table's Claude calls and voice clips have used (host only).
     // Null until supabase/migrations/0026 runs.

@@ -710,7 +710,8 @@ export function chronicleLine(name, text) {
 export function buildAttack(attack, options = [], { crit = false, extraCritDice = 0 } = {}) {
   const usable = attack.hit === undefined || attack.hit === null ? [] : options; // options are for attack rolls
   const hit = (attack.hit ?? 0) + usable.reduce((sum, option) => sum + (option.hit ?? 0), 0);
-  const mode = usable.some(option => option.mode === "advantage") ? "advantage" : "normal";
+  const modes = new Set(usable.map(option => option.mode)); // advantage and disadvantage cancel out
+  const mode = modes.has("advantage") && !modes.has("disadvantage") ? "advantage" : modes.has("disadvantage") && !modes.has("advantage") ? "disadvantage" : "normal";
   const base = attack.damage + usable.map(option => option.damage ?? "").join("");
   return {
     save: attack.save ? attack.save + " save, DC " + attack.dc + (attack.half ? ", half on a save" : ", nothing on a save") : null,
@@ -1469,7 +1470,7 @@ export function cleanSky(data) {
   const time = skyTime(data.time)?.id ?? null;
   const weather = skyWeather(data.weather)?.id ?? null;
   if (!time && !weather) return null;
-  return { time: time ?? "day", weather: weather ?? "clear" };
+  return { time: time ?? "day", weather: weather ?? "clear", ...(data.sight === true ? { sight: true } : {}) };
 }
 // "🌙 Night · 🌧️ Rain", for the journal card and the TV.
 export function skyLabel(sky) {
@@ -2773,7 +2774,9 @@ export function storyConditions(actions = [], name, names = []) {
 // target is easier up close, harder from afar). A hit from within 5 ft on a
 // Paralyzed or Unconscious target (a character at 0 HP is unconscious) is a
 // critical hit. Returns { mode, why: [reasons], autoCrit }.
-export function enemyAttackMode({ attacker = [], target = [], melee = true, targetDown = false } = {}) {
+// unseen: the target can't see the attacker in the dark or the weather;
+// blind: the attacker can't see the target (unseenEdge).
+export function enemyAttackMode({ attacker = [], target = [], melee = true, targetDown = false, unseen = false, blind = false } = {}) {
   const has = (list, name) => [...list].includes(name);
   const advantage = [];
   const disadvantage = [];
@@ -2783,6 +2786,8 @@ export function enemyAttackMode({ attacker = [], target = [], melee = true, targ
   if (targetDown && !has(target, "Unconscious")) advantage.push("the target is down (unconscious)");
   if (has(target, "Prone")) (melee ? advantage : disadvantage).push("the target is Prone" + (melee ? "" : " and it attacks from afar"));
   if (has(target, "Invisible")) disadvantage.push("the target is Invisible");
+  if (unseen) advantage.push("the target can't see it");
+  if (blind) disadvantage.push("it can't see the target");
   const mode = advantage.length && !disadvantage.length ? "advantage" : disadvantage.length && !advantage.length ? "disadvantage" : "normal";
   const autoCrit = melee && (targetDown || has(target, "Paralyzed") || has(target, "Unconscious"));
   return { mode, why: [...advantage.map(reason => "advantage: " + reason), ...disadvantage.map(reason => "disadvantage: " + reason)], autoCrit };
@@ -2850,7 +2855,7 @@ export function cleanTerrain(raw) {
     .filter(([x, y]) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x < MAP_COLS && y >= 0 && y < MAP_ROWS)
     .filter((spot, index, all) => all.findIndex(other => other[0] === spot[0] && other[1] === spot[1]) === index).slice(0, MAP_COLS * MAP_ROWS);
   const image = /^https:\/\/\S{1,490}$/.test(String(value.image ?? "")) ? String(value.image) : "";
-  return { image, walls: squares(value.walls), difficult: squares(value.difficult), hazards: cleanHazards(value.hazards), fog: value.fog === true, ai: value.ai === true };
+  return { image, walls: squares(value.walls), difficult: squares(value.difficult), hazards: cleanHazards(value.hazards), fog: value.fog === true, ai: value.ai === true, ...(fightPlace(value.place) ? { place: fightPlace(value.place) } : {}) };
 }
 // Hazards on the battle map: [[x, y, kind]], one per square, at most
 // HAZARDS_MAX. The AI DM or the host puts them down (fire spreading, a pool
@@ -2886,7 +2891,7 @@ export function cleanLayout(raw) {
   const spots = (Array.isArray(value.enemies) ? value.enemies : []).map(entry => ({
     name: String(entry?.name ?? "").replace(/\s+/g, " ").trim().slice(0, 60), x: Number(entry?.x), y: Number(entry?.y)
   })).filter(spot => spot.name && Number.isInteger(spot.x) && Number.isInteger(spot.y) && spot.x > 1 && spot.x < MAP_COLS && spot.y >= 0 && spot.y < MAP_ROWS && !wall.has(spot.x + "," + spot.y)).slice(0, 8);
-  return { walls, difficult, spots };
+  return { walls, difficult, spots, ...(["outdoors", "lit", "dark"].includes(value.place) ? { place: value.place } : {}) };
 }
 export const layoutEmpty = layout => !layout || (!layout.walls?.length && !layout.difficult?.length && !layout.spots?.length);
 // The terrain a new fight uses: the DM's layout, over an empty map or one the
@@ -2894,9 +2899,13 @@ export const layoutEmpty = layout => !layout || (!layout.walls?.length && !layou
 // The picture under the grid and the fog setting stay as they are.
 export function layoutTerrain(current, layout) {
   const now = cleanTerrain(current);
-  if (!layout || (!layout.walls?.length && !layout.difficult?.length)) return null;
-  if ((now.walls.length || now.difficult.length) && !now.ai) return null;
-  return cleanTerrain({ image: now.image, fog: now.fog, walls: layout.walls, difficult: layout.difficult, ai: true });
+  // Where the fight is (outdoors, lit, dark: see mapSight) is the DM's to say
+  // for each new fight, on any layout.
+  const place = layout?.place === undefined ? now.place : fightPlace(layout.place);
+  const moved = (place || "") !== (now.place || "") ? cleanTerrain({ ...now, place }) : null;
+  if (!layout || (!layout.walls?.length && !layout.difficult?.length)) return moved;
+  if ((now.walls.length || now.difficult.length) && !now.ai) return moved;
+  return cleanTerrain({ image: now.image, fog: now.fog, walls: layout.walls, difficult: layout.difficult, ai: true, place });
 }
 // Where everyone starts: the party down the left (as Place everyone does),
 // each enemy at the square the DM picked for its kind (copies spread to the
@@ -2950,6 +2959,141 @@ export function visibleSquares(eyes, walls = []) {
   return seen;
 }
 const spotKey = (x, y) => x + "," + y;
+// ── Weather and night on the battle map ─────────────────────────────────
+// Opt-in: the host ticks it under the sky in the journal (sky.sight). The
+// hour and the weather then decide what everyone sees in a fight outdoors: a
+// fight indoors is as lit or as dark as its place (terrain.place). Nothing
+// here is stored but the place and who carries a light. No Claude call.
+//   night, or somewhere dark: past the light, eyes without darkvision see
+//     little (moonlight outdoors helps); darkvision sees to its range, and
+//     past 30 ft only shapes;
+//   dusk and dawn: past 30 ft only shapes, unless lit or in darkvision;
+//   fog: clear to 10 ft, shapes to 20; storm and snow: 30 and 40;
+//   rain and storms put out torches (a lantern or a Light spell stays lit).
+// What someone sees of a square is 0 (nothing), 1 (a shape) or 2 (clearly).
+// Anyone right beside them they always at least make out.
+export const MAP_PLACES = [
+  { id: "", icon: "🌳", name: "Outdoors", note: "The hour and the weather count." },
+  { id: "lit", icon: "🕯️", name: "Indoors, lit", note: "Everyone sees as usual." },
+  { id: "dark", icon: "🕳️", name: "Dark: a cave, a crypt", note: "Bring a light or darkvision." }
+];
+export const fightPlace = value => value === "lit" || value === "dark" ? value : "";
+// Feet of bright light, and how far its dim light reaches (5e).
+export const LIGHTS = {
+  torch: { name: "Torch", icon: "🔥", bright: 20, dim: 40, flame: true },
+  lantern: { name: "Lantern", icon: "🏮", bright: 30, dim: 60, flame: false },
+  spell: { name: "Light spell", icon: "✨", bright: 20, dim: 40, flame: false }
+};
+export const LIGHTS_MAX = 12;
+export function cleanLights(raw) {
+  const value = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  return Object.fromEntries(Object.entries(value).filter(([key, light]) => /^pc:.{1,60}$/.test(key) && typeof light === "string" && Object.hasOwn(LIGHTS, light)).slice(0, LIGHTS_MAX));
+}
+// Darkvision in feet from what's written on a sheet, a role or a stat block
+// (0: none). A line about casting the Darkvision spell doesn't count, but a
+// people known for it does ("Hill Dwarf Cleric").
+const DARK_PEOPLES = /\b(half-?elf|elf|elven|eladrin|drow|dwarf|dwarven|duergar|gnome|tiefling|half-?orc|orc|goblin|hobgoblin|bugbear|kobold|aasimar|tabaxi|shadar-kai)\b/i;
+export function darkvisionOf(text, role = "") {
+  let best = 0;
+  for (const line of String(text ?? "").split("\n")) {
+    if (/devil's sight/i.test(line)) best = Math.max(best, 120);
+    if (!/darkvision/i.test(line) || /\bno darkvision/i.test(line) || /\b(spell slot|level spell|you touch|creature you)\b/i.test(line)) continue;
+    const feet = [...line.matchAll(/darkvision[^\n|]{0,40}?(\d{2,3})\s*(?:-| )?\s*(?:ft|feet|foot)/gi), ...line.matchAll(/(\d{2,3})\s*(?:-| )?\s*(?:ft|feet|foot)\.?\s*(?:of )?darkvision/gi)].map(match => Number(match[1]));
+    best = Math.max(best, ...(feet.length ? feet : [60]));
+  }
+  return best || (DARK_PEOPLES.test(String(role ?? "")) ? 60 : 0);
+}
+// Human folk see no better in the dark than the party's humans, so in the
+// dark they bring torches (and show themselves). Anything else that lurks
+// sees in it, 60 ft unless its stat block says how far.
+const TORCH_FOLK = /\b(bandit|guard|cultist|thug|mage|knight|noble|soldier|pirate|veteran|scout|spy|assassin|acolyte|priest|human|captain|commoner|mercenary|gladiator|berserker|raider|brigand|outlaw|smuggler|enforcer|sellsword|croupier|villager|sailor|hunter|watchman|marauder)s?\b/i;
+const NOT_FOLK = /\b(skeletal|skeleton|zombie|undead|ghoul|ghost|spectral|vampire|orc|goblin|elf|drow|dwarf|gnoll|kobold|demon|devil|shadow|spider|golem)\b/i;
+export const torchFolk = enemy => TORCH_FOLK.test(String(enemy?.name ?? "")) && !NOT_FOLK.test(String(enemy?.name ?? ""));
+// What the hour, the weather and the place do to sight in this fight, or
+// null when nothing does (not switched on, a lit room, a clear day).
+// eyes: { token key: feet of darkvision }, lights: { token key: LIGHTS id }.
+export function mapSight({ sky = null, place = "", lights = {}, eyes = {} } = {}) {
+  const now = cleanSky(sky);
+  const where = fightPlace(place);
+  if (!now?.sight || where === "lit") return null;
+  const out = !where;
+  const weather = out ? now.weather : "clear";
+  const dark = where === "dark" ? "pitch" : now.time === "night" ? "night" : now.time === "day" ? "" : "dusk";
+  const caps = { fog: [10, 20], storm: [30, 40], snow: [30, 40] }[weather] ?? null;
+  if (!dark && !caps) return null;
+  return { dark, caps, doused: weather === "rain" || weather === "storm", weather, time: out ? now.time : "", place: where, eyes, lights };
+}
+// The lights burning right now: rain puts out open flames.
+export const litTokens = sight => Object.fromEntries(Object.entries(sight?.lights ?? {}).filter(([, light]) => LIGHTS[light] && !(sight.doused && LIGHTS[light].flame)));
+// The light on each square from the lights on the map: lightAt(square) is 2
+// (bright), 1 (dim) or 0, never through a wall.
+export function lightOn({ tokens = {}, terrain = {} } = {}) {
+  const wall = new Set((terrain.walls ?? []).map(([x, y]) => spotKey(x, y)));
+  const lit = Object.entries(litTokens(terrain.sight)).filter(([key]) => tokens[key]);
+  const known = new Map();
+  const reach = (light, from, to) => {
+    const feet = mapFeet(from, to);
+    const { bright, dim } = LIGHTS[light];
+    return feet > dim || !(feet === 0 || lineOfSight(from, to, wall)) ? 0 : feet <= bright ? 2 : 1;
+  };
+  const lightAt = to => {
+    const at = spotKey(...to);
+    if (!known.has(at)) known.set(at, Math.max(0, ...lit.map(([key, light]) => reach(light, tokens[key], to))));
+    return known.get(at);
+  };
+  return { lightAt, reach };
+}
+// How well the token `key` standing at `from` sees the square `to`: 0, 1 or
+// 2, by light and weather alone (the caller checks walls). 2 for everything
+// when the map has no sight rules.
+export function sightFn({ tokens = {}, terrain = {} } = {}) {
+  const sight = terrain?.sight;
+  if (!sight) return () => 2;
+  const { lightAt, reach } = lightOn({ tokens, terrain });
+  return (key, from, to) => {
+    const feet = mapFeet(from, to);
+    if (feet === 0) return 2;
+    const weather = !sight.caps ? 2 : feet <= sight.caps[0] ? 2 : feet <= sight.caps[1] ? 1 : 0;
+    if (!weather) return 0;
+    if (!sight.dark) return weather;
+    const own = sight.lights?.[key];
+    const light = Math.max(lightAt(to), own && !(sight.doused && LIGHTS[own]?.flame) ? reach(own, from, to) : 0);
+    const eyes = Number(sight.eyes?.[key]) || 0;
+    let seen;
+    if (light === 2) seen = 2;
+    else if (sight.dark === "dusk") seen = light || feet <= Math.max(30, eyes) ? 2 : 1;
+    else if (light === 1) seen = feet <= Math.max(30, eyes) ? 2 : 1;
+    // Devil's Sight and the like (over 100 ft) see in the dark as by day.
+    else if (eyes && feet <= eyes) seen = feet <= 30 || eyes > 100 ? 2 : 1;
+    else if (sight.dark === "night") seen = feet <= 10 ? 2 : feet <= 20 ? 1 : 0;
+    else seen = feet <= 5 ? 1 : 0;
+    return Math.min(weather, seen);
+  };
+}
+// Whether the attacker and the target see each other: a target that can't
+// see who strikes gives advantage, an attacker that can't see its target has
+// disadvantage (5e; both cancel out). Walls are the caller's.
+export function unseenEdge({ tokens = {}, terrain = {} } = {}, attacker, target) {
+  if (!terrain?.sight || !tokens[attacker] || !tokens[target]) return { unseen: false, blind: false };
+  const look = sightFn({ tokens, terrain });
+  return { unseen: look(target, tokens[target], tokens[attacker]) === 0, blind: look(attacker, tokens[attacker], tokens[target]) === 0 };
+}
+// In plain words, for the phones, the TV and the AI DM.
+export function sightLabel(sight) {
+  if (!sight) return "";
+  if (sight.place === "dark") return "🕳️ In the dark";
+  const time = skyTime(sight.time), weather = skyWeather(sight.weather);
+  return [time && sight.dark ? time.icon + " " + time.name : "", weather && weather.id !== "clear" ? weather.icon + " " + weather.name : ""].filter(Boolean).join(" · ");
+}
+export function sightNotes(sight) {
+  if (!sight) return [];
+  return [
+    sight.caps ? { fog: "Nobody sees past 20 ft.", storm: "Nobody sees past 40 ft.", snow: "Nobody sees past 40 ft." }[sight.weather] : "",
+    sight.dark === "pitch" ? "Without darkvision or a light you see nothing." : sight.dark === "night" ? "Without darkvision or a light you see 20 ft." : sight.dark === "dusk" ? "Past 30 ft you only see shapes." : "",
+    sight.doused ? "The rain has put the torches out." : ""
+  ].filter(Boolean);
+}
+export const sightText = sight => (sightLabel(sight).replace(/[^\p{L} ·,]/gu, "").replace(/ · /g, ", ").replace(/\s+/g, " ").trim() + ". " + sightNotes(sight).join(" ")).trim();
 // Where a creature can get to this turn from start with feet of movement:
 // each square is 5 ft (diagonals too), difficult terrain costs double, walls
 // and blocked squares (enemies' spaces) can't be entered or passed through.
@@ -3022,7 +3166,8 @@ export function enemyStep({ tokens = {}, terrain = {}, key, target, speed = 30, 
   const wall = new Set(walls.map(([x, y]) => spotKey(x, y)));
   const squares = [...options].map(([at, feet]) => ({ spot: at.split(",").map(Number), feet }));
   if (ranged) {
-    const sees = spot => lineOfSight(spot, goal, wall);
+    const look = sightFn({ tokens, terrain });
+    const sees = spot => lineOfSight(spot, goal, wall) && look(key, spot, goal) > 0;
     const good = spot => sees(spot) && mapFeet(spot, goal) >= 15;
     if (good(start)) return null;
     const pick = squares.filter(entry => good(entry.spot)).sort((a, b) => a.feet - b.feet)[0]
@@ -3054,7 +3199,7 @@ export function canStrike({ tokens = {}, terrain = {}, key, target, speed = 30, 
   const spot = step?.to ?? start;
   if (!ranged) return mapFeet(spot, goal) <= 5;
   const wall = new Set((terrain.walls ?? []).map(([x, y]) => spotKey(x, y)));
-  return lineOfSight(spot, goal, wall);
+  return lineOfSight(spot, goal, wall) && sightFn({ tokens, terrain })(key, spot, goal) > 0;
 }
 // Cover from walls (5e's grid rule): lines from the attacker's best corner
 // to each corner of the target's square; 1–2 blocked is half cover (+2 AC),
@@ -3148,21 +3293,28 @@ export function mapLines({ tokens = {}, terrain = {}, pieces = [] } = {}) {
     rows.push(line);
   }
   const party = shown.filter(piece => piece.key.startsWith("pc:") && !piece.down);
+  const look = sightFn({ tokens, terrain });
+  const lights = terrain.sight ? litTokens(terrain.sight) : {};
   const who = shown.map(piece => {
     const spot = tokens[piece.key];
     const hazard = hazardAt(hazards, spot[0], spot[1]);
-    let line = marks.get(piece.key) + " " + piece.name + " " + squareName(spot) + (piece.down ? " (down)" : "") + (hazard ? " (standing in " + hazard + ")" : "");
+    let line = marks.get(piece.key) + " " + piece.name + " " + squareName(spot) + (piece.down ? " (down)" : "") + (hazard ? " (standing in " + hazard + ")" : "") + (lights[piece.key] && !piece.down ? " (carries a " + LIGHTS[lights[piece.key]].name.toLowerCase() + ")" : "");
     if (piece.key.startsWith("en:") && !piece.down && party.length) {
       const near = party.map(other => ({ other, feet: mapFeet(spot, tokens[other.key]) })).sort((a, b) => a.feet - b.feet)[0];
       const sees = lineOfSight(spot, tokens[near.other.key], wall);
       const cover = sees ? coverWord(coverBonus(tokens[near.other.key], spot, wall)) : "";
       line += ": " + near.feet + " ft from " + String(near.other.name).replace(/^The /, "") + (sees ? "" : ", no line of sight") + (cover ? ", " + cover + " from them" : "");
+      if (terrain.sight) {
+        const tier = Math.max(0, ...party.map(other => lineOfSight(tokens[other.key], spot, wall) ? look(other.key, tokens[other.key], spot) : 0));
+        if (tier < 2) line += tier ? ", only a shape to the party" : ", unseen by the party";
+        if (!party.some(other => lineOfSight(spot, tokens[other.key], wall) && look(piece.key, spot, tokens[other.key]) > 0)) line += ", can't see any of them";
+      }
     }
     return line;
   });
   const kinds = HAZARD_KINDS.map(kind => [kind, hazards.filter(spot => spot[2] === kind)]).filter(([, spots]) => spots.length);
   const hazardLine = kinds.length ? ["HAZARDS: " + kinds.map(([kind, spots]) => kind + " " + spots.map(squareName).join(" ")).join("; ")] : [];
-  return ["BATTLE MAP (5-ft squares; columns A-L, rows 1-8; # wall, ~ difficult, ! hazard; digits the party, letters enemies):", ...rows, ...hazardLine, ...who].join("\n");
+  return ["BATTLE MAP (5-ft squares; columns A-L, rows 1-8; # wall, ~ difficult, ! hazard; digits the party, letters enemies):", ...rows, ...hazardLine, ...(terrain.sight ? ["SIGHT: " + sightText(terrain.sight)] : []), ...who].join("\n");
 }
 // The AI DM's map changes, one short line in its updates: "move Goblin 1 to
 // C4; wall F2 F3; difficult D5; clear E4". Anything it can't read is left
