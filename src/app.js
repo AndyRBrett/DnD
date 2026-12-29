@@ -2,7 +2,7 @@ import { recommend, coachingPrompt, partyPrompt, characterAbilities, withoutSpen
 import { createMusic } from "./music.js";
 import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
-import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate, blessMax, blessPost, parseBless, blessTargets, blessWaiting, keepBless, blessedBy, blessRoll, withBless, blessedDeathSave, fightLogText, blastOf, blastLabel, blastSquares, blastLine, parseBlast } from "./gamenight.js";
+import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate, blessMax, blessPost, parseBless, blessTargets, blessWaiting, keepBless, blessedBy, blessRoll, withBless, blessedDeathSave, fightLogText, blastOf, blastLabel, blastSquares, blastLine, blastVictims, parseBlast } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
 import { fightSkyCard, naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, momentumPin, momentumHeld, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, ASSAULT_HOLD_MS, withFeatRound, stripFeatRound, earnedFeats, featKeys, newFeats, featShow, featLine, FEAT_ART, nemesisInFight, nemesisEntrance, nemesisGetaway, nemesisFallen, autoRecap, crestFor } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
@@ -4301,9 +4301,7 @@ function blastCaught() {
   const pieces = mapPieces();
   const fog = isHost ? null : fogView(pieces);
   const shown = sightedTokens(visibleTokens(pieces), fog);
-  const inside = pieces.filter(piece => shown[piece.key] && squares.has(shown[piece.key].join(",")) && piece.status !== "down" && !isShape(piece, shown[piece.key], fog));
-  return { foes: inside.filter(piece => piece.kind === "en").map(piece => piece.name),
-    friends: blast.spares ? [] : inside.filter(piece => piece.kind === "pc" && !(blast.self && piece.index === me)).map(piece => piece.name) };
+  return blastVictims(blast, pieces.filter(piece => shown[piece.key] && squares.has(shown[piece.key].join(",")) && !isShape(piece, shown[piece.key], fog)), me);
 }
 // From the attack card: which blast goes with the picked attack, and the
 // enemies in it ticked, until the player ticks or unticks one by hand.

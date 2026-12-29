@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blastOf, blastSquares, blastLine, parseBlast } from "../src/gamenight.js";
+import { blastOf, blastSquares, blastLine, blastVictims, parseBlast } from "../src/gamenight.js";
 import { sheets, heroes, party } from "../src/campaign.js";
 import { sheetNames } from "../src/encounter.js";
 
@@ -69,4 +69,12 @@ test("only an evoker's sheet spares friends", () => {
   const evoker = heroes.find(hero => /Sculpt Spells/.test(hero.moves));
   assert.ok(sheetNames(evoker.moves).has("sculpt spells"));
   assert.ok(!sheetNames(party[0].moves).has("sculpt spells"));
+});
+
+test("a friend at 0 HP in the blast is still named, a fallen enemy isn't a target", () => {
+  const inside = [{ kind: "pc", index: 0, name: "The White Wizard", status: "ok" }, { kind: "pc", index: 3, name: "Dum Dum", status: "down" },
+    { kind: "en", name: "Ogre", status: "ok" }, { kind: "en", name: "Goblin 1", status: "down" }];
+  assert.deepEqual(blastVictims(blastOf({ name: "Fireball", area: true }), inside, 0), { foes: ["Ogre"], friends: ["The White Wizard", "Dum Dum (down)"] });
+  assert.deepEqual(blastVictims(blastOf({ name: "Cone of Cold", area: true }), inside, 0).friends, ["Dum Dum (down)"], "a cone never catches its caster");
+  assert.deepEqual(blastVictims(blastOf({ name: "Spirit Guardians", area: true }), inside, 0).friends, []);
 });

@@ -2005,6 +2005,13 @@ export function blastSquares(blast, from, target, walls = []) {
   for (const [x, y] of queue) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (open.delete((x + dx) + "," + (y + dy))) queue.push([x + dx, y + dy]);
   return queue;
 }
+// Of the pieces inside it, who it catches: enemies still standing, and friends
+// even at 0 HP (damage there is a failed death save). me: the attacker.
+export const blastVictims = (blast, inside, me = null) => ({
+  foes: inside.filter(piece => piece.kind === "en" && piece.status !== "down").map(piece => piece.name),
+  friends: blast.spares ? [] : inside.filter(piece => piece.kind === "pc" && !(blast.self && piece.index === me))
+    .map(piece => piece.name + (piece.status === "down" ? " (down)" : ""))
+});
 // "📐 Fireball · 20-ft radius at F5 · catches Ogre, Goblin 1 · ⚠️ and Dum Dum"
 export const blastLine = (blast, from, target, foes = [], friends = []) => "📐 " + blast.name + " · " + blastLabel(blast)
   + (blast.shape !== "radius" ? " from " + squareName(from) + " toward " + squareName(target) : (blast.self ? " around " : " at ") + squareName(target))
