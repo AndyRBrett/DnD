@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate, blessMax, blessPost, parseBless, blessTargets, blessWaiting, keepBless, blessedBy, blessRoll, withBless, blessedDeathSave, fightLogText, blastOf, blastLabel, blastSquares, blastLine, blastVictims, parseBlast } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { fightSkyCard, naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, momentumPin, momentumHeld, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, ASSAULT_HOLD_MS, withFeatRound, stripFeatRound, earnedFeats, featKeys, newFeats, featShow, featLine, FEAT_ART, nemesisInFight, nemesisEntrance, nemesisGetaway, nemesisFallen, autoRecap, crestFor, storyLeftOff, readMove, moveLabel } from "./gamenight.js";
+import { fightSkyCard, naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, momentumPin, momentumHeld, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, ASSAULT_HOLD_MS, withFeatRound, stripFeatRound, earnedFeats, featKeys, newFeats, featShow, featLine, FEAT_ART, nemesisInFight, nemesisEntrance, nemesisGetaway, nemesisFallen, autoRecap, crestFor, storyLeftOff, readMove, moveLabel, laterOption } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -2622,6 +2622,7 @@ function drawRollAsks() {
         openDice(expression, rollAskLabel(ask) + (ask.kind === "attack" ? " · " + label : ""), null, mode);
         dice.ask = ask;
         if (!$("dice-share-wrap").hidden) { $("dice-share").checked = true; $("dice-for").hidden = true; }
+        rollNow({ look: true }); // the DM asked, the player tapped: it rolls and goes to the table
       };
       return button;
     };
@@ -3260,6 +3261,16 @@ function closeDice() {
   $("dice-tray").hidden = true;
   document.body.classList.remove("no-scroll");
 }
+// One tap: the tray that just opened rolls by itself, so the player still sees
+// the dice land. It waits for them when there's something to decide first: real
+// dice at this table, a condition that changes the roll, or (look) a star or a
+// training die they could spend on it.
+function rollNow({ look = false, sure = false } = {}) {
+  if ($("dice-tray").hidden || dice.locked || realDice()) return false;
+  if (!sure && (!$("dice-conditions").hidden || (look && !($("dice-inspire").hidden && $("dice-training").hidden)))) return false;
+  $("dice-roll").onclick();
+  return true;
+}
 $("dice-fab").onclick = () => openDice();
 $("dice-close").onclick = closeDice;
 $("dice-tray").onclick = event => { if (event.target === $("dice-tray")) closeDice(); };
@@ -3873,7 +3884,7 @@ function drawTurnGuide() {
     guideAction = () => $("init-roll").click();
   } else if (!myTurn) {
     step = 1;
-    text = combat.turn ? "Not your turn yet. Plan your move: the Moves tab has ideas." : "Waiting for the DM to start round 1.";
+    text = combat.turn ? "Not your turn yet. Pick your next attack and target now, and it's one tap when your turn comes." : "Waiting for the DM to start round 1.";
     if (!combat.turn) $("combat-turn").textContent = "Initiative " + combat.party[me];
   } else if (down) {
     step = 1;
@@ -3910,7 +3921,7 @@ function drawTurnGuide() {
     const middle = attackFlow.step === "waiting" ? "Your roll went to the DM. Waiting for the call: hit or miss."
       : attackFlow.step === "rolled" ? "Roll damage and send it. The DM checks whether it hits."
       : attackFlow.step === "hit" ? "It hit: roll damage."
-      : "Pick a weapon or spell and who you're attacking, then tap Roll to hit. Doing something else? Write it on the Scene tab, then end your turn.";
+      : "Pick a weapon or spell and who you're attacking" + (realDice() ? ", then tap Roll to hit" : ": one tap rolls it") + ". Doing something else? Write it on the Scene tab, then end your turn.";
     // Name the options on the card, so Reckless or a maneuver isn't missed.
     const sheet = sheets[partyName(me)];
     const current = attacksFor(me)[attackFlow.index];
@@ -3921,6 +3932,15 @@ function drawTurnGuide() {
     text = middle + (off.length ? " Options on the card: " + off.join(", ") + "." : "") + (on.length ? " On: " + on.join(", ") + "." : "");
     label = "⚔️ Go to the Attack card";
     guideAction = toAttack;
+    // Weapon and target already picked: the turn starts on one tap, from here.
+    const go = attackFlow.step === "ready" && attackFlow.character === me && $("attack-steps").querySelector("[data-fast]");
+    if (go && current && !current.slot && !current.spends) {
+      const aim = $("attack-target").value;
+      if (aim) {
+        label = "⚡ Attack " + aim + " with " + current.name.replace(/ ?\(.*?\)/g, "");
+        guideAction = () => { scrollToCard($("attack-target").closest("label")); $("attack-steps").querySelector("[data-fast]")?.click(); };
+      }
+    }
   }
   guide.replaceChildren(...GUIDE_STEPS.map((name, index) => {
     const item = document.createElement("li");
@@ -9089,7 +9109,7 @@ $("attack-custom-form").onsubmit = event => {
   resetAttack();
   drawAttack();
 };
-const attackFlow = { character: null, index: 0, options: new Set(), step: "ready", toHit: null, crit: false, damage: null, sent: [], level: null, spent: false, spentManeuver: false, notes: [] };
+const attackFlow = { character: null, index: 0, options: new Set(), step: "ready", toHit: null, crit: false, damage: null, sent: [], level: null, spent: false, spentManeuver: false, notes: [], fast: null };
 // A miss goes in the story too, so the DM can tell it from a skipped turn.
 // It's posted once it's final: straight away when no second d20 can change
 // it, otherwise when the player moves on (next attack, another attack or
@@ -9150,7 +9170,7 @@ function resetAttack(keepChoice = true) {
     const line = state.actions.find(action => Number(action.id) > after && String(action.text).startsWith(text));
     if (line) storage.set(RESUMED_KEY(), JSON.stringify([...readJson(RESUMED_KEY(), []), line.id].slice(-100)));
   }
-  Object.assign(attackFlow, { step: "ready", toHit: null, crit: false, damage: null, sent: [], spent: false, spentManeuver: false, notes: [], choice: {}, second: false, missTold: false, missText: "", area: new Set(), areaSeeded: false, areaManual: false, blastTold: false, ask: null, rolledAt: null, shared: null });
+  Object.assign(attackFlow, { step: "ready", toHit: null, crit: false, damage: null, sent: [], spent: false, spentManeuver: false, notes: [], choice: {}, second: false, missTold: false, missText: "", area: new Set(), areaSeeded: false, areaManual: false, blastTold: false, ask: null, rolledAt: null, shared: null, fast: null });
   blastAim = noBlast(); // the next cast is aimed afresh
   if (!keepChoice) Object.assign(attackFlow, { index: 0, level: null, options: new Set() });
 }
@@ -9566,6 +9586,14 @@ function readVerdict() {
   if (line.verdict === "miss") attackFlow.missTold = true; // the DM's call already says so
   navigator.vibrate?.(line.verdict === "hit" ? [60, 40, 60] : 120);
 }
+const FAST_BEAT = 650; // time to read "HIT!" before the damage dice open
+let fastDamage = () => {};
+const laterUsed = new Set(); // once-a-turn damage already added this turn
+const fastButton = (text, go) => {
+  const button = stepButton(text, "cta", go);
+  button.dataset.fast = "1";
+  return button;
+};
 function drawAttack() {
   typedToHit = null;
   if (attackFlow.step !== "ready") toldMove = null; // the typed attack is being rolled
@@ -9852,6 +9880,31 @@ function drawAttack() {
     drawAttack();
     setTimeout(closeDice, 1200);
   }); };
+  // ⚡ One tap: the attack rolls to hit, and once the DM says it hit, rolls the
+  // damage and sends it. `fast` marks that attack: { rolled, sent } so each of
+  // the two happens once, whatever else redraws the card. Not for a phone
+  // rolling real dice, and "one roll at a time" is always there.
+  const target_ = select.value;
+  const canFast = !realDice() && Boolean(backend.postAction) && Array.isArray(state?.actions)
+    && (area ? [...attackFlow.area].length >= (attack.split || 1) : Boolean(target_));
+  fastDamage = () => { rollDamage(); rollNow({ sure: true }); };
+  // Damage a player may add once it hits (Sneak Attack, a smite): offered then.
+  const later = !attackFlow.fast || attackFlow.step !== "hit" ? [] : options.filter(option => laterOption(option) && !isOn(option)
+    && !(option.spends && resourceLeft(sheet, res, option.spends) < 1) && !(/once per turn/i.test(option.note ?? "") && laterUsed.has(me + "@" + turnTag() + ":" + option.name)));
+  const goOn = () => {
+    const run = attackFlow.fast;
+    if (!run || run.rolled) return;
+    run.rolled = true;
+    // The to-hit tray may still be closing (a natural 20 needs no call), or the
+    // player has another roll open: wait for it, then go.
+    const go = tries => setTimeout(() => {
+      if (attackFlow.fast !== run || !["hit", "rolled"].includes(attackFlow.step)) return;
+      if ($("dice-tray").hidden) fastDamage();
+      else if (tries) go(tries - 1);
+      else run.rolled = false; // left open: the button on the card does it
+    }, FAST_BEAT);
+    go(15);
+  };
   const made = attacksThisTurn(me);
   // Past the Attack action's swings, another attack needs something else
   // (Action Surge, a bonus-action attack): a second tap says so.
@@ -9866,7 +9919,11 @@ function drawAttack() {
   const bonusOnly = !turnDone && actionSpent(me) ? [...bonusAttacksLeft(me), ...moreSwings(me)] : [];
   // The card stays on this attack's result, so the turn guide up top keeps
   // pointing at End my turn.
-  const next = turnDone ? stepButton("Done attacking: end your turn ▲", "quiet", () => {
+  const again = Boolean(attackFlow.fast) && canFast && !area && !turnDone && !once && Boolean(baseAttack.perAction) && made > 0 && made < cap;
+  const next = again ? stepButton("⚡ Attack " + target_ + " again (" + (cap - made) + " more this turn)", "quiet", () => {
+    resetAttack(); drawAttack();
+    $("attack-steps").querySelector("[data-fast]")?.click();
+  }) : turnDone ? stepButton("Done attacking: end your turn ▲", "quiet", () => {
     showTab("combat");
     scrollToCard($("combat-head"), TURN_CARD_GLIDE);
   }) : bonusOnly.length ? stepButton("Bonus action left: " + bonusOnly.join(" or "), "quiet", () => {
@@ -9908,7 +9965,7 @@ function drawAttack() {
     if (!secondRoll().length) flushMiss(); // nothing left to change it
   };
 
-  const extras = [];
+  const extras = again && ["miss", "damage"].includes(attackFlow.step) ? [stepButton("Another weapon or target", "quiet", () => { resetAttack(); drawAttack(); scrollToCard($("attack-card")); })] : [];
   if (attackFlow.step === "ready" && (edge.blind || edge.unseen)) parts.push(stepText("🌑 " + (edge.blind && edge.unseen ? "You and " + aim.name + " can't see each other: a normal roll."
     : edge.blind ? "You can't see " + aim.name + " from here: disadvantage. A light, or getting closer, helps." : aim.name + " can't see you from here: advantage."), "fineprint"));
   for (const note of attackFlow.notes ?? []) parts.push(stepText("✨ " + note, "fineprint"));
@@ -9948,8 +10005,13 @@ function drawAttack() {
   } else if (attackFlow.step === "ready") {
     if (built.save) {
       if (once) parts.push(stepText(onceText, "is-miss"));
-      parts.push(stepText("Each target tries a " + built.save + " to resist. The DM rolls those for them."),
-        stepButton("Roll damage · " + built.damage, once ? "quiet" : "cta", event => {
+      parts.push(stepText("Each target tries a " + built.save + " to resist. The DM rolls those for them."));
+      if (canFast && !once) parts.push(fastButton((baseAttack.slot ? "⚡ Cast it on " : "⚡ Use it on ") + (area ? attackFlow.area.size === 1 ? [...attackFlow.area][0] : attackFlow.area.size + " enemies" : target_) + " · " + built.damage, () => {
+        attackFlow.fast = { rolled: true };
+        markUsedOnce(me, baseAttack);
+        fastDamage();
+      }));
+      parts.push(stepButton((canFast && !once ? "One roll at a time · " : "Roll damage · ") + built.damage, once || canFast ? "quiet" : "cta", event => {
           if (once && !confirmTap(event.currentTarget, "Tap again: use it anyway")) return;
           markUsedOnce(me, baseAttack);
           rollDamage();
@@ -9991,21 +10053,31 @@ function drawAttack() {
           drawAttack();
       };
       if (once) parts.push(stepText(onceText, "is-miss"));
-      if (built.auto) parts.push(stepText("This always hits: no d20, straight to damage."), stepButton("Roll damage · " + built.damage, once ? "quiet" : "cta", event => {
+      const fast = canFast && !once;
+      if (fast) parts.push(fastButton("⚡ Attack " + (area ? attackFlow.area.size + " enemies" : target_) + " · " + (built.auto ? built.damage : built.toHit) + (!built.auto && built.mode !== "normal" ? " (" + built.mode + ")" : ""), () => {
+        startToHit();
+        attackFlow.fast = { rolled: Boolean(built.auto) };
+        if (built.auto) { fastDamage(); return; }
+        rollToHit();
+        rollNow();
+      }), stepText(built.auto ? "One tap: rolls the damage and sends it." : "One tap: rolls to hit, then the damage if it lands." + (myInspiration() ? " Spending your ⭐? Roll one at a time." : ""), "fineprint"));
+      const rollToHit = () => openDice(built.toHit, attack.name + " to hit", (total, result) => {
+        // One roll per tap: a second tap on Roll before the tray closes is
+        // a plain roll, never a silent swap of the one the card showed.
+        dice.onResult = null;
+        landToHit(result);
+        setTimeout(closeDice, 1200);
+      }, built.mode);
+      const oneAtATime = fast ? "One roll at a time · " : "";
+      if (built.auto) parts.push(stepText("This always hits: no d20, straight to damage."), stepButton((oneAtATime || "Roll damage · ") + built.damage, once || fast ? "quiet" : "cta", event => {
         if (once && !confirmTap(event.currentTarget, "Tap again: use it anyway")) return;
         startToHit();
         rollDamage();
       }));
-      else parts.push(stepButton("Roll to hit · " + built.toHit + (built.mode !== "normal" ? " (" + built.mode + ")" : ""), once ? "quiet" : "cta", event => {
+      else parts.push(stepButton((oneAtATime || "Roll to hit · ") + built.toHit + (built.mode !== "normal" ? " (" + built.mode + ")" : ""), once || fast ? "quiet" : "cta", event => {
         if (once && !confirmTap(event.currentTarget, "Tap again: use it anyway")) return;
         startToHit();
-        openDice(built.toHit, attack.name + " to hit", (total, result) => {
-          // One roll per tap: a second tap on Roll before the tray closes is
-          // a plain roll, never a silent swap of the one the card showed.
-          dice.onResult = null;
-          landToHit(result);
-          setTimeout(closeDice, 1200);
-        }, built.mode);
+        rollToHit();
       }));
       if (!built.auto) typedToHit = total => {
         if (area ? !attackFlow.area.size : !$("attack-target").value) return "Pick which enemy you're attacking on the Combat tab, then send it.";
@@ -10016,6 +10088,7 @@ function drawAttack() {
     }
   } else if (attackFlow.step === "waiting") {
     parts.push(stepText(attackFlow.toHit.total + " to hit" + rolledText(attackFlow.toHit) + ". Waiting for the DM to say hit or miss…", "is-big waiting-call"));
+    if (attackFlow.fast) parts.push(stepText("If it hits, the damage rolls and goes to the DM by itself.", "fineprint"));
     extras.push(stepButton("Roll damage anyway", "quiet", rollDamage),
       stepButton("It missed", "quiet", () => {
         // Answer the waiting call itself, rather than a second "missed" line:
@@ -10034,11 +10107,18 @@ function drawAttack() {
     parts.push(stepText(attackFlow.toHit.total + " to hit" + rolledText(attackFlow.toHit) + ". Roll damage and send it: the DM checks whether it hits.", "is-big"),
       stepButton("Roll damage · " + built.damage, "cta", rollDamage));
     extras.push(stepButton("It missed", "quiet", () => { attackFlow.step = "miss"; drawAttack(); }), ...secondRoll());
+    goOn(); // a volley: its roll is checked against each one's AC with the damage
   } else if (attackFlow.step === "hit") {
     parts.push(stepText(attackFlow.crit ? "CRITICAL HIT! You rolled a 20: your damage dice are doubled."
       : attackFlow.ask ? "✓ HIT! The DM says your " + attackFlow.toHit.total + " gets through. Roll damage." : "Hit with " + attackFlow.toHit.total + "!", attackFlow.crit ? "is-crit" : "is-hit"),
-      stepButton("Roll damage · " + built.damage, "cta", rollDamage));
+      ...later.map(option => stepButton("➕ Add " + option.name + " (" + option.damage + ")", "ghost", () => {
+        attackFlow.options.add(option.name);
+        saveAttackOptions(me);
+        drawAttack();
+      })),
+      stepButton((later.length ? options.some(option => laterOption(option) && isOn(option)) ? "⚡ Roll and send · " : "⚡ No extras: roll and send · " : "Roll damage · ") + built.damage, "cta", attackFlow.fast ? () => { attackFlow.fast.rolled = true; fastDamage(); } : rollDamage));
     extras.push(...secondRoll());
+    if (!later.length) goOn();
   } else if (attackFlow.step === "miss") {
     tellMiss();
     parts.push(stepText(attackFlow.toHit?.fumble ? "You rolled a 1: that always misses."
@@ -10088,7 +10168,7 @@ function drawAttack() {
         }
       });
       send.disabled = !waiting.length || few;
-      parts.push(send);
+      if (!attackFlow.fast || waiting.length) parts.push(send);
       if (attackFlow.sent.length) parts.push(stepText("Sent to the DM for " + attackFlow.sent.join(", ") + (attack.split ? ". The DM checks the roll against each one's AC." : ". Each makes the save; the DM rolls it. Missed someone? Tick them and send again."), "fineprint"));
     } else if (backend.postAction && Array.isArray(state?.actions)) {
       // One attack, one target: once sent, the same roll can't go to another
@@ -10110,7 +10190,7 @@ function drawAttack() {
         }
       });
       send.disabled = !target || already;
-      parts.push(send);
+      if (!attackFlow.fast || !already) parts.push(send); // sent by itself: the next swing takes its place
       if (attackFlow.sent.length) parts.push(stepText("Sent to the DM for " + attackFlow.sent.join(", ") + (built.save ? ". Pick another target to send the same roll." : "."), "fineprint"));
     } else {
       parts.push(stepText("Tell the DM: " + attackFlow.damage + " damage.", "fineprint"));
@@ -10128,6 +10208,11 @@ function drawAttack() {
     }));
   }
   steps.replaceChildren(...parts, ...moreFold(extras));
+  if (attackFlow.fast && attackFlow.step === "damage" && !attackFlow.fast.sent) {
+    attackFlow.fast.sent = true;
+    for (const option of options.filter(isOn)) if (laterOption(option)) laterUsed.add(me + "@" + turnTag() + ":" + option.name);
+    parts.find(part => part.tagName === "BUTTON" && /^Send /.test(part.textContent) && !part.disabled)?.click();
+  }
   drawTurnGuide();
   // The last attack of the action is settled (missed, or its damage is with
   // the DM): take the player up to the turn card once, where End my turn (or
