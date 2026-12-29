@@ -88,9 +88,10 @@ function cors(req: Request): Record<string, string> {
 }
 
 // What's spoken: the update without its emoji, and a picture handout's
-// caption rather than its link.
+// caption rather than its link. Nor a paused fight's hidden tag (encounter.js
+// pauseScene), which the screens never show either.
 export function speechText(text: string): string {
-  return String(text ?? "").split("\n").filter(line => !/^\s*https:\/\/\S+\s*$/.test(line)).join("\n")
+  return String(text ?? "").replace(/^(⏸️ The fight is paused[^\n]*?) · pause \S+$/u, "$1").split("\n").filter(line => !/^\s*https:\/\/\S+\s*$/.test(line)).join("\n")
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, "").replace(/[ \t]+/g, " ").trim().slice(0, MAX_CHARS);
 }
 
