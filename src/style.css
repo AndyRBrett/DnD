@@ -1734,3 +1734,11 @@ body.board-camp-on .board-scene{font-size:clamp(1.1rem,2vw,2.1rem);max-width:60c
 body.has-turn-bar main{padding-bottom:calc(var(--tabbar-h) + 130px)}
 body.has-turn-bar .fab{bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom,0px) + 64px)}
 body.has-turn-bar .undo-toast{bottom:calc(134px + env(safe-area-inset-bottom))}
+
+/* An area attack's blast on the map; a friend standing in it is ringed. */
+.map-cell.is-area.is-blast{background:rgba(255,110,30,.42)!important;border-color:#ff8a3c}
+.map-cell.is-blast.is-friendly{outline:3px solid #ffd84d;outline-offset:-3px}
+#map-aim-done{width:100%;margin:8px 0}
+.board-map .map-cell.is-blast{animation:blast-glow .8s ease-in-out 6 alternate}
+@keyframes blast-glow{to{background:rgba(255,60,20,.75)}}
+@media (prefers-reduced-motion:reduce){.board-map .map-cell.is-blast{animation:none}}
