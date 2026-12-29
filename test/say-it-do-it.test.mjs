@@ -31,6 +31,22 @@ test("what it can't tell is left to the player", () => {
   assert.equal(readMove("I swing", { enemies: [enemies[0]], attacks }).enemy, "Clay Golem 1", "only one left standing");
 });
 
+test("two it could be are never guessed between", () => {
+  const mixed = [{ name: "Goblin 2", status: "ok" }, { name: "Ogre 1", status: "ok" }, { name: "Ogre 2", status: "ok" }];
+  const go = (text, foes = mixed, kit = attacks) => readMove(text, { enemies: foes, attacks: kit });
+  assert.equal(go("I stab the second ogre").enemy, "Ogre 2");
+  assert.equal(go("I stab the 2nd goblin").enemy, "Goblin 2");
+  assert.equal(go("I stab the second one").enemy, null);
+  assert.equal(go("I stab O2").enemy, "Ogre 2");
+  assert.equal(go("I stab the second ogre", mixed.slice(0, 2)).enemy, "Ogre 1", "the only ogre, never Goblin 2");
+  assert.equal(go("I slip past ogre 1 and stab goblin 2").enemy, "Goblin 2", "the one after the blow");
+  const blades = ["Longbow", "Longbow (Surprise Attack)", "Volley of Arrows", "Shortsword", "Dagger"].map(name => ({ name }));
+  assert.equal(go("I stab ogre 2 with my blade", mixed, blades).attack, null, "a shortsword or a dagger: theirs to pick");
+  assert.equal(go("I stab ogre 2 with my dagger", mixed, blades).attack, 4);
+  assert.equal(go("I shoot an arrow at ogre 2", mixed, blades).attack, 0, "one longbow, whichever way it's fired");
+  assert.equal(go("a volley of arrows at ogre 1", mixed, blades).attack, 2);
+});
+
 test("talk, other spells and questions offer nothing", () => {
   for (const text of ["I cast Bless", "I ask the Toymaker what he wants", "I put 4 gold in the cup", "Should I hit golem 1?", "I don't attack the golem", "I press on down the hall", "I hide", ""]) {
     assert.equal(read(text), null, text);

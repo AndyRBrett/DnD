@@ -2039,11 +2039,12 @@ const ENGAGE = /\b(?:press|rush|charge|engage|tackle|go for|go after|lay into|te
 const NOT_STRIKE = /\b(?:don['’]?t|do not|won['’]?t|not going to|instead of|stop|should|could|can) (?:\w+ ){0,2}(?:attack|hit|strike|shoot|fight)/i;
 const ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
 const WEAPON_WORDS = [
-  [/\b(?:arrows?|bow|shoot(?:s|ing)?|snipe)\b/i, /bow|arrow/i],
+  [/\b(?:arrows?|bow|shoot(?:s|ing)?|snipe)\b/i, /bow/i],
   [/\b(?:swords?|blades?|dagger|daggers|knife|knives)\b/i, /blade|sword|dagger|knife|rapier|scimitar/i],
   [/\b(?:fists?|punch(?:es|ing)?|kick(?:s|ing)?|headbutts?|elbow|knee)\b/i, /unarmed|fist|punch/i],
   [/\b(?:axe|hammer|maul|mace|club)\b/i, /axe|hammer|maul|mace|club|heavy/i]
 ];
+const COMMON = /^(?:arrow|blade|sword)s?$/i; // said of any of them
 const squash = text => String(text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 const wordsOf = text => String(text ?? "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 const single = word => word.length > 3 ? word.replace(/s$/, "") : word;
@@ -2053,18 +2054,24 @@ export function readMove(text, { enemies = [], attacks = [] } = {}) {
   // The weapon or spell: its whole name ("hand axe" is a Handaxe), then a word
   // of its name, then what that kind of weapon is called.
   const flat = squash(said), words = new Set(wordsOf(said).map(single));
-  const bare = attack => String(attack?.name ?? "").replace(/\(.*?\)/g, "").trim();
+  const bare = attack => String(attack?.name ?? "").replace(/\(.*?\)| · .*$/g, "").trim();
+  // The first of those that fit, when they're one weapon (a Longbow and its
+  // Surprise Attack); two different ones are the player's to choose between.
+  const only = fits => {
+    const found = attacks.map((entry, index) => ({ index, name: squash(bare(entry)) })).filter(({ index }) => fits(attacks[index]));
+    return new Set(found.map(entry => entry.name)).size === 1 ? found[0].index : -1;
+  };
   const named = attacks.map((attack, index) => ({ index, name: squash(bare(attack)) })).filter(entry => entry.name.length > 3 && flat.includes(entry.name))
     .sort((a, b) => b.name.length - a.name.length)[0]?.index ?? -1;
-  const partly = named >= 0 ? named : attacks.findIndex(attack => wordsOf(bare(attack)).some(word => word.length > 3 && !STRIKE.test(word) && words.has(single(word))));
+  const partly = named >= 0 ? named : only(attack => wordsOf(bare(attack)).some(word => word.length > 3 && !STRIKE.test(word) && !COMMON.test(word) && words.has(single(word))));
   const strikes = STRIKE.test(said);
   const engages = !strikes && named < 0;
   if (engages && !ENGAGE.test(said)) return null;
   // "I cast Bless" or a spell that isn't an attack: nothing to offer.
   if (/\bcast(?:s|ing)?\b/i.test(said) && partly < 0) return null;
   let attack = partly;
-  if (attack < 0) for (const [spoken, kind] of WEAPON_WORDS) if (attack < 0 && spoken.test(said)) attack = attacks.findIndex(entry => kind.test(bare(entry)));
-  // The enemy: the first one named, by its name, its letter and number ("G2"),
+  if (attack < 0) for (const [spoken, kind] of WEAPON_WORDS) if (attack < 0 && spoken.test(said)) attack = only(entry => kind.test(bare(entry)));
+  // The enemy: the first one named after the blow (else the first named), by its name, its letter and number ("G2"),
   // "#2", "number two", "the second", or the only one it could be.
   const up = enemies.filter(enemy => enemy?.name && enemy.status !== "down");
   const lower = said.toLowerCase();
@@ -2082,9 +2089,21 @@ export function readMove(text, { enemies = [], attacks = [] } = {}) {
     const last = parts.at(-1) ?? "", ordinal = ORDINALS[number - 1];
     see(enemy, lower.search(new RegExp("(?:\\b(?:" + letters + ") ?" + number + "\\b|# ?" + number + "\\b|\\bnumber " + number + "\\b|\\b" + (last || "one") + "s? #?" + number + "\\b|\\b" + number + "(?:st|nd|rd|th)\\b" + (ordinal ? "|\\bthe " + ordinal + "\\b" : "") + ")")));
   }
+  // "The second ogre" is never Goblin 2, though both have a 2.
+  const kindOf = enemy => wordsOf(enemy.name);
+  const fits = ({ enemy, index }) => {
+    const next = wordsOf(lower.slice(index).replace(/^(?:the )?[^\s]+/u, "")).at(0) ?? "";
+    const others = kinds.get(next) ?? kinds.get(single(next));
+    return !others || kindOf(enemy).some(word => word === next || word === single(next));
+  };
+  for (const entry of [...at]) if (!fits(entry)) at.splice(at.indexOf(entry), 1);
   for (const [word, list] of kinds) if (list.length === 1) see(list[0], lower.search(new RegExp("\\b" + word + "s?\\b", "u")));
   if (engages && !at.length) return null;
-  const enemy = at.sort((a, b) => a.index - b.index)[0]?.enemy ?? (up.length === 1 ? up[0] : null);
+  const blow = lower.search(STRIKE);
+  at.sort((a, b) => (a.index < blow) - (b.index < blow) || a.index - b.index);
+  // Two it could be ("the second one", with a Goblin 2 and an Ogre 2): ask.
+  const first = new Set(at.filter(entry => entry.index === at[0].index).map(entry => entry.enemy));
+  const enemy = first.size > 1 ? null : at[0]?.enemy ?? (up.length === 1 ? up[0] : null);
   return up.length ? { enemy: enemy?.name ?? null, attack: attack < 0 ? null : attack } : null;
 }
 export const moveLabel = (move, attacks = []) => move?.enemy == null && move?.attack == null ? "⚔️ Make it an attack" : "⚔️ Attack" + (move?.enemy ? " " + move.enemy : "") + (move?.attack != null && attacks[move.attack] ? " with " + String(attacks[move.attack].name).replace(/ ?\(.*?\)/g, "") : "");
