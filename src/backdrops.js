@@ -77,7 +77,7 @@ function pine(x, y, h, roll) {
   const line = list => list.map(([px, py]) => n(px) + " " + n(py)).join("L");
   return `M${n(x)} ${n(y - h * 1.04)}L${line(right)}L${n(x + w * 0.09)} ${n(y - h * 0.05)}V${n(y + 14)}H${n(x - w * 0.09)}V${n(y - h * 0.05)}L${line(left.reverse())}Z`;
 }
-const pines = (roll, points, gap, low, high) => { let d = ""; for (let x = -80; x < W + 80; x += gap * (0.5 + roll())) d += pine(x, heightAt(points, x) + 6, low + roll() * (high - low), roll); return d; };
+const pines = (roll, points, gap, low, high) => { let d = ""; for (let x = -80; x < W + 80; x += gap * (0.5 + roll())) { const h = low + roll() * (high - low); d += pine(x, heightAt(points, x) + 6 + h * 0.06, h, roll); } return d; };
 function branches(x, y, length, angle, width, roll, depth = 0) {
   const x2 = x + Math.cos(angle) * length, y2 = y + Math.sin(angle) * length;
   let out = `<path d="M${n(x)} ${n(y)}Q${n((x + x2) / 2 + (roll() - 0.5) * length * 0.35)} ${n((y + y2) / 2)} ${n(x2)} ${n(y2)}" stroke-width="${n(width)}"/>`;
@@ -289,15 +289,17 @@ export function placeFromText(text, pins = []) {
   const add = (kind, at, weight) => { const entry = found.get(kind) ?? { score: 0, hits: 0, at }; entry.score += weight; entry.hits++; entry.at = Math.min(entry.at, at); found.set(kind, entry); };
   for (const [kind, words] of Object.entries(WORDS)) { const seen = new Set(); for (const hit of said.matchAll(words)) { const word = hit[0].toLowerCase().replace(/s$/, ""); if (!seen.has(word)) { seen.add(word); add(kind, hit.index, 1); } } }
   const lower = said.toLowerCase();
+  let rest = said; // the words around the names: "Saltmarsh Reach" isn't reaching anywhere
   for (const pin of Array.isArray(pins) ? pins : []) {
     const name = String(pin?.name ?? "").toLowerCase().replace(/^the\s+/, "").trim(), at = name.length > 2 ? lower.indexOf(name) : -1;
     if (at < 0) continue;
+    rest = rest.replace(said.slice(at, at + name.length), " ");
     // What the place is called says more than its pin ("Mossy Cavern", kept as a dungeon).
     const own = Object.entries(WORDS).find(([, words]) => name.search(words) >= 0)?.[0];
     add(own ?? PIN_KINDS[pin.kind] ?? "forest", at, 2);
   }
   const best = [...found.entries()].sort((a, b) => b[1].score - a[1].score || a[1].at - b[1].at)[0];
-  return best ? { kind: best[0], sure: best[1].hits > 1 || ARRIVES.test(said) } : null;
+  return best ? { kind: best[0], sure: best[1].hits > 1 || ARRIVES.test(rest) } : null;
 }
 const HOUR_WORDS = [["dawn", /\b(dawn|sunrise|daybreak|first light|morning)\b/i], ["dusk", /\b(dusk|sunset|twilight|evening|sun (?:sets|sinks))\b/i], ["night", /\b(night(?:fall)?|midnight|moon(?:light|lit)?|starlight|starry)\b/i], ["day", /\b(noon|midday|daylight|sunlight|afternoon)\b/i]];
 // Where the story stands after these updates (oldest first): the last place
