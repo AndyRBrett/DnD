@@ -1742,3 +1742,6 @@ body.has-turn-bar .undo-toast{bottom:calc(134px + env(safe-area-inset-bottom))}
 .board-map .map-cell.is-blast{animation:blast-glow .8s ease-in-out 6 alternate}
 @keyframes blast-glow{to{background:rgba(255,60,20,.75)}}
 @media (prefers-reduced-motion:reduce){.board-map .map-cell.is-blast{animation:none}}
+/* 🔮 Call the round: the phone card shares the ballot's look (see .ballot); the TV shows one quiet line in a fight. */
+.board-call{margin:0 auto 2vh;padding:.45em 1.1em;border:1px solid var(--gold-border);border-radius:999px;background:rgba(0,0,0,.45);font-size:clamp(.9rem,1.25vw,1.3rem);color:var(--text)}
+.board-call[hidden]{display:none}

@@ -1300,7 +1300,7 @@ export function creditsRoll({ title = "", party = [], actions = [], scenes = [],
   const cast = (Array.isArray(party) ? party : []).map(member => ({ name: String(member?.name ?? "").trim(), role: String(member?.role ?? "").replace(/\s+/g, " ").trim().slice(0, 60) })).filter(member => member.name);
   if (!cast.length) return null;
   // A player's secret twist is for the DM alone, never the TV.
-  const posts = (Array.isArray(actions) ? actions : []).filter(action => !isTwistPost(action?.text))
+  const posts = (Array.isArray(actions) ? actions : []).filter(action => !isTwistPost(action?.text) && !isRoundCall(action?.text))
     .map(action => ({ name: action?.name, text: inspireShown(tavernShown(campShown(String(action?.text ?? "")))) }));
   const story = (Array.isArray(scenes) ? scenes : []).map(scene => String(scene?.text ?? "")).filter(text => !sceneAudience(text) && !parseCredits(text));
   const all = " " + [...story, ...posts.map(post => post.text)].join(" \n ").toLowerCase().replace(/\s+/g, " ") + " ";
@@ -2112,3 +2112,113 @@ export const moveLabel = (move, attacks = []) => move?.enemy == null && move?.at
 // (Sneak Attack, a smite). It changes neither the d20 nor who's hit, so the
 // one tap doesn't ask for it up front: it stops on the hit and offers it.
 export const laterOption = option => Boolean(option?.damage) && option.lasts === "attack" && !option.hit && !option.mode && !option.auto && !option.every && !option.cast && !option.choices;
+
+// ── 🔮 Call the round: something to do while the others take their turns.
+// Before a round's first hit lands, every player calls one thing about it on
+// their phone (the biggest hit, the first enemy to fall, how many hits land);
+// the TV says who called it. Bragging rights only: it changes no roll and no
+// rule. A call is a post ("🔮 calls Mira (biggest hit) · call 41:foe:3") that
+// no story, TV strip or Claude prompt shows. Every screen works out the answer
+// from the fight's own hits, which carry their round (withFeatRound), so it
+// needs no Claude call, no database change and nothing from the DM.
+const CALL_MARK = "🔮 calls ";
+const CALL_KINDS = { heavy: "biggest hit", falls: "first to fall", hits: "hits landed" };
+const CALL_POST = /^🔮 calls (.{1,60}) \((biggest hit|first to fall|hits landed)\) · call (\d+:[a-zA-Z0-9_-]{1,80}):([1-9]\d*)$/u;
+export const NOBODY_FALLS = "Nobody";
+export const HIT_COUNTS = ["0 to 2", "3 to 5", "6 or more"];
+const callName = pick => String(pick).replace(/[\n()]/g, " ").trim().slice(0, 60);
+const CALL_FOES_MAX = 6; // with more, the first to fall is a lottery
+export const isRoundCall = text => String(text ?? "").startsWith(CALL_MARK);
+export const callPick = callName;
+export const roundCallPost = (kind, pick, fight, round) => CALL_MARK + callName(pick) + " (" + CALL_KINDS[kind] + ") · call " + fight + ":" + round;
+export function parseRoundCall(text) {
+  const found = String(text ?? "").match(CALL_POST);
+  return found ? { pick: found[1], kind: Object.keys(CALL_KINDS).find(kind => CALL_KINDS[kind] === found[2]), fight: found[3], round: Number(found[4]) } : null;
+}
+// The fight as its hits name it (see withFeatRound), or null.
+export function callFight(state) {
+  const enemy = String(state?.combat?.enemies?.[0]?.id ?? ""), cutoff = Number(state?.fightEnd ?? 0);
+  return /^[a-zA-Z0-9_-]{1,80}$/.test(enemy) && Number.isSafeInteger(cutoff) && cutoff >= 0 && Object.hasOwn(state ?? {}, "fightEnd") ? cutoff + ":" + enemy : null;
+}
+const roundHits = (posts, fight, round) => (posts ?? []).filter(post => featRoundKey(post?.text) === fight + ":" + round && String(post.text).startsWith("🎯 hit "));
+// What's open to call: this round until its first hit, then the next one.
+// `names`: the heroes in the fight, in party order. The three questions take turns.
+export function roundCallNow(state, posts, names) {
+  const fight = callFight(state), combat = state?.combat;
+  if (!fight || (names ?? []).length < 2) return null;
+  const current = Math.max(1, Number(combat.round) || 1);
+  const round = roundHits(posts, fight, current).length ? current + 1 : current;
+  const foes = (combat.enemies ?? []).filter(enemy => enemy.status !== "down").map(enemy => enemy.name);
+  if (!foes.length) return null;
+  const turn = (hash(fight) + round) % 3;
+  const kind = turn === 1 && foes.length <= CALL_FOES_MAX && new Set(foes).size === foes.length ? "falls" : turn === 2 ? "hits" : "heavy";
+  return {
+    fight, round, kind,
+    question: kind === "heavy" ? "Who lands the biggest hit?" : kind === "falls" ? "Which enemy goes down first?" : "How many hits does the party land?",
+    options: kind === "heavy" ? [...names] : kind === "falls" ? [...foes, NOBODY_FALLS] : HIT_COUNTS
+  };
+}
+// Every round that was called, oldest first: { fight, round, calls: Map name →
+// { pick, kind }, over, right: names who called it, answer: { heavy, falls,
+// hits }, lead } . A call counts when it's in before the round's first hit; the
+// newest one wins. A round is over once the fight moved past it (or ended) and
+// the DM has settled its last hit.
+export function roundCalls(state, posts, names) {
+  const fight = callFight(state), now = Number(state?.combat?.round) || 0;
+  const list = [...(posts ?? [])].sort((a, b) => Number(a.id) - Number(b.id));
+  const rounds = new Map();
+  for (const post of list) {
+    const call = parseRoundCall(post?.text);
+    if (!call || !(names ?? []).includes(post.name)) continue;
+    const key = call.fight + ":" + call.round;
+    if (!rounds.has(key)) rounds.set(key, { key, fight: call.fight, round: call.round, calls: new Map() });
+    const first = roundHits(list, call.fight, call.round)[0];
+    if (!first || Number(post.id) < Number(first.id)) rounds.get(key).calls.set(post.name, { pick: call.pick, kind: call.kind });
+  }
+  return [...rounds.values()].filter(entry => entry.calls.size).map(entry => {
+    const sent = roundHits(list, entry.fight, entry.round);
+    const hits = sent.filter(post => / · ✓ DM applied/u.test(post.text)).map(post => ({ name: post.name, amount: parseHitReport(stripFeatRound(post.text))?.amount ?? 0, enemy: parseHitReport(stripFeatRound(post.text))?.enemy ?? "", down: FEAT_APPLIED_KO.test(post.text) })).filter(hit => hit.amount > 0);
+    const live = entry.fight === fight;
+    const over = live ? now > entry.round && (now > entry.round + 1 || sent.every(post => / · ✓ DM /u.test(post.text))) : true;
+    const top = Math.max(0, ...hits.map(hit => hit.amount));
+    const heavy = [...new Set(hits.filter(hit => hit.amount === top).map(hit => hit.name))];
+    const answer = { heavy, top, falls: hits.find(hit => hit.down)?.enemy ?? NOBODY_FALLS, hits: HIT_COUNTS[hits.length > 5 ? 2 : hits.length > 2 ? 1 : 0], count: hits.length };
+    // A round the fight never got to (it ended first) has no answer.
+    const played = live || sent.length > 0;
+    const right = !over || !played ? [] : [...entry.calls].filter(([, call]) => call.kind === "heavy" ? heavy.some(name => sameName(callName(name), call.pick)) : sameName(callName(answer[call.kind]), call.pick)).map(([name]) => name);
+    return { ...entry, over, played, answer, right };
+  });
+}
+// How the calls went, per hero: { right, called }, the best first.
+export function callTally(rounds) {
+  const tally = new Map();
+  for (const round of rounds ?? []) if (round.over && round.played) for (const name of round.calls.keys()) {
+    const row = tally.get(name) ?? { name, right: 0, called: 0 };
+    row.called++;
+    if (round.right.includes(name)) row.right++;
+    tally.set(name, row);
+  }
+  return [...tally.values()].sort((a, b) => b.right - a.right || a.called - b.called);
+}
+// "Mira's 26 was the biggest hit of round 3", for the TV and the phones.
+export function callAnswer(round, kind) {
+  const { heavy, top, falls, count } = round.answer;
+  if (kind === "heavy") return heavy.length ? joinNames(heavy.map(short)) + (heavy.length > 1 ? " tied for the biggest hit of round " + round.round + " with " + top : " landed the biggest hit of round " + round.round + ": " + top) : "Nobody landed a hit in round " + round.round;
+  if (kind === "falls") return sameName(falls, NOBODY_FALLS) ? "No enemy fell in round " + round.round : short(falls) + " fell first in round " + round.round;
+  return "The party landed " + count + " hit" + (count === 1 ? "" : "s") + " in round " + round.round;
+}
+// The TV's card when somebody called it, or null.
+export function callShow(round, tally = []) {
+  if (!round?.over || !round.right.length) return null;
+  const kinds = [...new Set(round.right.map(name => round.calls.get(name).kind))];
+  const best = tally[0]?.right > 1 ? tally.filter(row => row.right === tally[0].right) : [];
+  const who = joinNames(round.right.map(short));
+  return { kicker: "Called it!", icon: "🔮", variant: "feat", initials: "🔮", name: who, role: "",
+    lines: [...kinds.map(kind => callAnswer(round, kind)), ...(best.length ? [joinNames(best.map(row => short(row.name))) + (best.length > 1 ? " lead" : " leads") + " the night with " + best[0].right + " right"] : [])].slice(0, 3),
+    say: who + " called it! " + callAnswer(round, kinds[0]) + "." };
+}
+// Tonight's award for the best eye at the table (two right calls or more).
+export function oracleAward(tally) {
+  const best = (tally ?? [])[0];
+  return best?.right > 1 ? { title: "🔮 The Oracle", name: best.name, text: "🔮 The Oracle: " + short(best.name) + " (called " + best.right + " of " + best.called + " rounds)" } : null;
+}
