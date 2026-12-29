@@ -67,9 +67,9 @@ test("the d4 goes on after the d20: totals rise, natural 20s and 1s stay", () =>
   assert.deepEqual([[12, 9], [22, 19], [24, 20], [5, 1], [3, 2]].map(([total, natural]) => blessedDeathSave(total, natural)), [12, 19, 20, 1, 3]);
 });
 
-test("the Combat tab holds the whole fight: map first, then the turn, the story and the checks", () => {
+test("the Combat tab holds the whole fight: the turn, the story, the attack with the map right under its steps, the checks", () => {
   const panel = html.slice(html.indexOf('data-panel="combat"'), html.indexOf('id="combat-rolls-card"'));
-  const order = ['data-seat="combat:roll-asks"', 'id="map-card"', 'id="combat-head"', 'id="fight-log"', 'data-seat="combat:action-form"', 'id="attack-card"', 'id="combat-skills-card"'].map(part => panel.indexOf(part));
+  const order = ['data-seat="combat:roll-asks"', 'id="combat-head"', 'id="fight-log"', 'data-seat="combat:action-form"', 'id="attack-card"', 'id="attack-steps"', 'id="map-card"', 'id="attack-more"', 'id="combat-skills-card"'].map(part => panel.indexOf(part));
   assert.ok(order.every(at => at > 0), String(order));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
   for (const id of ["roll-asks", "action-form", "bless-card"]) {
