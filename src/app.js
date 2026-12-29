@@ -996,6 +996,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   step(() => { if (scenesChanged && state.combat) drawEffects(); }); // a timer started or ended in the story
   step(() => { if (scenesChanged && attackFlow.step === "waiting") drawAttack(); }); // the DM's call on a to-hit roll
   step(() => { if (!cached) { settleCall(); keepAwake(); } });
+  step(() => drawTurnBar());
   step(() => { if (!cached) handleTurnEnds(); }); // also retries one whose publish failed
   step(() => {
     if (!isPractice()) return;
@@ -1291,7 +1292,7 @@ $("cancel").onclick = () => {
   $("cancel").hidden = true;
   $("publish").textContent = "Publish update";
 };
-$("character").onchange = () => { newHeroCall(); showOptions(); sayHere(); drawFirstSteps(); drawHeroCard(); drawInventory(); drawSideQuest(); loadSideQuest(); if (state && !isHost) renderStory(); }; // a split party: each character has its own scene
+$("character").onchange = () => { newHeroCall(); drawTurnBar(); showOptions(); sayHere(); drawFirstSteps(); drawHeroCard(); drawInventory(); drawSideQuest(); loadSideQuest(); if (state && !isHost) renderStory(); }; // a split party: each character has its own scene
 $("ask-claude").onclick = () => askClaude();
 async function copyForChat(wholeParty) {
   const character = selectedCharacter();
@@ -2518,11 +2519,49 @@ $("ask-know").onclick = () => {
   $("question-text").value = ("What does " + name + " know? Sum up what they saw, heard and learned, counting only updates they heard (not ones marked 🔒 To: others), then what they missed.").slice(0, 300);
   $("question-form").requestSubmit();
 };
+// Every roll the DM is still waiting on. Outside a fight an old request the
+// story moved past stops counting after half an hour.
+function rollsOwed() {
+  if (!state?.party || ended) return [];
+  return state.party.flatMap((member, index) => pendingRollAsks(index)
+    .filter(({ action, answered }) => !answered && (state.combat || Date.now() - Number(action.created) < 30 * 60000))
+    .map(({ action, ask }) => ({ index, who: member.name.replace(/^The /, ""), what: rollAskLabel(ask), at: Number(action.created) || 0 })));
+}
+// The bar above the tabs, on every phone and every tab, the DM's included:
+// who the table is waiting on now, and for how long. It stays until they go.
+const turnSeen = { turn: "", at: 0 };
+function drawTurnBar() {
+  const bar = $("turn-bar");
+  const combat = ended || boardMode ? null : state?.combat;
+  const key = combat?.turn ? combat.round + "|" + combat.turn : "";
+  if (turnSeen.turn !== key) Object.assign(turnSeen, { turn: key, at: Date.now() });
+  const me = myIndex();
+  const owed = boardMode ? [] : rollsOwed();
+  const mine = owed.filter(entry => entry.index === me);
+  const current = combat?.turn ? liveOrder().find(entry => entry.key === combat.turn) : null;
+  const myTurn = Boolean(current) && me !== null && current.key === "pc:" + me;
+  let text = "", at = 0;
+  if (mine.length) { text = "🎲 You owe a roll: " + mine.map(entry => entry.what).join(", "); at = mine[0].at; }
+  else if (owed.length) { text = "⏳ Waiting on " + owed.map(entry => entry.who + ": " + entry.what).join(", "); at = Math.min(...owed.map(entry => entry.at)); }
+  else if (current) { text = myTurn ? "⚔️ Your turn, " + current.name.replace(/^The /, "") : (current.kind === "enemy" ? "👹 " : "⚔️ ") + current.name.replace(/^The /, "") + "'s turn"; at = turnSeen.at; }
+  bar.hidden = !text;
+  document.body.classList.toggle("has-turn-bar", Boolean(text));
+  if (!text) return;
+  bar.classList.toggle("is-mine", Boolean(mine.length) || (!owed.length && myTurn));
+  setText("turn-bar-text", text);
+  const minutes = Math.floor((Date.now() - at) / 60000);
+  setText("turn-bar-time", minutes >= 1 && minutes < 60 ? minutes + " min" : "");
+}
+$("turn-bar").onclick = () => {
+  const owes = rollsOwed().some(entry => entry.index === myIndex());
+  showTab(state?.combat ? "combat" : "scene");
+  scrollToCard(owes ? $("roll-asks") : $(state?.combat ? "combat-head" : "since-wrap"));
+};
+setInterval(() => { if (!document.hidden && !$("turn-bar").hidden) drawTurnBar(); }, 15000);
 // Who still owes the DM a roll, for everyone in the fight to see: a player
 // who missed the request gets a nudge from the table.
 function drawWaitingOn() {
-  const owed = !state?.combat || ended ? [] : state.party.flatMap((member, index) =>
-    pendingRollAsks(index).filter(({ answered }) => !answered).map(({ ask }) => member.name.replace(/^The /, "") + " (" + rollAskLabel(ask) + ")"));
+  const owed = !state?.combat ? [] : rollsOwed().map(({ who, what }) => who + " (" + what + ")");
   $("combat-waiting").hidden = !owed.length;
   setText("combat-waiting", owed.length ? "⏳ Waiting on a roll: " + owed.join(", ") : "");
 }
@@ -7436,6 +7475,7 @@ function drawCombat() {
     $("combat-won").hidden = !won;
     if (won) $("enc-combat-status").textContent = "Every enemy is down. Tap End combat when the fight's over.";
   }
+  drawTurnBar();
   if (!combat) { drawTurnGuide(); drawDmTurn(null, []); return; }
 
   const order = liveOrder();
