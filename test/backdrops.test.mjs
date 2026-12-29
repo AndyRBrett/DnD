@@ -40,6 +40,9 @@ test("a place on the world map counts by its name, even one with no plain word i
   assert.equal(placeFromText("Vael is quiet tonight.", pins).kind, "town");
   assert.equal(placeFromText("Back to the Mossy Cavern, then.", pins).kind, "cave");
   assert.equal(placeFromText("The road to Saltmarsh Reach is long.", pins).kind, "sea");
+  // Naming a place isn't going there.
+  assert.equal(storyPlace(["You arrive in the town.", "The patron mentions Saltmarsh Reach."], pins).kind, "town");
+  assert.equal(storyPlace(["You arrive in the town.", "At last you reach Saltmarsh Reach."], pins).kind, "sea");
 });
 
 test("a passing mention doesn't change the picture; moving on does; the hour follows too", () => {
@@ -57,6 +60,7 @@ test("the host's pick is kept with the sky, with or without a sky set, and clear
   assert.equal(cleanPicture(null), null);
   const app = await read("src/app.js");
   assert.match(app, /const place = cleanPicture\(_gone\); saveJournal/);
+  assert.match(app, /storyPlace\(placeTexts\(\), cleanPlaces\(journal\?\.places\)\.filter\(place => place\.shown\)\)/, "a pin the host hid never shows itself");
   assert.match(app, /boardMode \? !sceneAudience\(scene\.text\) : isHost \|\| sceneIsFor/, "the TV never follows a private update");
 });
 

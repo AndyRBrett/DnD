@@ -4983,7 +4983,7 @@ function placeTexts() {
 function pictureNow() {
   const picked = cleanPicture(journal?.sky);
   if (ended || picked === "off") return null;
-  const story = storyPlace(placeTexts(), cleanPlaces(journal?.places));
+  const story = storyPlace(placeTexts(), cleanPlaces(journal?.places).filter(place => place.shown)); // a hidden pin gives nothing away
   const kind = Object.hasOwn(BACKDROPS, picked ?? "") ? picked : story.kind;
   return kind ? { kind, time: isInside(kind) ? "" : cleanSky(journal?.sky)?.time ?? story.time ?? "dusk" } : null;
 }

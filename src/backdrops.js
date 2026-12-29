@@ -169,7 +169,7 @@ const OUTSIDE = {
     const keep = [[690, 72, 250, true], [1170, 76, 290, true], [850, 108, 350, false], [990, 86, 460, true], [590, 58, 190, false], [1280, 60, 200, true]].map(([x, w, h, spire]) => tower(x, base, w, h, roll, spire)).join("");
     return [
       land(far, shade(0.1)) + mist(520, 280, 0.45),
-      land(hill, shade(0.5)) + `<path d="${walls}${keep}" fill="${shade(0.42)}"/>` + [[720, 610], [1200, 570], [895, 520], [925, 600], [1027, 420], [1027, 520], [612, 660], [1304, 650]].map(([x, y]) => slit(x, y)).join("") + mist(730, 220, 0.42),
+      `<path d="${walls}${keep}M640 850H1290V960H640Z" fill="${shade(0.42)}"/>` + land(hill, shade(0.5)) + [[720, 610], [1200, 570], [895, 520], [925, 600], [1027, 420], [1027, 520], [612, 660], [1304, 650]].map(([x, y]) => slit(x, y)).join("") + mist(730, 220, 0.42),
       land(near, shade(0.95)) + `<path d="${pines(roll, near, 86, 90, 220)}" fill="${shade(1)}"/>`
     ];
   },
@@ -281,11 +281,12 @@ const PIN_KINDS = { town: "town", castle: "castle", dungeon: "dungeon", ruin: "r
 // Words that say the party has moved, so one mention is enough to follow.
 const ARRIVES = /\b(enter(?:s|ed|ing)?|arriv\w+|reach(?:es|ed)?|step(?:s|ped)? (?:in|into|onto|out|through)|inside|emerge\w*|descend\w*|climb\w*|cross(?:es|ed)? into|walk(?:s|ed)? into|welcome to|opens? (?:into|onto)|leads? (?:into|to)|find yourselves?|you (?:are|stand) (?:in|at|on)|back (?:in|at|on)|you (?:come|came) (?:to|upon)|before you)\b/i;
 // One update: { kind, sure }, or null when it names no place. `pins`: the
-// journal's places, whose names count for more than a plain word.
+// journal's places everyone can see, whose names say more than a plain word
+// (though naming one isn't going there).
 export function placeFromText(text, pins = []) {
   const said = String(text ?? "").replace(/\s+/g, " ");
   const found = new Map();
-  const add = (kind, at, weight) => { const entry = found.get(kind) ?? { score: 0, at }; entry.score += weight; entry.at = Math.min(entry.at, at); found.set(kind, entry); };
+  const add = (kind, at, weight) => { const entry = found.get(kind) ?? { score: 0, hits: 0, at }; entry.score += weight; entry.hits++; entry.at = Math.min(entry.at, at); found.set(kind, entry); };
   for (const [kind, words] of Object.entries(WORDS)) { const seen = new Set(); for (const hit of said.matchAll(words)) { const word = hit[0].toLowerCase().replace(/s$/, ""); if (!seen.has(word)) { seen.add(word); add(kind, hit.index, 1); } } }
   const lower = said.toLowerCase();
   for (const pin of Array.isArray(pins) ? pins : []) {
@@ -296,7 +297,7 @@ export function placeFromText(text, pins = []) {
     add(own ?? PIN_KINDS[pin.kind] ?? "forest", at, 2);
   }
   const best = [...found.entries()].sort((a, b) => b[1].score - a[1].score || a[1].at - b[1].at)[0];
-  return best ? { kind: best[0], sure: best[1].score > 1 || ARRIVES.test(said) } : null;
+  return best ? { kind: best[0], sure: best[1].hits > 1 || ARRIVES.test(said) } : null;
 }
 const HOUR_WORDS = [["dawn", /\b(dawn|sunrise|daybreak|first light|morning)\b/i], ["dusk", /\b(dusk|sunset|twilight|evening|sun (?:sets|sinks))\b/i], ["night", /\b(night(?:fall)?|midnight|moon(?:light|lit)?|starlight|starry)\b/i], ["day", /\b(noon|midday|daylight|sunlight|afternoon)\b/i]];
 // Where the story stands after these updates (oldest first): the last place
