@@ -9813,8 +9813,14 @@ function readVerdict() {
 const FAST_BEAT = 650; // time to read "HIT!" before the damage dice open
 let fastDamage = () => {};
 const laterUsed = new Set(); // once-a-turn damage already added this turn
+let fastTapAt = -Infinity;
 const fastButton = (text, go) => {
-  const button = stepButton(text, "cta", go);
+  // An impatient double tap is one swing: the second tap does nothing.
+  const button = stepButton(text, "cta", () => {
+    if (performance.now() - fastTapAt < 800) return;
+    fastTapAt = performance.now();
+    go();
+  });
   button.dataset.fast = "1";
   return button;
 };

@@ -29,3 +29,7 @@ test("every crest the bar and the TV can ask for ships, with initials if one won
   for (const name of [...CREST_CLASSES, crestFor({ role: "Wandering cook" })]) assert.match(await read("art/crests/" + name + ".svg"), /^<svg/);
   assert.match(await read("app.js"), /crest\.onerror = \(\) => crest\.replaceWith\(element\("span", "", initials\(member\.name\)\)\);/);
 });
+
+test("a double tap on the one-tap attack is one swing", async () => {
+  assert.match(await read("app.js"), /if \(performance\.now\(\) - fastTapAt < 800\) return;\n    fastTapAt = performance\.now\(\);\n    go\(\);/);
+});
