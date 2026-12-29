@@ -32,7 +32,6 @@ test("real dice and rolls with a choice to make are never rolled for the player"
   assert.match(draw, /"One roll at a time · "/, "the old way stays");
 });
 
-test("once-a-turn extras are forgotten with the fight, so round 1 of the next one offers them again", async () => {
-  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+test("once-a-turn extras are forgotten with the fight, so round 1 of the next one offers them again", () => {
   assert.match(app, /function forgetTurns\(\) \{[^\n]*laterUsed\.clear\(\);/);
 });
