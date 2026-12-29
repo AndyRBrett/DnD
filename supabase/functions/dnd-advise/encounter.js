@@ -1627,7 +1627,8 @@ export function cleanJournal(data) {
   const places = cleanPlaces(data?.places);
   const stronghold = cleanStronghold(data?.stronghold);
   const hall = cleanHall(data?.hall);
-  const sky = cleanSky(data?.sky);
+  const picture = cleanPicture(data?.sky);
+  const sky = cleanSky(data?.sky) || picture ? { ...cleanSky(data?.sky), ...(picture ? { place: picture } : {}) } : null;
   return { quests, npcs, ...(sky ? { sky } : {}), ...(nemesis ? { nemesis } : {}), ...(clocks.length ? { clocks } : {}), ...(factions.length ? { factions } : {}), ...(places.length ? { places } : {}), ...(stronghold ? { stronghold } : {}), ...(hall ? { hall } : {}) };
 }
 // ── Sky over the table: the time of day and the weather, set by the host
@@ -1658,6 +1659,9 @@ export function cleanSky(data) {
   if (!time && !weather) return null;
   return { time: time ?? "day", weather: weather ?? "clear", ...(data.sight === true ? { sight: true } : {}) };
 }
+// The picture behind the story, when the host picked one (sky.place): a place
+// in src/backdrops.js, or "off". Without it the picture follows the story.
+export const cleanPicture = sky => /^[a-z]{2,12}$/.test(String(sky?.place ?? "")) ? String(sky.place) : null;
 // "🌙 Night · 🌧️ Rain", for the journal card and the TV.
 export function skyLabel(sky) {
   const clean = cleanSky(sky);

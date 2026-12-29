@@ -12,13 +12,14 @@ const PRACTICE_MARK = "PRACTICE TABLE";
 import { backend, storage } from "./backend.js";
 import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan, seasonalStory, withSeasonalStory } from "./gamenight.js";
 import { seatsFor, firstMoves, fightRecap } from "./gamenight.js";
+import { BACKDROPS, isInside, backdropLayers, storyPlace } from "./backdrops.js";
 import { isRoundCall, callPick, roundCallPost, roundCallNow, roundCalls, callTally, callAnswer, callShow, oracleAward, callFight } from "./gamenight.js";
 import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound, mapPiecesOf, enemyMove, turnMapPlan, inReach, enemyFlee, coverOn, withCover, strikeFrom, strikesFromAfar, noStrikeLine, withSight, sightEdge, seesFrom, FIGHT_OVER, newFoes } from "./autopilot.js";
 import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { optionFits, meleeAttack, liveAttack, optionReadyAt, optionRunning, splitDamage, sheetWithEdits, tidyMoves, editedAc, tidyParty, COUNTER_DIE, COUNTER_NEEDS, lineOfSight, sheetNames, MAP_PLACES, LIGHTS, cleanLights, litTokens, lightOn, sightFn, sightLabel, sightNotes, templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, hitMark, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, mergeEncounter, answersRollAsk, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, mapLines, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hazardAt, hazardIcon, coverWord, enemyOut, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER, campScene, parseCampScene, campBreakScene, campNow, campLines, campPost, campShown, campExtra, campGold, campGoods, campPrice, campRumors, campDeed, rumorGrade, RUMOR_WORDS, trainedSkills, trainingUse, trainingSpender, CAMP_ASKS, CAMP_BUY_MAX, CAMP_EVENINGS, CAMP_BREAK, fightHeld, pauseScene, pauseShown, resumeScene, FIGHT_PAUSED, FIGHT_RESUMED } from "./encounter.js";
+import { optionFits, meleeAttack, liveAttack, optionReadyAt, optionRunning, splitDamage, sheetWithEdits, tidyMoves, editedAc, tidyParty, COUNTER_DIE, COUNTER_NEEDS, lineOfSight, sheetNames, MAP_PLACES, LIGHTS, cleanLights, litTokens, lightOn, sightFn, sightLabel, sightNotes, templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, hitMark, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, mergeEncounter, answersRollAsk, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, mapLines, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hazardAt, hazardIcon, coverWord, enemyOut, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER, campScene, parseCampScene, campBreakScene, campNow, campLines, campPost, campShown, campExtra, campGold, campGoods, campPrice, campRumors, campDeed, rumorGrade, RUMOR_WORDS, trainedSkills, trainingUse, trainingSpender, CAMP_ASKS, CAMP_BUY_MAX, CAMP_EVENINGS, CAMP_BREAK, fightHeld, pauseScene, pauseShown, resumeScene, FIGHT_PAUSED, FIGHT_RESUMED, cleanPicture } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -2390,6 +2391,7 @@ function openStoryEditor(container, entry) {
 }
 
 function drawStory() {
+  if (!boardMode) drawPicture();
   const latest = myScene();
   // Inspiration ballots are secret: the TV shows how many are in, not who.
   // Plot twists are secret too: only the AI DM (or a human DM's phone) reads them.
@@ -4892,6 +4894,7 @@ async function saveJournal(next) {
 function drawJournal() {
   drawChapterPlaces();
   if (lastTimeShown?.room === room && !$("last-time").hidden) fillLastTime();
+  if (state) drawPicture();
   const empty = !journal || (!journal.quests.length && !journal.npcs.length && !journal.nemesis && !journal.clocks?.length && !journal.factions?.length && !journal.places?.length && !journal.stronghold && !journal.hall && !journal.sky);
   $("journal").hidden = !journal || (empty && !isHost) || ended;
   if ($("journal").hidden) return;
@@ -4936,6 +4939,7 @@ function drawJournal() {
 function drawSky() {
   const sky = cleanSky(journal?.sky);
   $("journal-sky-box").hidden = !sky && !isHost;
+  drawPicturePick();
   $("journal-sky-label").textContent = sky ? skyLabel(sky) : "No sky set: the TV shows the table as usual.";
   $("journal-sight-row").hidden = !isHost;
   $("journal-sight").checked = Boolean(sky?.sight);
@@ -4951,7 +4955,7 @@ function drawSky() {
       const chip = element("button", "chip" + (on ? " is-on" : ""), option.icon + " " + option.name);
       chip.type = "button";
       chip.setAttribute("aria-pressed", String(on));
-      chip.onclick = () => saveJournal({ ...journal, sky: { time: "day", weather: "clear", ...(sky ?? {}), [key]: option.id } });
+      chip.onclick = () => saveJournal({ ...journal, sky: { time: "day", weather: "clear", ...journal?.sky, [key]: option.id } });
       return chip;
     }));
     return group;
@@ -4960,14 +4964,80 @@ function drawSky() {
   if (sky) {
     const clear = element("button", "quiet", "Clear the sky");
     clear.type = "button";
-    clear.onclick = () => { const { sky: _gone, ...rest } = journal; saveJournal(rest); };
+    clear.onclick = () => { const { sky: _gone, ...rest } = journal; const place = cleanPicture(_gone); saveJournal({ ...rest, ...(place ? { sky: { place } } : {}) }); };
     parts.push(clear);
   }
   picker.replaceChildren(...parts);
 }
 $("journal-sight").onchange = () => {
-  const { sight: _was, ...sky } = cleanSky(journal?.sky) ?? { time: "day", weather: "clear" };
+  const { sight: _was, ...sky } = { time: "day", weather: "clear", ...journal?.sky };
   saveJournal({ ...journal, sky: { ...sky, ...($("journal-sight").checked ? { sight: true } : {}) } });
+};
+// 🎨 The picture behind the story (src/backdrops.js): it follows the story's
+// words and the journal's hour, on the TV and across the scene card on each
+// phone. The host can pick one, or none, in the journal.
+function placeTexts() {
+  const mine = boardMode ? "" : partyName(Number($("character").value)) ?? "";
+  return (state?.scenes ?? []).filter(scene => boardMode ? !sceneAudience(scene.text) : isHost || sceneIsFor(scene, mine)).map(sceneText);
+}
+function pictureNow() {
+  const picked = cleanPicture(journal?.sky);
+  if (ended || picked === "off") return null;
+  const story = storyPlace(placeTexts(), cleanPlaces(journal?.places).filter(place => place.shown)); // a hidden pin gives nothing away
+  const kind = Object.hasOwn(BACKDROPS, picked ?? "") ? picked : story.kind;
+  return kind ? { kind, time: isInside(kind) ? "" : cleanSky(journal?.sky)?.time ?? story.time ?? "dusk" } : null;
+}
+// Four layers, far to near. A new place fades in over the old one.
+function paintPicture(box, picture) {
+  const key = picture ? picture.kind + ":" + picture.time + ":" + room : "";
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  const old = [...box.children];
+  if (!picture) { box.hidden = true; box.replaceChildren(); return; }
+  const set = element("div", "place-set");
+  set.append(...backdropLayers(picture.kind, { time: picture.time, seed: room }).map((svg, at) => {
+    const layer = new Image();
+    layer.alt = "";
+    layer.decoding = "async";
+    layer.className = "place-layer is-" + at;
+    layer.src = "data:image/svg+xml," + encodeURIComponent(svg);
+    return layer;
+  }));
+  box.hidden = false;
+  box.append(set);
+  setTimeout(() => old.forEach(child => child.remove()), 2600);
+}
+// The layers drift on the TV. A screen too slow to move them smoothly (some
+// TV browsers) gets the same picture, still.
+function steadyPicture(box) {
+  if (box.dataset.paced || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  box.dataset.paced = "1";
+  let frames = 0, from = 0;
+  const tick = now => {
+    from ||= now;
+    frames++;
+    if (now - from < 3000) return requestAnimationFrame(tick);
+    if (!document.hidden) box.classList.toggle("is-still", frames < 66);
+  };
+  setTimeout(() => requestAnimationFrame(tick), 4000);
+}
+function drawPicture() {
+  const picture = pictureNow();
+  document.body.classList.toggle("has-place", boardMode && Boolean(picture));
+  paintPicture($(boardMode ? "board-place" : "scene-art"), picture);
+  if (boardMode && picture) steadyPicture($("board-place"));
+}
+function drawPicturePick() {
+  const pick = $("journal-picture");
+  $("journal-picture-row").hidden = !isHost || ended;
+  if (!pick.options.length) pick.append(new Option("Follow the story", ""), ...Object.entries(BACKDROPS).map(([id, name]) => new Option(name, id)), new Option("No picture", "off"));
+  pick.value = cleanPicture(journal?.sky) ?? "";
+}
+$("journal-picture").onchange = () => {
+  const { place: _was, ...sky } = journal?.sky ?? {};
+  const place = $("journal-picture").value;
+  const { sky: _gone, ...rest } = journal ?? {};
+  saveJournal({ ...rest, ...(place || Object.keys(sky).length ? { sky: { ...sky, ...(place ? { place } : {}) } } : {}) });
 };
 function drawBoardSky() {
   const sky = ended ? null : cleanSky(journal?.sky);
@@ -4981,6 +5051,7 @@ function drawBoardSky() {
   const line = $("board-sky");
   line.hidden = !sky || !$("board-sight").hidden; // in a fight the map says it
   line.textContent = sky ? skyLabel(sky) : "";
+  drawPicture();
 }
 // ── Clocks in the journal: everyone sees the pies; the host ticks them by
 // hand, adds one or clears one. The AI DM ticks them on its turns. ──
@@ -12683,7 +12754,7 @@ async function rollCredits(scene) {
 }
 // A chapter card: the screen letterboxes like a film and the title fades up.
 function showChapter(item) {
-  $("board-chapter").className = "board-chapter" + (item.sky ? " is-sky" : "");
+  $("board-chapter").className = "board-chapter" + (item.sky ? " is-sky" : "") + (item.art ? " is-" + item.art : "");
   drawBoardChapterAtlas(item);
   $("board-chapter-kicker").textContent = item.kicker;
   $("board-chapter-title").textContent = item.title;
@@ -12696,7 +12767,7 @@ function showChapter(item) {
 // A queued card must not display a pin the host just hid.
 function drawBoardChapterAtlas(item) {
   const plate = $("board-chapter-plate");
-  plate.hidden = Boolean(item.sky);
+  plate.hidden = Boolean(item.sky || item.art);
   const place = !plate.hidden ? chapterPlace(item, cleanPlaces(journal?.places)) : null;
   if (!plate.hidden) paintChapterPlate(plate, place);
   $("board-chapter-place").hidden = !place;
@@ -13303,6 +13374,7 @@ function drawBoard() {
   const sceneKey = ended ? "ended" : latest ? latest.id + ":" + latest.text : "none";
   document.body.dataset.mood = sceneMood(latest ? sceneText(latest) : "", Boolean(state.combat) && !ended);
   updateMusic(ended ? null : document.body.dataset.mood);
+  drawPicture();
   if (sceneKey !== board.sceneId) {
     if (!first && latest && !ended) readAloud(latest);
     board.sceneId = sceneKey;
@@ -13334,7 +13406,7 @@ function drawBoard() {
     // A fight paused, and picked back up: a title card each.
     const pausedAt = !ended && !first && latest && String(latest.text).startsWith(FIGHT_PAUSED);
     const backAt = !ended && !first && latest && String(latest.text).startsWith(FIGHT_RESUMED);
-    if (pausedAt || backAt) boardShow({ type: "chapter", kicker: "Round " + (state.combat?.round ?? 1), title: pausedAt ? "To be continued…" : "Back to the fight!",
+    if (pausedAt || backAt) boardShow({ type: "chapter", kicker: "Round " + (state.combat?.round ?? 1), title: pausedAt ? "To be continued…" : "Back to the fight!", art: pausedAt ? "paused" : "resumed",
       line: turnName() ? turnName().replace(/^The /, "") + (pausedAt ? " is up when you're back." : " is up.") : "" });
     // Camp breaks: a new game night opens with a morning card.
     const dawn = !ended && !first && latest && String(latest.text).startsWith(CAMP_BREAK);

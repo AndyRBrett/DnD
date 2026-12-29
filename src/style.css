@@ -1745,3 +1745,28 @@ body.has-turn-bar .undo-toast{bottom:calc(134px + env(safe-area-inset-bottom))}
 /* 🔮 Call the round: the phone card shares the ballot's look (see .ballot); the TV shows one quiet line in a fight. */
 .board-call{margin:0 auto 2vh;padding:.45em 1.1em;border:1px solid var(--gold-border);border-radius:999px;background:rgba(0,0,0,.45);font-size:clamp(.9rem,1.25vw,1.3rem);color:var(--text)}
 .board-call[hidden]{display:none}
+/* 🎨 The picture behind the story (src/backdrops.js): four layers drifting at their own pace on the TV, a still strip across the top of the scene card on a phone. */
+.board>.board-place{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.board-place[hidden],.scene-art[hidden]{display:none}
+.place-set{position:absolute;inset:0;animation:place-in 2.4s ease both}
+@keyframes place-in{from{opacity:0}to{opacity:1}}
+.place-layer{position:absolute;left:-4%;top:-4%;width:108%;height:108%;object-fit:cover;object-position:50% 100%}
+.board-place .place-layer{will-change:transform;animation:place-drift 80s ease-in-out infinite alternate}
+.board-place .place-layer.is-0{animation:none}
+.board-place .place-layer.is-1{--drift:.5%}
+.board-place .place-layer.is-2{--drift:1.3%}
+.board-place .place-layer.is-3{--drift:2.8%}
+@keyframes place-drift{from{transform:translate3d(calc(var(--drift)*-1),0,0)}to{transform:translate3d(var(--drift),0,0)}}
+/* The words stay easy to read: dark behind the text, darker at the edges, with the mood's color over it. */
+.board-place::after{content:"";position:absolute;inset:0;z-index:1;background:radial-gradient(ellipse 62% 46% at 50% 46%,rgba(4,5,10,.66),rgba(4,5,10,.42) 60%,transparent 100%),linear-gradient(180deg,rgba(4,5,10,.62),transparent 20%,transparent 66%,rgba(4,5,10,.8) 92%),radial-gradient(ellipse 80% 60% at 50% 42%,color-mix(in srgb,var(--mood) 13%,transparent),transparent 72%);transition:background 2s ease}
+body[data-mood="combat"] .board-place::after{background:radial-gradient(ellipse 80% 70% at 50% 46%,rgba(8,3,6,.8),rgba(8,3,6,.62) 60%,rgba(20,2,6,.5) 100%),linear-gradient(180deg,rgba(4,5,10,.6),transparent 22%,transparent 60%,rgba(4,5,10,.85) 92%)}
+body.has-place .board-scene{text-shadow:0 2px 18px rgba(0,0,0,.85),0 0 3px rgba(0,0,0,.6)}
+body.has-place :is(.board-previously,.party-hero-info span,.board-title){text-shadow:0 1px 8px rgba(0,0,0,.9)}
+body.board-camp-on .board-place{display:none}
+.scene-panel{position:relative}
+.scene-art{position:relative;height:132px;margin:-20px -20px 14px;border-radius:17px 17px 0 0;overflow:hidden;-webkit-mask-image:linear-gradient(180deg,#000 62%,transparent);mask-image:linear-gradient(180deg,#000 62%,transparent)}
+.scene-art .place-layer{left:0;top:0;width:100%;height:100%;object-position:50% 62%}
+.board-chapter:is(.is-paused,.is-resumed){background:radial-gradient(ellipse 60% 46% at 50% 50%,rgba(4,6,12,.62),transparent 100%),url("art/fight-paused.webp") center/cover,#05070d}
+.board-chapter.is-resumed{background:radial-gradient(ellipse 60% 46% at 50% 50%,rgba(8,5,4,.62),transparent 100%),url("art/fight-resumed.webp") center/cover,#0a0705}
+.board-place.is-still .place-layer{animation:none;will-change:auto}
+@media (prefers-reduced-motion:reduce){.place-set,.place-layer{animation:none!important}}

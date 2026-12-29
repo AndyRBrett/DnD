@@ -20,6 +20,7 @@
   <link rel="modulepreload" href="backend.js">
   <link rel="modulepreload" href="config.js">
   <link rel="modulepreload" href="gamenight.js">
+  <link rel="modulepreload" href="backdrops.js">
   <link rel="modulepreload" href="encounter.js">
   <link rel="modulepreload" href="campaign.js">
   <link rel="modulepreload" href="scene-options.js">
@@ -157,6 +158,7 @@
     <!-- ── Table ── -->
     <!-- TV board (?room=…&board=1): read-only, big text, for a screen the whole table can see -->
     <section id="board" class="board" hidden>
+      <div id="board-place" class="board-place" aria-hidden="true" hidden></div>
       <div class="board-atmos" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <div class="board-sky" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <header class="board-top">
@@ -407,6 +409,7 @@
           <ol id="catch-up-list" class="catch-up-list"></ol>
         </section>
         <section class="card scene-panel" aria-labelledby="scene-title">
+          <div id="scene-art" class="scene-art" aria-hidden="true" hidden></div>
           <p class="eyebrow red">SHARED BY THE DM</p>
           <div class="title-row">
             <h2 id="scene-title" class="display sm">Current scene</h2>
@@ -536,6 +539,7 @@
             <h3 class="journal-head">🌤️ Sky over the table</h3>
             <p id="journal-sky-label" class="fineprint"></p>
             <div id="journal-sky-pick" class="sky-pick" hidden></div>
+            <label id="journal-picture-row" class="map-tool" hidden>🎨 Picture behind the story <select id="journal-picture"></select></label>
             <label id="journal-sight-row" class="map-tool sight-switch" hidden><input id="journal-sight" type="checkbox"> <span><b>Weather and night change the battle map</b><br><span class="fineprint">Fog hides enemies until they're close, night shortens everyone's sight, and rain puts out torches. Players light a torch from the map on their phone. Off: the sky is only for show, as before.</span></span></label>
           </div>
           <div id="journal-stronghold-box" hidden>
