@@ -1714,3 +1714,12 @@ body.board-camp-on .board-scene{font-size:clamp(1.1rem,2vw,2.1rem);max-width:60c
 #bless-who .chip[aria-pressed="true"]{border-color:var(--gold-border);background:var(--gold-dim);color:var(--text)}
 #bless-card .cta{width:100%}
 .dice-bless{margin:8px 0}
+
+/* "Your turn" across the top of the phone, on any tab. */
+.turn-call{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:80;width:min(520px,calc(100% - 16px));display:flex;flex-direction:column;gap:4px;align-items:center;text-align:center;padding:18px 16px;border-radius:16px;border:2px solid #fff;background:#8f1512;color:#fff;box-shadow:0 0 0 4px rgba(229,57,53,.45),0 12px 40px rgba(0,0,0,.6);animation:turn-call .7s ease-in-out 6 alternate}
+.turn-call[hidden]{display:none}
+.turn-call b{font:700 1.7rem/1.1 var(--font-display);text-transform:uppercase}
+.turn-call.is-roll{background:#6b4a00}
+@keyframes turn-call{to{box-shadow:0 0 0 10px rgba(229,57,53,.25),0 12px 40px rgba(0,0,0,.6)}}
+@media (prefers-reduced-motion:reduce){.turn-call{animation:none}}
+.combat-waiting{margin:6px 0;padding:8px 10px;border:1px solid var(--gold-border);border-radius:10px;background:var(--gold-dim);font-weight:700}

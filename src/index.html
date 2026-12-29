@@ -593,6 +593,7 @@
           <p class="eyebrow red">COMBAT · ROUND <span id="combat-round">1</span></p>
           <h2 id="combat-turn" class="display sm">Roll initiative</h2>
           <p id="combat-next" class="fineprint"></p>
+          <p id="combat-waiting" class="combat-waiting" hidden></p>
           <ul id="effect-timers" class="effect-timers" hidden aria-label="Spells and effects running"></ul>
           <ul id="turn-conditions" class="turn-conditions" hidden aria-live="polite"></ul>
           <button id="reaction-chip" class="chip" type="button" hidden aria-pressed="false">⚡ Reaction: ready</button>
@@ -1399,6 +1400,7 @@
       <button id="welcome-skip" class="quiet" type="button">Skip</button>
     </div>
   </div>
+  <button id="turn-call" class="turn-call" type="button" hidden aria-live="assertive"><b id="turn-call-title"></b><span id="turn-call-text"></span></button>
   <div id="status-pops" class="status-pops" aria-live="polite"></div>
   <div id="loot-reveal" class="loot-reveal" hidden role="dialog" aria-modal="true" aria-labelledby="loot-reveal-item">
     <button id="loot-reveal-open" class="loot-reveal-card" type="button">
