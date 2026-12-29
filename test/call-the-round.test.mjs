@@ -46,6 +46,7 @@ test("with too many enemies, or two of the same name, the first to fall isn't as
   const crowd = list => [1, 2, 3].map(round => roundCallNow({ fightEnd: 40, combat: { turn: "pc:0", round, enemies: list } }, [], names).kind);
   assert.ok(!crowd(Array.from({ length: 7 }, (_, at) => ({ id: "foe-1" + at, name: "Rat " + at, status: "ok" }))).includes("falls"));
   assert.ok(!crowd([{ id: "foe-1", name: "Rat", status: "ok" }, { id: "b", name: "Rat", status: "ok" }]).includes("falls"));
+  assert.ok(![1, 2, 3].map(round => roundCallNow(fight(round), [], names, false).kind).includes("falls"), "nor when some of them are hidden");
 });
 
 test("a round is settled from its own hits, once the fight has moved on and the last one is applied", () => {
@@ -99,7 +100,12 @@ test("a call isn't acting, isn't the story, and Claude never reads it", () => {
 test("the phone hides calls from every feed, and asks only while you wait in a fight that's on", async () => {
   const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
   assert.equal(app.match(/!isTwistPost\(action\.text\) && !isRoundCall\(action\.text\)/g).length, 3);
-  assert.match(app, /state\.combat && !heldNow\(\) && state\.combat\.turn && state\.combat\.turn !== "pc:" \+ index \? roundCallNow/);
+  assert.match(app, /const open = ready && state\.combat\?\.turn !== "pc:" \+ index \? roundToCall\(\) : null;/);
+  assert.match(app, /const roundToCall = \(\) => state\?\.combat\?\.turn && !heldNow\(\) \?/);
+  // Enemies hidden by fog, night or weather are never named as answers.
+  assert.match(app, /const foesInTheOpen = .*journalLoaded && mapReadFor === callFight\(state\) && !mapTerrain\.fog && !mapTerrain\.sight/);
+  // A hit applied and then gone from the latest posts keeps its mark.
+  assert.match(app, /for \(const action of state\?\.actions \?\? \[\]\) callLog\.posts\.set\(String\(action\.id\), action\);/);
   assert.match(app, /const dmMadePost = .*🔮 calls /);
   const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
   assert.match(html, /id="round-call"[^>]* hidden/);

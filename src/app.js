@@ -12,7 +12,7 @@ const PRACTICE_MARK = "PRACTICE TABLE";
 import { backend, storage } from "./backend.js";
 import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan, seasonalStory, withSeasonalStory } from "./gamenight.js";
 import { seatsFor, firstMoves, fightRecap } from "./gamenight.js";
-import { isRoundCall, callPick, roundCallPost, roundCallNow, roundCalls, callTally, callAnswer, callShow, oracleAward } from "./gamenight.js";
+import { isRoundCall, callPick, roundCallPost, roundCallNow, roundCalls, callTally, callAnswer, callShow, oracleAward, callFight } from "./gamenight.js";
 import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound, mapPiecesOf, enemyMove, turnMapPlan, inReach, enemyFlee, coverOn, withCover, strikeFrom, strikesFromAfar, noStrikeLine, withSight, sightEdge, seesFrom, FIGHT_OVER, newFoes } from "./autopilot.js";
 import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
@@ -4201,6 +4201,7 @@ const BLAST_SHOWS = 8000;
 const SCULPTED = /^(Fireball|Lightning Bolt|Cone of Cold|Burning Hands|Flame Strike|Shatter)$/;
 let mapAt = 0;
 let mapMissing = false;
+let mapReadFor = null; // the fight whose map this screen has read (see callFight)
 let mapPick = null;
 async function loadMap(force = false) {
   if (!backend.map || !state?.combat || mapMissing) return;
@@ -4215,6 +4216,7 @@ async function loadMap(force = false) {
     if (terrainSaved >= terrainEdit) mapTerrain = cleanTerrain(data._terrain);
     if (!lightBusy) mapLights = cleanLights(data._lights);
   } catch { return; }
+  mapReadFor = callFight(state);
   refreshSight();
   if (isHost && !boardMode) {
     // Tokens of enemies removed from the fight, or characters sitting out,
@@ -6374,14 +6376,31 @@ function drawBallot() {
 let callBusy = false;
 let callsTold = { room: null, seen: new Set() };
 const callHeroes = () => state?.combat ? combatOrder(state.combat, state.party ?? []).filter(entry => entry.kind === "pc").sort((a, b) => a.character - b.character).map(entry => entry.name) : partyNames();
-const fightCalls = () => roundCalls(state, tavernLists().actions, partyNames());
+// Every post this screen has seen, the newest wording of each: a hit the DM
+// applied keeps its mark after it leaves the room's latest posts.
+let callLog = { room: null, read: null, posts: new Map() };
+function callPosts() {
+  if (callLog.room !== room) callLog = { room, read: null, posts: new Map() };
+  if (tavernLog.room === room && callLog.read !== tavernLog.actions) {
+    callLog.read = tavernLog.actions;
+    for (const action of tavernLog.actions) callLog.posts.set(String(action.id), action);
+  }
+  for (const action of state?.actions ?? []) callLog.posts.set(String(action.id), action);
+  return [...callLog.posts.values()];
+}
+const fightCalls = () => roundCalls(state, callPosts(), partyNames());
+// Enemies are named as answers only when nobody is hidden: with fog of war,
+// night or weather on, or before the map and the sky are read, another
+// question is asked.
+const foesInTheOpen = () => !backend.map || mapMissing || (journalLoaded && mapReadFor === callFight(state) && !mapTerrain.fog && !mapTerrain.sight);
+const roundToCall = () => state?.combat?.turn && !heldNow() ? roundCallNow(state, callPosts(), callHeroes(), foesInTheOpen()) : null;
 function drawRoundCall() {
   const box = $("round-call");
   const index = myIndex();
   const me = index !== null ? partyName(index) : null;
   const ready = Boolean(votePlay() && me && playsHere());
   if (ready) { tavernCatchUp(); tellMyCalls(me); }
-  const open = ready && state.combat && !heldNow() && state.combat.turn && state.combat.turn !== "pc:" + index ? roundCallNow(state, tavernLists().actions, callHeroes()) : null;
+  const open = ready && state.combat?.turn !== "pc:" + index ? roundToCall() : null;
   box.hidden = !open || !callHeroes().includes(me);
   if (box.hidden) { box.dataset.key = ""; return; }
   const rounds = fightCalls();
@@ -6441,7 +6460,7 @@ function tellMyCalls(me) {
 // off the TV until then.
 function boardCalls(first) {
   const box = $("board-call");
-  const open = votePlay() && state.combat?.turn && !heldNow() ? roundCallNow(state, tavernLists().actions, callHeroes()) : null;
+  const open = votePlay() ? roundToCall() : null;
   const rounds = votePlay() ? fightCalls() : [];
   const count = open ? rounds.find(entry => entry.key === open.fight + ":" + open.round)?.calls.size ?? 0 : 0;
   box.hidden = !count;

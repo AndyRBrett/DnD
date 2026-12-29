@@ -2142,8 +2142,10 @@ export function callFight(state) {
 }
 const roundHits = (posts, fight, round) => (posts ?? []).filter(post => featRoundKey(post?.text) === fight + ":" + round && String(post.text).startsWith("🎯 hit "));
 // What's open to call: this round until its first hit, then the next one.
-// `names`: the heroes in the fight, in party order. The three questions take turns.
-export function roundCallNow(state, posts, names) {
+// `names`: the heroes in the fight, in party order; `foesShown`: no enemy is
+// hidden from the players, so naming them gives nothing away. The three
+// questions take turns.
+export function roundCallNow(state, posts, names, foesShown = true) {
   const fight = callFight(state), combat = state?.combat;
   if (!fight || (names ?? []).length < 2) return null;
   const current = Math.max(1, Number(combat.round) || 1);
@@ -2151,7 +2153,7 @@ export function roundCallNow(state, posts, names) {
   const foes = (combat.enemies ?? []).filter(enemy => enemy.status !== "down").map(enemy => enemy.name);
   if (!foes.length) return null;
   const turn = (hash(fight) + round) % 3;
-  const kind = turn === 1 && foes.length <= CALL_FOES_MAX && new Set(foes).size === foes.length ? "falls" : turn === 2 ? "hits" : "heavy";
+  const kind = turn === 1 && foesShown && foes.length <= CALL_FOES_MAX && new Set(foes).size === foes.length ? "falls" : turn === 2 ? "hits" : "heavy";
   return {
     fight, round, kind,
     question: kind === "heavy" ? "Who lands the biggest hit?" : kind === "falls" ? "Which enemy goes down first?" : "How many hits does the party land?",
