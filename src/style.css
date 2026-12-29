@@ -1704,3 +1704,13 @@ body.board-camp-on .board-scene{font-size:clamp(1.1rem,2vw,2.1rem);max-width:60c
 .first-seat span{font-size:.85rem;color:var(--muted)}
 .first-seat.is-mine{border-color:var(--gold);background:var(--gold-dim)}
 .first-step .ghost,.first-step .cta{margin-top:10px}
+
+/* Cards that follow the player between the Scene and Combat tabs, and the fight log. */
+.seat{display:contents}
+.fight-log-scene{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
+.fight-log .feed li{display:block;font-size:.92rem}
+.fight-log .feed li.is-scene{color:var(--text)}
+#bless-card select{width:auto}
+#bless-who .chip[aria-pressed="true"]{border-color:var(--gold-border);background:var(--gold-dim);color:var(--text)}
+#bless-card .cta{width:100%}
+.dice-bless{margin:8px 0}

@@ -381,7 +381,9 @@
           </ol>
         </section>
         <section class="card conc-save" hidden aria-live="polite"></section>
+        <div class="seat" data-seat="scene:roll-asks">
         <section id="roll-asks" class="card roll-asks" hidden aria-live="polite"></section>
+        </div>
         <section id="last-time" class="card last-time" hidden aria-labelledby="last-time-title">
           <p class="eyebrow gold">LAST TIME AT THE TABLE</p>
           <div class="title-row"><h2 id="last-time-title" class="display sm">Where we left off</h2><button id="last-time-done" class="edit-btn" type="button">Got it</button></div>
@@ -437,6 +439,17 @@
           </details>
           <p id="condition-status" class="fineprint"></p>
         </section>
+        <div class="seat" data-seat="scene:bless-card">
+        <details id="bless-card" class="card fold-card" hidden>
+          <summary class="card-summary">🙏 Cast Bless</summary>
+          <p class="fineprint">Pick who gets it. The app adds the 1d4 to their attack rolls and saving throws while you concentrate. It takes your action.</p>
+          <label id="bless-level-row">Slot <select id="bless-level" aria-label="Spell slot for Bless"></select></label>
+          <div id="bless-who" class="chips" role="group" aria-label="Who gets Bless"></div>
+          <button id="bless-cast" class="cta" type="button">Cast Bless</button>
+          <p id="bless-status" class="fineprint" role="status"></p>
+        </details>
+        </div>
+        <div class="seat" data-seat="scene:action-form">
         <form id="action-form" class="card stack" hidden>
           <label for="action-text" id="action-label" class="display xs">What is your character doing?</label>
           <textarea id="action-text" rows="3" maxlength="1000" autocomplete="off" enterkeyhint="send" placeholder="e.g. looks around the tavern for anyone watching us"></textarea>
@@ -445,6 +458,7 @@
           <button id="action-submit" type="submit" class="cta">Add to story</button>
           <p id="action-status" class="fineprint"></p>
         </form>
+        </div>
         <details id="twist" class="card fold twist" hidden>
           <summary>🌀 Slip the DM a secret plot twist</summary>
           <form id="twist-form" class="stack">
@@ -549,6 +563,32 @@
       <!-- Combat (shown to everyone while the DM runs a fight) -->
       <section class="tab-panel" data-panel="combat" hidden>
         <section class="card conc-save" hidden aria-live="polite"></section>
+        <div class="seat" data-seat="combat:roll-asks"></div>
+        <section id="map-card" class="card map-card" hidden>
+          <h3 class="display xs">🗺️ Battle map</h3>
+          <div id="battle-map" class="battle-map" aria-label="Battle map: tap a token, then a square"></div>
+          <div id="map-tray" class="map-tray" hidden></div>
+          <p id="map-sight" class="map-sight" hidden></p>
+          <div id="map-light" class="map-light" role="group" aria-label="Your light" hidden></div>
+          <p id="map-status" class="fineprint" role="status"></p>
+          <div class="map-tools">
+            <label class="map-tool">📐 Area <select id="map-area" aria-label="Area of effect"><option value="">None</option></select></label>
+            <button id="map-area-tell" class="ghost" type="button" hidden>Tell the table who's caught</button>
+          </div>
+          <div id="map-host" class="action-row" hidden><button id="map-setup" class="ghost" type="button">Place everyone</button><button id="map-clear" class="quiet" type="button">Clear the map</button></div>
+          <details id="map-terrain" class="map-terrain" hidden>
+            <summary>🧱 The room: walls, difficult terrain, a picture</summary>
+            <label class="map-tool">Paint <select id="map-brush" aria-label="Terrain brush"><option value="">Off (move tokens)</option><option value="wall">Wall</option><option value="difficult">Difficult terrain</option><option value="hazard-fire">🔥 Fire</option><option value="hazard-acid">🧪 Acid</option><option value="hazard-poison">☠️ Poison</option><option value="hazard-spikes">📌 Spikes</option><option value="erase">Erase</option></select></label>
+            <p class="fineprint">With a brush on, tap squares to paint them. Walls block movement; difficult terrain costs double. A hazard (fire, acid, poison, spikes) marks a square that hurts: tap it again with the same brush to clear it. Enemies never stop on one, and the AI DM rules what it does to whoever stands in it. Every phone and the TV see it, and it stays when a new fight starts.</p>
+            <label class="map-tool"><input id="map-fog" type="checkbox"> 🌫️ Fog of war</label>
+            <p class="fineprint">With fog on, the TV and the players see only what the party can see from where they stand (walls block sight), squares they've seen this fight dimmed, and no enemy out of sight. Your phone still shows everything, with hidden squares shaded.</p>
+            <div id="map-place-row" hidden>
+              <label class="map-tool">🌦️ This fight is <select id="map-place" aria-label="Where this fight is"></select></label>
+              <p class="fineprint">Weather and night are on (the journal's sky). Outdoors, the hour and the weather decide how far everyone sees; the AI DM picks this when it starts a fight.</p>
+            </div>
+            <div class="action-row"><input id="map-image" type="url" maxlength="490" placeholder="https:// link to a map picture (optional)" aria-label="Map picture link"><button id="map-image-set" class="ghost" type="button">Use picture</button></div>
+          </details>
+        </section>
         <section id="combat-head" class="card combat-head" aria-live="polite">
           <p class="eyebrow red">COMBAT · ROUND <span id="combat-round">1</span></p>
           <h2 id="combat-turn" class="display sm">Roll initiative</h2>
@@ -598,6 +638,14 @@
           </div>
           <p id="init-status" class="fineprint"></p>
         </form>
+        <section id="fight-log" class="card fight-log" hidden aria-labelledby="fight-log-title">
+          <h3 id="fight-log-title" class="display xs">📜 What's happening</h3>
+          <p id="fight-log-scene" class="fight-log-scene" aria-live="polite"></p>
+          <ol id="fight-log-list" class="feed"></ol>
+          <button id="fight-log-more" class="quiet" type="button" hidden>Show more of the fight</button>
+        </section>
+        <div class="seat" data-seat="combat:action-form"></div>
+        <div class="seat" data-seat="combat:bless-card"></div>
         <section id="attack-card" class="card stack" hidden aria-labelledby="attack-title">
           <h3 id="attack-title" class="display xs">Attack</h3>
           <p id="attack-slots" class="fineprint" hidden></p>
@@ -635,30 +683,11 @@
             </form>
           </details>
         </section>
-        <section id="map-card" class="card map-card" hidden>
-          <h3 class="display xs">🗺️ Battle map</h3>
-          <div id="battle-map" class="battle-map" aria-label="Battle map: tap a token, then a square"></div>
-          <div id="map-tray" class="map-tray" hidden></div>
-          <p id="map-sight" class="map-sight" hidden></p>
-          <div id="map-light" class="map-light" role="group" aria-label="Your light" hidden></div>
-          <p id="map-status" class="fineprint" role="status"></p>
-          <div class="map-tools">
-            <label class="map-tool">📐 Area <select id="map-area" aria-label="Area of effect"><option value="">None</option></select></label>
-            <button id="map-area-tell" class="ghost" type="button" hidden>Tell the table who's caught</button>
-          </div>
-          <div id="map-host" class="action-row" hidden><button id="map-setup" class="ghost" type="button">Place everyone</button><button id="map-clear" class="quiet" type="button">Clear the map</button></div>
-          <details id="map-terrain" class="map-terrain" hidden>
-            <summary>🧱 The room: walls, difficult terrain, a picture</summary>
-            <label class="map-tool">Paint <select id="map-brush" aria-label="Terrain brush"><option value="">Off (move tokens)</option><option value="wall">Wall</option><option value="difficult">Difficult terrain</option><option value="hazard-fire">🔥 Fire</option><option value="hazard-acid">🧪 Acid</option><option value="hazard-poison">☠️ Poison</option><option value="hazard-spikes">📌 Spikes</option><option value="erase">Erase</option></select></label>
-            <p class="fineprint">With a brush on, tap squares to paint them. Walls block movement; difficult terrain costs double. A hazard (fire, acid, poison, spikes) marks a square that hurts: tap it again with the same brush to clear it. Enemies never stop on one, and the AI DM rules what it does to whoever stands in it. Every phone and the TV see it, and it stays when a new fight starts.</p>
-            <label class="map-tool"><input id="map-fog" type="checkbox"> 🌫️ Fog of war</label>
-            <p class="fineprint">With fog on, the TV and the players see only what the party can see from where they stand (walls block sight), squares they've seen this fight dimmed, and no enemy out of sight. Your phone still shows everything, with hidden squares shaded.</p>
-            <div id="map-place-row" hidden>
-              <label class="map-tool">🌦️ This fight is <select id="map-place" aria-label="Where this fight is"></select></label>
-              <p class="fineprint">Weather and night are on (the journal's sky). Outdoors, the hour and the weather decide how far everyone sees; the AI DM picks this when it starts a fight.</p>
-            </div>
-            <div class="action-row"><input id="map-image" type="url" maxlength="490" placeholder="https:// link to a map picture (optional)" aria-label="Map picture link"><button id="map-image-set" class="ghost" type="button">Use picture</button></div>
-          </details>
+        <section class="card" id="combat-skills-card" hidden aria-labelledby="combat-skills-title">
+          <h3 id="combat-skills-title" class="display xs">🎯 Skill checks</h3>
+          <p class="fineprint">Your proficient skills. Tap one to roll it and share it with the table.</p>
+          <div id="combat-skills" class="chips" role="group" aria-label="Proficient skills"></div>
+          <select id="combat-skill-more" class="dice-skill" aria-label="Roll another skill check"></select>
         </section>
         <section id="hp-combat" class="card hp-card" hidden></section>
         <details id="res-combat-fold" class="card fold-card" hidden>
@@ -1413,6 +1442,7 @@
         <button type="button" data-mode="normal" class="is-active">Normal</button><button type="button" data-mode="advantage">Advantage</button><button type="button" data-mode="disadvantage">Disadvantage</button>
       </div>
       <button type="button" id="dice-inspire" class="secondary dice-inspire" hidden>⭐ Use Inspiration (advantage)</button>
+      <label id="dice-bless-row" class="check dice-bless" hidden><input type="checkbox" id="dice-bless" checked> <span id="dice-bless-text"></span></label>
       <button type="button" id="dice-training" class="secondary dice-inspire" hidden>🎯 Use your training die (+1d4)</button>
       <div id="dice-share-wrap" class="stack dice-share" hidden>
         <label class="check"><input type="checkbox" id="dice-share" checked> Share the result with the table</label>

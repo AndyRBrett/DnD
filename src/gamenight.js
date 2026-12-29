@@ -1894,3 +1894,57 @@ export function autoRecap(history, journal, options = {}) {
   const text = PREVIOUSLY + (chapter?.title ? " " + chapter.title : "") + "\n\n" + body;
   return text.length > RECAP_MAX ? text.slice(0, RECAP_MAX).replace(/\s+\S*$/, "") + "…" : text;
 }
+
+// ── 🙏 Bless: +1d4 on the blessed's attack rolls and saving throws, added by
+// the dice tray. The cast is a story post naming who gets it; in a fight the
+// usual effect timer ("⏳ Bless (concentration): …") says how long it lasts.
+// It lives here and not in encounter.js so the server's combat rules (which
+// only read the totals) stay the same. No Claude call, no database change. ──
+export const BLESS_MINUTES = 10; // how long one cast outside a fight stays up on the phones
+export const blessMax = level => 2 + Math.max(1, Number(level) || 1); // three, one more per slot level above 1st
+export const blessPost = names => "🙏 casts Bless on " + names.join(", ");
+export function parseBless(text) {
+  const match = String(text ?? "").match(/^🙏 casts Bless on (.+)$/u);
+  return match ? match[1].split(", ").map(name => name.trim()).filter(Boolean) : null;
+}
+const concentrationOver = text => /^(🧠 loses concentration|is no longer concentrating|⏳ .+ \(concentration\): )/iu.test(text);
+// Who a caster's newest Bless is on.
+export const blessTargets = (lines, who) => parseBless([...(lines ?? [])].filter(line => line.name === who && parseBless(line.text))
+  .sort((a, b) => Number(a.id) - Number(b.id)).at(-1)?.text) ?? [];
+// Casts with no fight timer yet that are still up: [{ who, targets }].
+export function blessWaiting(actions, now = Date.now()) {
+  const up = new Map();
+  for (const action of [...(actions ?? [])].sort((a, b) => Number(a.id) - Number(b.id))) {
+    const targets = parseBless(action.text);
+    if (targets) up.set(action.name, { who: action.name, targets, at: Number(action.created) || 0 });
+    else if (concentrationOver(String(action.text ?? ""))) up.delete(action.name);
+  }
+  return [...up.values()].filter(entry => now - entry.at < BLESS_MINUTES * 60000).map(({ who, targets }) => ({ who, targets }));
+}
+// The recent cast and concentration lines, kept by each phone: the room read
+// holds only the latest 40 posts, fewer than ten chatty minutes.
+export function keepBless(kept, actions, now = Date.now()) {
+  const lines = new Map((kept ?? []).map(line => [String(line.id), line]));
+  for (const { id, name, text, created } of actions ?? []) if (parseBless(text) || concentrationOver(String(text ?? ""))) lines.set(String(id), { id, name, text, created });
+  return [...lines.values()].filter(line => now - (Number(line.created) || 0) < BLESS_MINUTES * 60000).sort((a, b) => Number(a.id) - Number(b.id));
+}
+// The caster whose Bless this character has now, or null. effects: the
+// fight's running timers; lines: the story lines kept for them.
+export function blessedBy(name, { effects = [], lines = [], actions = [], now = Date.now() } = {}) {
+  return effects.find(effect => effect.name === "Bless" && blessTargets(lines, effect.who).includes(name))?.who
+    ?? blessWaiting(actions, now).find(entry => entry.targets.includes(name))?.who ?? null;
+}
+// Attack rolls and saving throws (death saves and concentration included),
+// never damage, checks or initiative. Each label is tried by itself.
+export const blessRoll = (...labels) => labels.some(label => /\bto hit\b|\bsaves?\b|\bsaving throw\b|^attack\b/i.test(String(label ?? "").trim()) && !/\bdamage\b/i.test(label));
+// Added after the d20, so a natural 20 or 1 still counts as one.
+export function withBless(result, die) {
+  if (!result || result.natural == null) return result;
+  return { ...result, total: result.total + die, bless: die, breakdown: result.breakdown + " + Bless " + die };
+}
+// A death save as deathSave() reads it: 20 and 1 only off the die itself.
+export const blessedDeathSave = (total, natural) => natural === 20 || natural === 1 ? natural : Math.max(2, Math.min(19, total));
+
+// A story line as the fight log on the Combat tab shows it, without the tags
+// the app keeps for itself.
+export const fightLogText = text => String(text ?? "").replace(/ · \[feat [^\]]*\]/gu, "").replace(/ · fight \S+$/u, "");
