@@ -995,6 +995,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   step(() => { if (scenesChanged && !rosterChanged) drawHitInbox(); });
   step(() => { if (scenesChanged && state.combat) drawEffects(); }); // a timer started or ended in the story
   step(() => { if (scenesChanged && attackFlow.step === "waiting") drawAttack(); }); // the DM's call on a to-hit roll
+  step(() => { if (!cached) { settleCall(); keepAwake(); } });
   step(() => { if (!cached) handleTurnEnds(); }); // also retries one whose publish failed
   step(() => {
     if (!isPractice()) return;
@@ -1170,6 +1171,14 @@ async function holdScreen() {
 function releaseScreen() {
   wakeLock?.release().catch(() => {});
   wakeLock = undefined;
+}
+
+// A player's phone that has gone to sleep can't chime: in a fight, it stays
+// awake while the app is on the screen.
+function keepAwake() {
+  if (boardMode || isHost || !state) return;
+  if (state.combat && !ended && alertsOn()) holdScreen();
+  else if (!listening) releaseScreen();
 }
 
 function stopMic() {
@@ -2509,16 +2518,28 @@ $("ask-know").onclick = () => {
   $("question-text").value = ("What does " + name + " know? Sum up what they saw, heard and learned, counting only updates they heard (not ones marked 🔒 To: others), then what they missed.").slice(0, 300);
   $("question-form").requestSubmit();
 };
+// Who still owes the DM a roll, for everyone in the fight to see: a player
+// who missed the request gets a nudge from the table.
+function drawWaitingOn() {
+  const owed = !state?.combat || ended ? [] : state.party.flatMap((member, index) =>
+    pendingRollAsks(index).filter(({ answered }) => !answered).map(({ ask }) => member.name.replace(/^The /, "") + " (" + rollAskLabel(ask) + ")"));
+  $("combat-waiting").hidden = !owed.length;
+  setText("combat-waiting", owed.length ? "⏳ Waiting on a roll: " + owed.join(", ") : "");
+}
 let askAlertsSeen = null;
 function drawRollAsks() {
   drawAiDmRolls();
+  drawWaitingOn();
   const box = $("roll-asks");
   const me = Number($("character").value);
   const pending = !playsHere() || ended || !state ? [] : pendingRollAsks(me);
   // A request this phone hasn't seen yet chimes (not the ones already open when it loaded).
   const ids = pending.map(({ action }) => String(action.id));
-  if (askAlertsSeen && ids.some(id => !askAlertsSeen.has(id))) alertMe("roll");
-  askAlertsSeen = new Set([...(askAlertsSeen ?? []), ...ids]);
+  if (askAlertsSeen && ids.some(id => !askAlertsSeen.has(id))) alertMe("roll", pending.filter(({ action }) => !askAlertsSeen.has(String(action.id))).map(({ ask }) => rollAskLabel(ask)).join(" · "));
+  // Opened (or reopened) with a roll already waiting: the banner, without a sound.
+  const owed = pending.filter(({ answered }) => !answered);
+  if (!askAlertsSeen && owed.length) showCall("roll", owed.map(({ ask }) => rollAskLabel(ask)).join(" · "));
+  if (state) askAlertsSeen = new Set([...(askAlertsSeen ?? []), ...ids]);
   box.hidden = !pending.length;
   if (!pending.length) { box.replaceChildren(); box.renderedHtml = ""; return; }
   const sheet = sheets[partyName(me)];
@@ -3401,11 +3422,13 @@ let audio = null;
 function audioContext() {
   try {
     audio ??= new (window.AudioContext || window.webkitAudioContext)();
-    if (audio.state === "suspended") audio.resume();
+    if (audio.state !== "running") audio.resume()?.catch?.(() => {}); // "interrupted" too: an iPhone back from a call or lock
     return audio;
   } catch { return null; }
 }
-document.addEventListener("pointerdown", () => audioContext(), { once: true });
+// On a touch screen the browser counts the finger coming up, not going down,
+// and a phone back from another app has to be unlocked again: so every tap.
+for (const tap of ["pointerup", "touchend", "click", "keydown"]) document.addEventListener(tap, () => { if (audio?.state !== "running") audioContext(); }, { passive: true });
 // notes: [[frequency, seconds]], played one after another.
 function tone(notes, { type = "sine", gain = 0.14 } = {}) {
   const ctx = audioContext();
@@ -3442,8 +3465,8 @@ function rattle() {
   }
 }
 const SOUNDS = {
-  turn: () => tone([[660, 0.14], [880, 0.24]]),
-  roll: () => tone([[740, 0.1], [988, 0.16]], { type: "triangle" }),
+  turn: () => tone([[660, 0.14], [880, 0.14], [1175, 0.34]], { type: "triangle", gain: 0.4 }),
+  roll: () => tone([[740, 0.12], [988, 0.12], [740, 0.12], [988, 0.24]], { type: "triangle", gain: 0.35 }),
   gold: () => tone([[523, 0.12], [659, 0.12], [784, 0.12], [1047, 0.4]], { type: "triangle", gain: 0.16 }),
   red: () => tone([[98, 0.25], [98, 0.25], [73, 0.5]], { type: "square", gain: 0.08 }),
   dark: () => tone([[392, 0.22], [370, 0.22], [349, 0.5]], { type: "sawtooth", gain: 0.06 }),
@@ -3513,12 +3536,69 @@ function drawAlerts() {
 $("alerts").onclick = () => {
   storage.set(ALERTS, alertsOn() ? "0" : "1");
   drawAlerts();
-  if (alertsOn()) SOUNDS.turn();
+  keepAwake();
+  if (alertsOn()) soundAlert("turn");
 };
-function alertMe(kind) {
-  if (!alertsOn() || boardMode) return;
-  navigator.vibrate?.(kind === "turn" ? [120, 60, 120] : [80, 40, 80]);
+// kind: "turn" or "roll". The call across the top always shows; the sound and
+// the buzz follow the 🔔 button.
+function alertMe(kind, text = "") {
+  if (boardMode) return;
+  showCall(kind, text);
+  soundAlert(kind);
+}
+function soundAlert(kind) {
+  if (!alertsOn()) return;
+  navigator.vibrate?.(kind === "turn" ? [200, 80, 200, 80, 300] : [150, 60, 150]);
+  // An iPhone's silent switch mutes web sounds unless the page says this one
+  // matters. Only for the chime, and never on the host's phone (its mic).
+  const session = isHost ? null : navigator.audioSession;
+  try { if (session) session.type = "playback"; } catch {}
   SOUNDS[kind]?.();
+  if (session) setTimeout(() => { try { session.type = "auto"; } catch {} }, 1500);
+}
+// "YOUR TURN" across the top of the phone, on any tab, until it's tapped, the
+// turn or the request is over. Your turn sounds once more if it's left alone
+// and leaves after a minute; a roll the table is waiting on keeps asking.
+const CALL_NUDGE = 25000, CALL_ENDS = 60000;
+const call = { kind: "", nudge: 0, end: 0 };
+function showCall(kind, text) {
+  const who = partyName(myIndex() ?? -1)?.replace(/^The /, "") ?? "";
+  call.kind = kind;
+  $("turn-call").className = "turn-call is-" + kind;
+  $("turn-call-title").textContent = kind === "turn" ? "⚔️ Your turn" + (who ? ", " + who : "") + "!" : "🎲 " + (who ? who + ": roll" : "Roll") + " needed";
+  $("turn-call-text").textContent = text || (kind === "turn" ? "Tap to take it." : "Tap to see it.");
+  $("turn-call").hidden = false;
+  clearTimeout(call.nudge);
+  clearTimeout(call.end);
+  let nudges = kind === "roll" ? 6 : 1;
+  const nudge = () => {
+    if ($("turn-call").hidden) return;
+    if (!document.hidden) soundAlert(kind);
+    if (--nudges) call.nudge = setTimeout(nudge, CALL_NUDGE);
+  };
+  call.nudge = setTimeout(nudge, CALL_NUDGE);
+  if (kind !== "roll") call.end = setTimeout(hideCall, CALL_ENDS);
+}
+function hideCall() {
+  $("turn-call").hidden = true;
+  call.kind = "";
+  clearTimeout(call.nudge);
+  clearTimeout(call.end);
+}
+$("turn-call").onclick = () => {
+  const { kind } = call;
+  hideCall();
+  showTab(state?.combat ? "combat" : "scene");
+  const waiting = [...document.querySelectorAll(".conc-save"), $("roll-asks"), $("oa-prompt")].find(box => !box.hidden && box.offsetParent);
+  scrollToCard(kind === "roll" && waiting ? waiting : $(state?.combat ? "combat-head" : "roll-asks"));
+};
+// Over without a tap: the turn passed, or nothing is waiting on this phone.
+function settleCall() {
+  if (!call.kind) return;
+  const index = myIndex();
+  const over = index === null || ended || (call.kind === "turn" ? state?.combat?.turn !== "pc:" + index
+    : !pendingRollAsks(index).some(({ answered }) => !answered) && $("oa-prompt").hidden && !pendingSaves().some(save => save.index === index));
+  if (over) hideCall();
 }
 
 // One phone playing the whole party (the AI DM's host): in a fight, it
@@ -3540,6 +3620,7 @@ function combatChanged(previous, previousCached = false) {
   // fight at all on opening the table: last fight's turn records don't apply.
   if (previous ? !before !== !now || (before && now && now.round < before.round) : !now) forgetTurns();
   drawCombat();
+  keepAwake();
   if (!before && now) {
     // Don't pull a player away from an action they're still typing.
     if (playsHere() && !$("action-text").value.trim()) showTab("combat");
@@ -3804,7 +3885,7 @@ function checkOpportunities(fresh) {
   $("oa-skip").textContent = "Skip";
   $("oa-text").textContent = "⚡ " + offer + " pulls back out of melee: opportunity attack? (uses your reaction)";
   $("oa-prompt").hidden = false;
-  alertMe("roll");
+  alertMe("roll", "Opportunity attack on " + offer + "?");
   if (currentTab !== "combat") $("tab-combat").classList.add("has-news");
 }
 // An enemy's hit that a reaction on this character's sheet could change
@@ -3834,7 +3915,7 @@ function checkReactionAsks(fresh) {
   $("oa-go").textContent = "Use " + ask.name;
   $("oa-skip").textContent = "Take the hit";
   $("oa-prompt").hidden = false;
-  alertMe("roll");
+  alertMe("roll", ask.source + " hits you. Use " + ask.name + "?");
   if (currentTab !== "combat") $("tab-combat").classList.add("has-news");
 }
 // On the DM's phone: a player's answer settles their open hit.
@@ -7628,7 +7709,7 @@ function concentrationCheck(index, damage, key = "") {
   storage.set(pendingKey(), JSON.stringify([...pendingSaves(), { index, damage, dc, key, id }].slice(-20)));
   const text = "🧠 " + partyName(index).replace(/^The /, "") + ": Concentration save, DC " + dc + " Constitution, or the spell ends.";
   $("notice").textContent = text;
-  navigator.vibrate?.(200);
+  alertMe("roll", "Concentration save, DC " + dc);
   tellTable(index, "🧠 took " + damage + " damage while concentrating: DC " + dc + " Constitution save");
   drawConcentration();
   return text;
@@ -13301,6 +13382,7 @@ document.addEventListener("visibilitychange", () => {
     return;
   }
   returnToTable();
+  keepAwake();
   if (resumeOnReturn && !ended) {
     resumeOnReturn = false;
     startMic();
