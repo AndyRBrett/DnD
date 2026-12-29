@@ -1723,3 +1723,14 @@ body.board-camp-on .board-scene{font-size:clamp(1.1rem,2vw,2.1rem);max-width:60c
 @keyframes turn-call{to{box-shadow:0 0 0 10px rgba(229,57,53,.25),0 12px 40px rgba(0,0,0,.6)}}
 @media (prefers-reduced-motion:reduce){.turn-call{animation:none}}
 .combat-waiting{margin:6px 0;padding:8px 10px;border:1px solid var(--gold-border);border-radius:10px;background:var(--gold-dim);font-weight:700}
+
+/* Who the table is waiting on, above the tabs on every phone. */
+.turn-bar{position:fixed;left:0;right:0;bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom,0px));z-index:54;display:flex;align-items:center;justify-content:center;gap:10px;min-height:44px;padding:6px 14px;border:0;border-top:1px solid var(--gold-border);border-radius:0;background:var(--card2);color:var(--text);font-weight:700;text-align:left}
+.turn-bar[hidden]{display:none}
+.turn-bar.is-mine{background:#8f1512;color:#fff}
+#turn-bar-text{min-width:0;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+#turn-bar-time{flex:none;font-weight:400;opacity:.85}
+#turn-bar-time:empty{display:none}
+body.has-turn-bar main{padding-bottom:calc(var(--tabbar-h) + 130px)}
+body.has-turn-bar .fab{bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom,0px) + 64px)}
+body.has-turn-bar .undo-toast{bottom:calc(134px + env(safe-area-inset-bottom))}
