@@ -546,7 +546,49 @@ function updateChips() {
     chip.classList.toggle("is-active", active);
     chip.setAttribute("aria-pressed", String(active));
   }
+  drawHeroBar();
 }
+// 🛡️ A player's phone shows one hero at the top on every tab: crest, name, a
+// live HP bar and AC. Tap it for the sheet; Switch opens the row of names (and
+// the way to the stands). A new player, and the DM, see the names themselves.
+let heroHp = { name: null, hp: null };
+function drawHeroBar() {
+  const index = Number($("character").value);
+  const member = $("character").value === "" ? null : state?.party?.[index];
+  const show = Boolean(member) && !isHost && !boardMode && !(firstSteps.active && !firstSteps.picked);
+  $("hero-bar").hidden = !show;
+  $("char-bar").classList.toggle("is-hero", show);
+  if (!show) return;
+  const crest = "art/crests/" + crestFor(member) + ".svg";
+  if ($("hero-crest").getAttribute("src") !== crest) $("hero-crest").src = crest;
+  setText("hero-name", member.name.replace(/^The /, ""));
+  const record = hpAvailable() ? hpRecord(index) : null;
+  const health = partyHpStatus(record);
+  const ac = partyAc(index);
+  const hp = record ? (health === "down" ? "DOWN" : record.hp + " / " + record.max + " HP" + (record.temp ? " +" + record.temp : "")) : hpAvailable() ? "Tap to set your HP" : "";
+  setText("hero-line", [hp, ac ? "AC " + ac.text : ""].filter(Boolean).join(" · "));
+  $("hero-me").className = "hero-me is-" + health;
+  $("hero-me").setAttribute("aria-label", member.name.replace(/^The /, "") + ($("hero-line").textContent ? ", " + $("hero-line").textContent : "") + ". Open your sheet");
+  $("hero-hp-fill").style.width = (record?.max ? Math.max(0, Math.min(100, record.hp / record.max * 100)) : 0) + "%";
+  // Hurt or healed: the bar shows it for a moment.
+  if (heroHp.name === member.name && record && heroHp.hp !== null && heroHp.hp !== record.hp) {
+    const change = record.hp < heroHp.hp ? "is-hurt" : "is-healed";
+    $("hero-bar").classList.remove("is-hurt", "is-healed");
+    void $("hero-bar").offsetWidth;
+    $("hero-bar").classList.add(change);
+  }
+  heroHp = { name: member.name, hp: record?.hp ?? null };
+}
+function openHeroSwitch(open) {
+  $("char-bar").classList.toggle("is-open", open);
+  $("hero-switch").setAttribute("aria-expanded", String(open));
+  $("hero-switch").textContent = open ? "Close" : "Switch";
+}
+$("hero-switch").onclick = () => openHeroSwitch(!$("char-bar").classList.contains("is-open"));
+$("hero-me").onclick = () => {
+  showTab("sheet");
+  scrollToCard($("hp-sheet"));
+};
 function drawChips() {
   $("char-chips").replaceChildren(...state.party.map(({ name }, index) => {
     const chip = document.createElement("button");
@@ -556,6 +598,7 @@ function drawChips() {
     chip.textContent = name.replace(/^The /, "");
     chip.onclick = () => {
       firstSteps.picked = true;
+      openHeroSwitch(false);
       $("character").value = String(index);
       $("character").dispatchEvent(new Event("change"));
     };
@@ -9108,7 +9151,8 @@ function drawHp() {
   const me = Number($("character").value);
   if (state?.party?.[me]) settleFrenzy(me);
   const ready = available && state?.party?.[me];
-  $("hp-badge").hidden = !ready || isHost;
+  drawHeroBar();
+  $("hp-badge").hidden = !ready || isHost || !$("hero-bar").hidden; // the hero bar has it
   if (!ready) for (const id of ["res-sheet", "res-combat", "res-combat-fold", "rage-badge"]) $(id).hidden = true;
   $("hp-sheet").hidden = !ready;
   $("hp-combat").hidden = !ready || !state?.combat || isHost;
@@ -9769,8 +9813,14 @@ function readVerdict() {
 const FAST_BEAT = 650; // time to read "HIT!" before the damage dice open
 let fastDamage = () => {};
 const laterUsed = new Set(); // once-a-turn damage already added this turn
+let fastTapAt = -Infinity;
 const fastButton = (text, go) => {
-  const button = stepButton(text, "cta", go);
+  // An impatient double tap is one swing: the second tap does nothing.
+  const button = stepButton(text, "cta", () => {
+    if (performance.now() - fastTapAt < 800) return;
+    fastTapAt = performance.now();
+    go();
+  });
   button.dataset.fast = "1";
   return button;
 };
@@ -12256,7 +12306,7 @@ drawThemePickers();
 // ── First visit: a short "how this works" walkthrough, once per phone. ──
 const WELCOME_KEY = "dnd-welcomed";
 const WELCOME_STEPS = [
-  ["Pick your character", "Tap your name in the row of chips at the top. Your sheet, rolls, HP, and suggestions all follow that choice."],
+  ["Pick your character", "Tap your name at the top. After that your hero sits there with your HP: tap it for your sheet, or Switch to play someone else."],
   ["Watch the Scene", "The DM narrates out loud and the latest update shows on the Scene tab. Tell the table what you do in the box under it."],
   ["When a fight starts", "The Combat tab opens by itself. The card at the top always shows your next step (roll initiative, attack, send the hit to the DM, end your turn) with a button that does it."],
   ["Stuck? Help is one tap away", "Moves suggests things your character can do right now. The round 🎲 Roll button rolls any dice. HP, spell slots, and rages are on the Sheet tab. Tap ? at the top to see this again."]
@@ -13615,7 +13665,12 @@ function drawBoard() {
     const ring = document.createElement("div");
     ring.className = "party-hero-ring";
     ring.style.setProperty("--hp", share + "%");
-    ring.append(element("span", "", initials(member.name)));
+    // Dot's class crest, or the initials if it can't load.
+    const crest = document.createElement("img");
+    crest.alt = "";
+    crest.src = "art/crests/" + crestFor(member) + ".svg";
+    crest.onerror = () => crest.replaceWith(element("span", "", initials(member.name)));
+    ring.append(crest);
     const ac = partyAc(index);
     const info = document.createElement("div");
     info.className = "party-hero-info";

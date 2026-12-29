@@ -830,6 +830,8 @@ body[data-mood="calm"] .board{--mood:var(--gold)}
 .party-hero.is-turn{transform:translateY(-6px)}
 .party-hero.is-turn .party-hero-ring{box-shadow:0 0 0 3px var(--red),0 0 30px var(--red-glow)}
 .party-hero.is-raging .party-hero-ring span{color:var(--red)}
+.party-hero-ring img{display:block;width:100%;height:100%;border-radius:50%;background:var(--card)}
+.party-hero.is-down .party-hero-ring img{filter:grayscale(1) brightness(.6)}
 .party-hero.is-out{opacity:.45}
 .party-hero-info em{font-style:italic;color:var(--muted);font-size:clamp(.75rem,.9vw,.95rem)}
 .board-flash{position:absolute;inset:0;z-index:10;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 78%,transparent);backdrop-filter:blur(6px);animation:flash-in 3.2s ease forwards}
@@ -1770,3 +1772,25 @@ body.board-camp-on .board-place{display:none}
 .board-chapter.is-resumed{background:radial-gradient(ellipse 60% 46% at 50% 50%,rgba(8,5,4,.62),transparent 100%),url("art/fight-resumed.webp") center/cover,#0a0705}
 .board-place.is-still .place-layer{animation:none;will-change:auto}
 @media (prefers-reduced-motion:reduce){.place-set,.place-layer{animation:none!important}}
+/* 🛡️ A player's own hero at the top of every tab: crest, name, live HP and AC. The names fold behind Switch. */
+.hero-bar{display:flex;align-items:center;gap:10px;border-radius:14px}
+.hero-bar[hidden]{display:none}
+.hero-me{flex:1;min-width:0;display:flex;align-items:center;gap:11px;min-height:50px;padding:2px 0;border:0;background:none;color:var(--text);text-align:left;font:inherit;cursor:pointer}
+.hero-bar-crest{flex:none;width:46px;height:46px;border-radius:50%}
+.hero-words{flex:1;min-width:0;display:grid;gap:4px}
+.hero-words b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:700 1.12rem/1.1 var(--font-display);letter-spacing:.03em;text-transform:uppercase}
+.hero-words small{font-size:.84rem;line-height:1.1;color:var(--muted);font-variant-numeric:tabular-nums}
+.hero-hp{display:block;height:7px;border-radius:99px;background:var(--border2);overflow:hidden}
+.hero-hp i{display:block;height:100%;width:0;border-radius:99px;background:var(--green);transition:width .7s cubic-bezier(.2,.8,.2,1),background .4s}
+.hero-me.is-bloodied .hero-hp i{background:var(--gold)}
+.hero-me.is-down .hero-hp{background:var(--red)}
+.hero-me.is-down small{color:var(--red);font-weight:700}
+.hero-me.is-down .hero-bar-crest{filter:grayscale(1) brightness(.7)}
+.hero-switch{flex:none;min-height:44px;padding:0 14px;border:1px solid var(--border2);border-radius:999px;background:var(--card2);color:var(--muted);font:600 .86rem/1 var(--font-body);cursor:pointer}
+.char-bar.is-hero:not(.is-open) :is(.chip-row,.stands-link){display:none}
+.char-bar.is-hero.is-open .chip-row{margin-top:8px}
+.hero-bar.is-hurt{animation:hero-hurt .5s ease}
+.hero-bar.is-healed{animation:hero-healed .9s ease}
+@keyframes hero-hurt{0%,100%{transform:none}20%{transform:translateX(-5px);background:var(--red-glow)}45%{transform:translateX(4px)}70%{transform:translateX(-2px)}}
+@keyframes hero-healed{35%{background:var(--green-dim);box-shadow:0 0 0 6px var(--green-dim)}}
+@media (prefers-reduced-motion:reduce){.hero-bar{animation:none!important}.hero-hp i{transition:none}}
