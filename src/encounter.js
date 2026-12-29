@@ -1469,6 +1469,79 @@ export function effectRounds(text, fallback = 10) {
   return fallback;
 }
 export const fightTag = combat => String(combat?.enemies?.[0]?.id ?? "").slice(0, 12);
+// ── Pausing a fight: stop mid-fight and pick it up another night ────────
+// The DM's Pause posts a marker to the story ("⏸️ The fight is paused in
+// round 3. …"), tagged with the fight, round and turn it holds. While the
+// newest marker holds this very turn, no driver (a host screen or the server)
+// runs anything, and the phones and the TV say so. Picking it up posts the
+// other marker with where everyone stands. A fight that moved on some other
+// way (Next turn, a new fight) isn't held by an old marker. No database
+// change and no Claude call.
+export const FIGHT_PAUSED = "⏸️ The fight is paused";
+export const FIGHT_RESUMED = "▶️ Back to the fight!";
+const PAUSE_TAG = / · pause (\S+)$/u;
+const pauseKey = combat => (fightTag(combat) || "fight") + "/" + (Number(combat?.round) || 1) + "/" + String(combat?.turn ?? "").replace(/\s+/g, "_");
+const pauseName = name => String(name ?? "").replace(/^The /, "");
+export const pauseScene = (combat, upName = "") => FIGHT_PAUSED + " in round " + (Number(combat?.round) || 1) + "."
+  + (upName ? " " + pauseName(upName) + " is up when you're back." : "") + " · pause " + pauseKey(combat);
+// The story, the TV and the voice show the marker without its tag.
+export const pauseShown = text => String(text ?? "").startsWith(FIGHT_PAUSED) ? String(text).replace(PAUSE_TAG, "") : String(text ?? "");
+export function pausedFight(room) {
+  if (!room?.combat) return false;
+  for (const scene of [...(room.scenes ?? [])].reverse()) {
+    const text = String(scene?.text ?? "");
+    if (text.startsWith(FIGHT_RESUMED)) return false;
+    if (text.startsWith(FIGHT_PAUSED)) return text.match(PAUSE_TAG)?.[1] === pauseKey(room.combat);
+  }
+  return false;
+}
+// A fight left mid-round without a Pause (everyone went home): two quiet
+// hours after its last blow, it's held the same way, so opening the app next
+// week doesn't send the enemies at a table still finding its chairs. Talking
+// doesn't start it again; the DM picking it up does, and so does anyone
+// playing on (an attack, a turn ended). Only this fight's own posts count:
+// a new fight after a quiet week starts as usual (fightEnd, migration 0054).
+export const FIGHT_QUIET = 2 * 3600000;
+const FIGHT_POST = /^(?:⚔️ |🎯 |⏭️ )/u;
+export function fightLeftOff(room, now = Date.now()) {
+  if (!room?.combat?.turn) return false;
+  const since = Number(room.fightEnd) || 0;
+  const posts = [
+    ...(room.scenes ?? []).map(scene => ({ at: Number(scene?.created) || 0, picked: String(scene?.text ?? "").startsWith(FIGHT_RESUMED) })),
+    ...(room.actions ?? []).map(action => ({ at: Number(action?.created) || 0, blow: FIGHT_POST.test(String(action?.text ?? "")) && Number(action.id) > since }))
+  ].filter(post => post.at > 0).sort((a, b) => b.at - a.at);
+  let later = now;
+  for (let i = 0; i < posts.length; i++) {
+    if (later - posts[i].at > FIGHT_QUIET) return posts.slice(i).some(post => post.blow);
+    if (posts[i].blow || posts[i].picked) return false;
+    later = posts[i].at;
+  }
+  return false;
+}
+// "paused" (the DM's Pause), "left" (everyone went home) or "" (play on).
+export const fightHeld = (room, now = Date.now()) => pausedFight(room) ? "paused" : fightLeftOff(room, now) ? "left" : "";
+// "▶️ Back to the fight! Round 3, and Arcturus is up." with how everyone
+// stands. Enemies only as the players know them (never a number); the party's
+// HP is on every phone already. `story` is the last thing that was told.
+export function resumeScene({ combat, up = "", party = [], hp = {}, story = "" } = {}) {
+  const lines = [FIGHT_RESUMED + " Round " + (Number(combat?.round) || 1) + (up ? ", and " + pauseName(up) + " is up." : ".")];
+  const told = String(story ?? "").replace(/\s+/g, " ").trim().replace(/^last time: */i, "");
+  if (told) lines.push("Where we were: " + told);
+  const looks = { bloodied: "bloodied", down: "down" };
+  const extras = list => (list ?? []).filter(tag => tag && !/^📍 /u.test(tag)).slice(0, 3).join(", "); // the map shows where
+  const foes = (combat?.enemies ?? []).slice(0, 12).map(enemy => {
+    const more = enemy.status === "down" ? "" : extras(enemy.conditions);
+    return enemy.name + ": " + (looks[enemy.status] ?? "still fresh") + (more ? ", " + more : "");
+  });
+  if (foes.length) lines.push("Enemies\n" + foes.map(line => "• " + line).join("\n"));
+  const heroes = party.flatMap((member, index) => {
+    const record = hp?.[member?.name];
+    if (!record || isSittingOut(combat, index)) return [];
+    return [pauseName(member.name) + ": " + (record.hp <= 0 ? "down" : record.hp + " of " + record.max + " HP")];
+  });
+  if (heroes.length) lines.push("Party\n" + heroes.map(line => "• " + line).join("\n"));
+  return lines.join("\n\n").slice(0, 1400);
+}
 // Turn boundaries in the story, read the same way by every driver (a host
 // screen or the server), so one that takes over mid-fight neither repeats a
 // turn nor loses one.

@@ -10,7 +10,7 @@ import { storyReady, newestActionId, tableText, turnPosts, tauntPost, lootPlan, 
   saveAnswer, saveAskText, narrationDue, roundDue, alreadyRan, conditionLine, turnEndCursor,
   lairTurn, lairDamage, phaseStep, fightUsed, shieldFromUsed, reactionSpent, usedAsk, reactionsDue, usedSettle, reactionWaitText,
   lairDueUsed, legendaryDueUsed, fightLayout, enemyMove, turnMapPlan, mapPiecesOf, mapZones, enemyFlee, coverOn, strikeFrom, strikesFromAfar, noStrikeLine, withSight, sightEdge, seesFrom, FIGHT_OVER } from "./autopilot.js";
-import { mergeEncounter, enemyTurnCheck, fightTurnNow, freshFight, zoneFromMap, withZone, zoneOf, cleanMap, cleanTerrain, OPPORTUNITY, enemyOut, cleanSky, tidyMoves, tidyParty } from "./encounter.js";
+import { fightHeld, mergeEncounter, enemyTurnCheck, fightTurnNow, freshFight, zoneFromMap, withZone, zoneOf, cleanMap, cleanTerrain, OPPORTUNITY, enemyOut, cleanSky, tidyMoves, tidyParty } from "./encounter.js";
 import { RULES } from "./rules-version.js";
 import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish, MERCHANT_MODE, merchantRequest, readMerchant, NPC_MODE, NPC_PROMPT_CHARS, npcRequest, readNpc, readRiddle, readBallad, SIDE_QUEST_MODE, SIDE_QUEST_STEPS, sideQuestWeek, sideQuestNext, sideQuestPrompt, sideQuestRequest, readSideQuest } from "./advice.js";
 
@@ -946,6 +946,10 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
       }
       continue;
     }
+    // The DM paused the fight (or everyone went home mid-round): what was
+    // already rolled is settled above, and nothing new starts until it's
+    // picked back up.
+    if (fightHeld(room)) return { retry: 20 };
     if (enemies.length && enemies.every(enemyOut)) {
       // Hold the won fight's last frame a moment, as the host's screen does,
       // so the TV sees every enemy down (finishing blow, VICTORY) before the end.

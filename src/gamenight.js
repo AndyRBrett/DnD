@@ -1199,12 +1199,13 @@ export function cleanNextNote(text) {
 // asked again. `turn` is { name, kind } (kind "enemy" acts), `unrolled` the
 // party still owing initiative before round 1, `owed` the open roll requests
 // ({ who, label }), `me` the character this phone plays (null for the DM).
-export function rightNow({ fight = false, round = 0, turn = null, unrolled = [], owed = [], me = null, ended = false } = {}) {
+export function rightNow({ fight = false, round = 0, turn = null, unrolled = [], owed = [], me = null, ended = false, held = "" } = {}) {
   if (ended) return "";
   const mine = name => Boolean(me) && short(name).toLowerCase() === short(me).toLowerCase();
   const whose = name => mine(name) ? "your" : short(name) + "'s";
   let where = "";
-  if (fight && turn?.name) where = "Round " + Math.max(1, Number(round) || 1) + ": " + (mine(turn.name) ? "your turn" : turn.kind === "enemy" ? short(turn.name) + " acts" : short(turn.name) + "'s turn") + ".";
+  if (fight && held && turn?.name) where = "The fight is paused in round " + Math.max(1, Number(round) || 1) + ". " + (mine(turn.name) ? "You're" : short(turn.name) + " is") + " up when it picks back up.";
+  else if (fight && turn?.name) where = "Round " + Math.max(1, Number(round) || 1) + ": " + (mine(turn.name) ? "your turn" : turn.kind === "enemy" ? short(turn.name) + " acts" : short(turn.name) + "'s turn") + ".";
   else if (fight) where = unrolled.length ? "A fight is starting: waiting on initiative from " + joinNames(unrolled.map(name => mine(name) ? "you" : short(name))) + "." : "A fight is starting: waiting for the DM to begin round 1.";
   const rolls = owed.filter(entry => entry?.who && entry?.label).slice(0, 3).map(entry => whose(entry.who) + " " + entry.label);
   const more = Math.max(0, owed.length - rolls.length);

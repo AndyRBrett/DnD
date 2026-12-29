@@ -569,6 +569,7 @@
           <h2 id="combat-turn" class="display sm">Roll initiative</h2>
           <p id="combat-next" class="fineprint"></p>
           <p id="combat-waiting" class="combat-waiting" hidden></p>
+          <p id="combat-held" class="combat-waiting" hidden></p>
           <ul id="effect-timers" class="effect-timers" hidden aria-label="Spells and effects running"></ul>
           <ul id="turn-conditions" class="turn-conditions" hidden aria-live="polite"></ul>
           <button id="reaction-chip" class="chip" type="button" hidden aria-pressed="false">⚡ Reaction: ready</button>
@@ -592,6 +593,7 @@
             <button id="combat-prev" class="ghost" type="button">◀ Back</button>
             <button id="combat-advance" class="cta" type="button">Next turn ▶</button>
           </div>
+          <button id="combat-pause" class="ghost combat-stop" type="button" hidden>⏸️ Pause the fight</button>
           <button id="combat-stop" class="danger-soft combat-stop" type="button" hidden>✕ End combat now</button>
           <div id="combat-won" class="callout" hidden>
             <p>Every enemy is down.</p>

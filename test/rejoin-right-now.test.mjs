@@ -40,7 +40,7 @@ test("the app says it once per rejoin and asks nothing again", async () => {
   // The card only when it's on screen: another tab (Combat, opened by a fight) gets the pop-up.
   assert.match(show, /const onCard = Boolean\(line\) && !\$\("catch-up"\)\.hidden && currentTab === "scene";/);
   // A turn that began before this phone (re)loaded doesn't chime again.
-  assert.match(app, /if \(previous && !previousCached\) alertMe\("turn"\);/);
+  assert.match(app, /if \(previous && !previousCached && !heldNow\(\)\) alertMe\("turn"\);/);
   assert.match(app, /combatChanged\(previous, previousCached\)/);
 });
 

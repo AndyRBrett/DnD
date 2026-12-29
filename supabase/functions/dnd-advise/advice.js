@@ -933,9 +933,11 @@ export const recapSystem = [
 ].join("\n");
 
 const entryLine = entry => entry.kind === "scene" ? "DM: " + entry.text : entry.name + " (player): " + entry.text;
+// A paused fight's marker carries a tag for the app (encounter.js pauseScene).
+export const untagged = text => String(text ?? "").replace(/^(⏸️ The fight is paused[^\n]*?) · pause \S+$/u, "$1");
 function storyEntries(scenes, actions) {
   return [
-    ...scenes.map(scene => ({ kind: "scene", at: Number(scene.created ?? 0), text: String(scene.text ?? "") })),
+    ...scenes.map(scene => ({ kind: "scene", at: Number(scene.created ?? 0), text: untagged(scene.text) })),
     ...toldActions(actions).map(action => ({ kind: "action", at: Number(action.created ?? 0), name: action.name, text: String(action.text ?? "") }))
   ].sort((a, b) => a.at - b.at || (a.kind === "scene" ? -1 : 1));
 }
