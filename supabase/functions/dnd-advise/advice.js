@@ -960,8 +960,9 @@ export const recapValid = (scenes, actions, recap) => Boolean(recap?.text) && Nu
 // A recap that no longer matches the story (an edit or deletion) is ignored.
 // A player's secret plot twist ("🌀 Twist: …", src/encounter.js twistPost) is
 // left out of every story Claude reads: only the AI DM gets it, in TABLE STATE.
-const TWIST = "🌀 Twist: ";
-const toldActions = actions => (actions ?? []).filter(action => !String(action?.text ?? "").startsWith(TWIST));
+// So is a player's call on the round ("🔮 calls …"): a side game, not the story.
+const UNTOLD = /^(🌀 Twist: |🔮 calls )/u;
+const toldActions = actions => (actions ?? []).filter(action => !UNTOLD.test(String(action?.text ?? "")));
 export function sinceRecap(scenes, everything, recap) {
   const actions = toldActions(everything);
   if (!recapValid(scenes, actions, recap)) return { scenes, actions, recap: null };

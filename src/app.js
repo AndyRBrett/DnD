@@ -12,6 +12,7 @@ const PRACTICE_MARK = "PRACTICE TABLE";
 import { backend, storage } from "./backend.js";
 import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan, seasonalStory, withSeasonalStory } from "./gamenight.js";
 import { seatsFor, firstMoves, fightRecap } from "./gamenight.js";
+import { isRoundCall, callPick, roundCallPost, roundCallNow, roundCalls, callTally, callAnswer, callShow, oracleAward, callFight } from "./gamenight.js";
 import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound, mapPiecesOf, enemyMove, turnMapPlan, inReach, enemyFlee, coverOn, withCover, strikeFrom, strikesFromAfar, noStrikeLine, withSight, sightEdge, seesFrom, FIGHT_OVER, newFoes } from "./autopilot.js";
 import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
@@ -959,7 +960,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   step(() => { if (asHost && $("vote").open) drawVoteHost(); });
   step(() => { if (asHost && $("tavern").open) drawTavernHost(); });
   step(() => { if (asHost && $("camp").open) drawCampHost(); });
-  step(() => { if (!boardMode) { drawBallot(); drawTavern(); drawCamp(); drawInspiration(); drawTwist(); } });
+  step(() => { if (!boardMode) { drawBallot(); drawTavern(); drawCamp(); drawInspiration(); drawTwist(); drawRoundCall(); } });
   step(() => { if (asHost) { drawFlourish(); if ($("loot").open) drawLootForm(); if ($("whisper").open) drawWhisperForm(); } });
   step(() => { if (boardMode) drawBoardMood(cached); else { drawMoodBar(); drawSecrets(cached); } });
   step(() => { if (boardMode) { drawBoardStands(cached); drawStandsBar(); takeSeat(); } else drawStandsLink(); });
@@ -2032,6 +2033,8 @@ async function drawStats() {
   const log = backend.sessionLog ? await backend.sessionLog(room).catch(() => null) : null;
   const actions = log?.actions ?? state?.actions ?? [];
   lastStats = sessionStats(actions, (state?.party ?? []).map(member => member.name));
+  const oracle = oracleAward(callTally(roundCalls(state, actions, partyNames())));
+  if (oracle) lastStats.awards.push(oracle);
   const short = name => String(name).replace(/^The /, "");
   const awards = document.createElement("ul");
   awards.className = "stats-awards";
@@ -2390,7 +2393,7 @@ function drawStory() {
   const latest = myScene();
   // Inspiration ballots are secret: the TV shows how many are in, not who.
   // Plot twists are secret too: only the AI DM (or a human DM's phone) reads them.
-  const actions = (state.actions ?? []).filter(action => !parseBallot(action.text) && !isTwistPost(action.text)).map(action => ({ ...action, text: campShown(inspireShown(tavernShown(action.text))), kind: "action" }));
+  const actions = (state.actions ?? []).filter(action => !parseBallot(action.text) && !isTwistPost(action.text) && !isRoundCall(action.text)).map(action => ({ ...action, text: campShown(inspireShown(tavernShown(action.text))), kind: "action" }));
   // DM only: posts that came in while the latest update was being written.
   const over = isHost ? readJson(writtenOverKey(), null) : null;
   const previous = state.scenes[state.scenes.indexOf(latest) - 1];
@@ -2455,7 +2458,7 @@ function drawFightLog() {
   const lines = [
     ...(state.scenes ?? []).filter(scene => scene !== latest && (isHost || sceneIsFor(scene, me)))
       .map(scene => ({ at: scene.created, id: scene.id, scene: true, text: sceneText(scene) })),
-    ...(state.actions ?? []).filter(action => !parseBallot(action.text) && !isTwistPost(action.text))
+    ...(state.actions ?? []).filter(action => !parseBallot(action.text) && !isTwistPost(action.text) && !isRoundCall(action.text))
       .map(action => ({ at: action.created, id: action.id, text: action.name.replace(/^The /, "") + ": " + fightLogText(campShown(inspireShown(tavernShown(action.text)))) }))
   ].sort((a, b) => b.at - a.at || Number(b.id) - Number(a.id));
   renderInto($("fight-log-list"), lines.slice(0, fightLogShown).map(line => element("li", line.scene ? "is-scene" : "", (line.scene ? "🎭 " : "") + line.text)));
@@ -4198,6 +4201,7 @@ const BLAST_SHOWS = 8000;
 const SCULPTED = /^(Fireball|Lightning Bolt|Cone of Cold|Burning Hands|Flame Strike|Shatter)$/;
 let mapAt = 0;
 let mapMissing = false;
+let mapReadFor = null; // the fight whose map this screen has read (see callFight)
 let mapPick = null;
 async function loadMap(force = false) {
   if (!backend.map || !state?.combat || mapMissing) return;
@@ -4212,6 +4216,7 @@ async function loadMap(force = false) {
     if (terrainSaved >= terrainEdit) mapTerrain = cleanTerrain(data._terrain);
     if (!lightBusy) mapLights = cleanLights(data._lights);
   } catch { return; }
+  mapReadFor = callFight(state);
   refreshSight();
   if (isHost && !boardMode) {
     // Tokens of enemies removed from the fight, or characters sitting out,
@@ -6365,6 +6370,110 @@ function drawBallot() {
     element("p", "fineprint", mine ? "You voted for " + mine.replace(/^The /, "") + ". Tap someone else to change it." : "Secret ballot: the TV only shows how many are in."));
   box.querySelector(".chip-row").replaceChildren(...buttons);
 }
+// 🔮 Call the round: between your own turns, one tap calls something about the
+// round (see roundCallNow). The answer comes from the fight's own hits, read
+// from the whole session once the room's latest posts no longer reach back.
+let callBusy = false;
+let callsTold = { room: null, seen: new Set() };
+const callHeroes = () => state?.combat ? combatOrder(state.combat, state.party ?? []).filter(entry => entry.kind === "pc").sort((a, b) => a.character - b.character).map(entry => entry.name) : partyNames();
+// Every post this screen has seen, the newest wording of each: a hit the DM
+// applied keeps its mark after it leaves the room's latest posts.
+let callLog = { room: null, read: null, posts: new Map() };
+function callPosts() {
+  if (callLog.room !== room) callLog = { room, read: null, posts: new Map() };
+  if (tavernLog.room === room && callLog.read !== tavernLog.actions) {
+    callLog.read = tavernLog.actions;
+    for (const action of tavernLog.actions) callLog.posts.set(String(action.id), action);
+  }
+  for (const action of state?.actions ?? []) callLog.posts.set(String(action.id), action);
+  return [...callLog.posts.values()];
+}
+const fightCalls = () => roundCalls(state, callPosts(), partyNames());
+// Enemies are named as answers only when nobody is hidden: with fog of war,
+// night or weather on, or before the map and the sky are read, another
+// question is asked.
+const foesInTheOpen = () => !backend.map || mapMissing || (journalLoaded && mapReadFor === callFight(state) && !mapTerrain.fog && !mapTerrain.sight);
+const roundToCall = () => state?.combat?.turn && !heldNow() ? roundCallNow(state, callPosts(), callHeroes(), foesInTheOpen()) : null;
+function drawRoundCall() {
+  const box = $("round-call");
+  const index = myIndex();
+  const me = index !== null ? partyName(index) : null;
+  const ready = Boolean(votePlay() && me && playsHere());
+  if (ready) { tavernCatchUp(); tellMyCalls(me); }
+  const open = ready && state.combat?.turn !== "pc:" + index ? roundToCall() : null;
+  box.hidden = !open || !callHeroes().includes(me);
+  if (box.hidden) { box.dataset.key = ""; return; }
+  const rounds = fightCalls();
+  const calls = rounds.find(entry => entry.key === open.fight + ":" + open.round)?.calls ?? new Map();
+  const mine = calls.get(me)?.kind === open.kind ? calls.get(me).pick : null;
+  const last = rounds.filter(entry => entry.fight === open.fight && entry.over && entry.played && entry.calls.has(me)).at(-1);
+  const score = callTally(rounds).find(row => row.name === me);
+  const key = JSON.stringify([open, me, mine, callBusy, last?.key, last?.right, score, calls.size]);
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  const buttons = open.options.map(option => {
+    const picked = callPick(option);
+    const button = element("button", picked === mine ? "chip is-active" : "chip", option.replace(/^The /, ""));
+    button.type = "button";
+    button.disabled = callBusy;
+    button.setAttribute("aria-pressed", String(picked === mine));
+    button.onclick = async () => {
+      if (callBusy || picked === mine) return;
+      callBusy = true;
+      drawRoundCall();
+      try {
+        await backend.postAction(room, index, roundCallPost(open.kind, option, open.fight, open.round));
+        navigator.vibrate?.(25);
+        await sync();
+      } catch (error) {
+        statusPop("Your call didn't go in: " + error.message, "down", true);
+      } finally {
+        callBusy = false;
+        drawRoundCall();
+      }
+    };
+    return button;
+  });
+  const chips = element("div", "chip-row", "");
+  chips.append(...buttons);
+  box.replaceChildren(
+    element("p", "eyebrow gold", "🔮 CALL ROUND " + open.round),
+    element("p", "", open.question),
+    chips,
+    element("p", "fineprint", (mine ? "You called " + mine.replace(/^The /, "") + ". You can change it until the first hit lands." : "Bragging rights only: it changes nothing in the fight.")
+      + (score ? " Tonight: " + score.right + " of " + score.called + " right." : "")),
+    ...(last ? [element("p", "fineprint", (last.right.includes(me) ? "✓ You called it. " : "Not this time. ") + callAnswer(last, last.calls.get(me).kind) + ".")] : []));
+}
+// A round I called is settled: a cheer on my phone if I was right. Rounds
+// already over when the table opened stay quiet.
+function tellMyCalls(me) {
+  const over = fightCalls().filter(entry => entry.over && entry.calls.has(me));
+  if (callsTold.room !== room) callsTold = { room, seen: new Set(over.map(entry => entry.key)) };
+  for (const entry of over) {
+    if (callsTold.seen.has(entry.key)) continue;
+    callsTold.seen.add(entry.key);
+    if (entry.right.includes(me)) statusPop("🔮 You called it! " + callAnswer(entry, entry.calls.get(me).kind) + ".", "gold", true, 5000);
+  }
+}
+// The TV: how many calls are in for the round, and who got it right once the
+// round is over (nothing when nobody did). What each player called stays
+// off the TV until then.
+function boardCalls(first) {
+  const box = $("board-call");
+  const open = votePlay() ? roundToCall() : null;
+  const rounds = votePlay() ? fightCalls() : [];
+  const count = open ? rounds.find(entry => entry.key === open.fight + ":" + open.round)?.calls.size ?? 0 : 0;
+  box.hidden = !count;
+  if (count) setText("board-call", "🔮 Round " + open.round + ": " + open.question + " " + count + " of " + callHeroes().length + " called it on their phones.");
+  const over = rounds.filter(entry => entry.over);
+  if (first || !board.calls) { board.calls = new Set(over.map(entry => entry.key)); return; }
+  for (const entry of over) {
+    if (board.calls.has(entry.key)) continue;
+    board.calls.add(entry.key);
+    const show = callShow(entry, callTally(rounds));
+    if (show) boardShow({ type: "hero", ...show });
+  }
+}
 // Holding Inspiration: a callout on the phone and a button in the dice tray.
 // The room read keeps only the latest 30 updates and 40 posts, so who holds it
 // comes from the whole session (read once a visit, and again when a new award
@@ -6567,7 +6676,7 @@ async function tavernLoad() {
 function tavernCatchUp() {
   if (tavernLog.busy || !tavernGap()) return;
   tavernLog.busy = true;
-  tavernLoad().then(loaded => { tavernLog.busy = false; if (loaded) { drawTavernBoard(); drawCampBoard(); if (!boardMode) { drawTavern(); drawCamp(); } if (isHost) { drawTavernHost(); drawCampHost(); } } },
+  tavernLoad().then(loaded => { tavernLog.busy = false; if (loaded) { drawTavernBoard(); drawCampBoard(); if (!boardMode) { drawTavern(); drawCamp(); drawRoundCall(); } if (isHost) { drawTavernHost(); drawCampHost(); } } },
     () => { tavernLog.busy = false; });
 }
 const tavernState = () => {
@@ -13251,7 +13360,7 @@ function drawBoard() {
 
   // Moments since the DM's latest post: an attack's call is folded into its
   // hit, an answered roll request into its roll.
-  const actions = (state.actions ?? []).filter(action => (!latest || action.created >= latest.created) && !parseBallot(action.text) && !isTwistPost(action.text))
+  const actions = (state.actions ?? []).filter(action => (!latest || action.created >= latest.created) && !parseBallot(action.text) && !isTwistPost(action.text) && !isRoundCall(action.text))
     .map(action => ({ id: "a" + action.id, at: action.created, name: action.name, raw: String(action.text), moment: boardMoment(action.name, inspireShown(action.text)) }))
     .filter(entry => entry.moment);
   // A roll request closes when its own answer arrives: the same label from
@@ -13386,6 +13495,7 @@ function drawBoard() {
   }
   if (!combat) { board.fightFrom = null; board.fightLog = null; }
   boardFeats(first);
+  boardCalls(first);
   board.combat = Boolean(combat);
   let currentName = "";
   if (combat) {
@@ -14365,7 +14475,7 @@ async function aiDmFight(fight) {
 // Lines the AI DM's own turn posts under a character (a roll request, a find):
 // not the players acting, so they never make the autopilot take another turn.
 // Inspiration ballots and uses ("⭐ ") aren't the story either.
-const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 |🌀 Twist: |🍺 |🏕️ At camp: )/u.test(String(action.text));
+const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 |🌀 Twist: |🍺 |🏕️ At camp: |🔮 calls )/u.test(String(action.text));
 
 // Loot from a DM turn goes on each character's sheet as a 🎒 line (the
 // host's normal sheet save), so Ask Claude and the AI DM know it's there, and

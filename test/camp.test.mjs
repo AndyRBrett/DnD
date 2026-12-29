@@ -124,7 +124,7 @@ test("evenings read well on the TV, in pop-ups and in the credits, and score not
 test("the screens: the DM's tool, the phone card, the TV's fire and the dice tray", async () => {
   const [app, html, css] = await Promise.all([read("src/app.js"), read("src/index.html"), read("src/style.css")]);
   for (const id of ["camp", "camp-form", "camp-place", "camp-keep", "camp-live", "camp-break", "camp-play", "board-camp", "board-camp-heroes", "dice-training"]) assert.equal(html.split('id="' + id + '"').length, 2, id);
-  assert.ok(app.includes("const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 |🌀 Twist: |🍺 |🏕️ At camp: )/u.test(String(action.text));"));
+  assert.ok(app.includes("const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 |🌀 Twist: |🍺 |🏕️ At camp: |🔮 calls )/u.test(String(action.text));"));
   assert.match(app, /const open = Boolean\(now\?\.open\) && !state\.combat;\n  \$\("board-camp"\)\.hidden = !open;/, "a fight takes the TV back");
   assert.match(css, /prefers-reduced-motion:reduce\)\{\.camp-flame,\.camp-glow,\.camp-sparks circle\{animation:none\}/);
   const flow = app.slice(app.indexOf('$("camp-break").onclick'), app.indexOf("// What this player is picking"));

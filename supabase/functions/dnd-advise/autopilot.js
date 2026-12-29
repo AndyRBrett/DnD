@@ -22,8 +22,9 @@ import { conditions as CONDITIONS } from "./rules.js";
 // quest a player finished between game nights ("📜 "), nor a secret plot
 // twist a player slipped the AI DM ("🌀 Twist: ", read in TABLE STATE), nor a
 // tavern game ("🍺 ", played between scenes), nor an evening at camp between
-// game nights ("🏕️ At camp: ").
-export const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 |🌀 Twist: |🍺 |🏕️ At camp: )/u.test(String(action?.text ?? ""));
+// game nights ("🏕️ At camp: "), nor a call on how the round will go
+// ("🔮 calls ", src/gamenight.js roundCallPost).
+export const dmMadePost = action => /^(🎲 DM asks|🎒 found |🎬 |⭐ |📜 |🌀 Twist: |🍺 |🏕️ At camp: |🔮 calls )/u.test(String(action?.text ?? ""));
 // Something a character tried, as opposed to the app's own lines.
 // Calling in a faction's favor ("🤝 Calls in a favor from …") is acting too.
 // So is calling on the stronghold ("🏰 Calls on the stronghold: …").
