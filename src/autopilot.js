@@ -3,7 +3,7 @@
 // the database has it. Pure functions only (no network, no storage), so the
 // app's tests run them and supabase/functions/dnd-advise/autopilot.js is a
 // copy (npm test checks).
-import { mapLines, zoneFromMap, withZone, enemyStep, canStrike, meleeAttack, lineOfSight, mapFeet, coverBonus, coverWord, enemyOut, moraleDue, moraleCheck, fleeStep, isFleeing, onMapEdge, FLEEING, FLED, MORALE_DC, enemyRanged, readMapChanges, mapChangePlan, mapChangesEmpty, cleanMap, squareName, twistLines, favorLines, FAVOR_MARK, strongholdUseLines, STRONGHOLD_MARK, campLines, parseRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
+import { mapLines, zoneFromMap, withZone, enemyStep, canStrike, meleeAttack, lineOfSight, mapFeet, coverBonus, coverWord, enemyOut, moraleDue, moraleCheck, fleeStep, isFleeing, onMapEdge, FLEEING, FLED, MORALE_DC, enemyRanged, readMapChanges, mapChangePlan, mapChangesEmpty, cleanMap, squareName, twistLines, favorLines, FAVOR_MARK, strongholdUseLines, STRONGHOLD_MARK, campLines, parseRollAsk, answersRollAsk, rollAskLabel, rollAskText, aiDmReady, AI_DM_DIFFICULTIES, spotlightLine, journalLines, nemesisTauntReady, nemesisTauntScene,
   mergeJournal, addressScene, tidyModelText, coinAmount, setGold, readInventory, createEnemies, rollInitiative,
   publicEnemies, combatOrder, isSittingOut, parseAttackAsk, attackVerdictText, parseHitReport, hitHandledText, hitMark,
   applyHp, enemySave, planTurn, isSaveSpell, swingCount, enemyAttackMode, storyConditions, attackOutcome, acRange,
@@ -46,7 +46,7 @@ export function openRollAsks(actions, name) {
   const asks = mine.map(action => ({ action, ask: parseRollAsk(action.text), answered: 0 })).filter(({ ask }) => ask);
   for (const answer of [...mine].sort((a, b) => ids(a.id) - ids(b.id))) {
     if (parseRollAsk(answer.text) || !String(answer.text).startsWith("🎲 ")) continue;
-    const open = asks.find(entry => ids(entry.action.id) < ids(answer.id) && String(answer.text).startsWith("🎲 " + rollAskLabel(entry.ask))
+    const open = asks.find(entry => ids(entry.action.id) < ids(answer.id) && answersRollAsk(answer.text, entry.ask)
       && (entry.ask.kind === "attack" || !entry.answered));
     if (open) open.answered += 1;
   }
@@ -235,7 +235,7 @@ export function enemyMove({ tokens = {}, terrain = {} } = {}, room, enemies, ene
   const step = enemyStep({ tokens: shown, terrain, key: "en:" + enemy.id, target: "pc:" + target.name, speed: Number(enemy.speed) || 30, ranged: enemyRanged(enemy) });
   if (!step) return null;
   return { key: "en:" + enemy.id, to: step.to, feet: step.feet,
-    note: "🗺️ moved " + step.feet + " ft to " + squareName(step.to) };
+    note: "🗺️ " + enemy.name + " moved " + step.feet + " ft to " + squareName(step.to) };
 }
 // After its step, can the enemy at spot strike the target at goal this turn?
 // A melee one has to stand beside them, a ranged one needs a line of sight

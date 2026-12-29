@@ -321,6 +321,16 @@ function hostedBackend({ url, anonKey }) {
     cheer: (code, character, kind) => rpc("dnd_cheer", { p_code: code, p_character: character, p_kind: kind }),
     encounterGet: code => rpc("dnd_encounter_get", { p_code: code }),
     encounterSave: (code, enemies) => rpc("dnd_encounter_save", { p_code: code, p_enemies: enemies }),
+    // Saves only over the copy this phone read (seen); false when the table's
+    // copy has changed since (migration 0056). Before it, saves as it always did.
+    async encounterSwap(code, enemies, seen) {
+      try { return await rpc("dnd_encounter_swap", { p_code: code, p_enemies: enemies, p_seen: seen }); }
+      catch (error) {
+        if (!/could not find the function/i.test(error.message)) throw error;
+        await rpc("dnd_encounter_save", { p_code: code, p_enemies: enemies });
+        return true;
+      }
+    },
     combatSet: (code, { round, turn, enemies, reset }) => rpc("dnd_combat_set", { p_code: code, p_round: round, p_turn: turn ?? null, p_enemies: enemies, p_reset: Boolean(reset) }),
     combatEnd: code => rpc("dnd_combat_end", { p_code: code }),
     combatEnemies: (code, enemies) => rpc("dnd_combat_enemies", { p_code: code, p_enemies: enemies }),

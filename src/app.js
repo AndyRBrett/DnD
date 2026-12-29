@@ -17,7 +17,7 @@ import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { optionFits, meleeAttack, liveAttack, optionReadyAt, optionRunning, splitDamage, sheetWithEdits, tidyMoves, editedAc, tidyParty, COUNTER_DIE, COUNTER_NEEDS, lineOfSight, sheetNames, MAP_PLACES, LIGHTS, cleanLights, litTokens, lightOn, sightFn, sightLabel, sightNotes, templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, hitMark, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, mapLines, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hazardAt, hazardIcon, coverWord, enemyOut, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER, campScene, parseCampScene, campBreakScene, campNow, campLines, campPost, campShown, campExtra, campGold, campGoods, campPrice, campRumors, campDeed, rumorGrade, RUMOR_WORDS, trainedSkills, trainingUse, trainingSpender, CAMP_ASKS, CAMP_BUY_MAX, CAMP_EVENINGS, CAMP_BREAK } from "./encounter.js";
+import { optionFits, meleeAttack, liveAttack, optionReadyAt, optionRunning, splitDamage, sheetWithEdits, tidyMoves, editedAc, tidyParty, COUNTER_DIE, COUNTER_NEEDS, lineOfSight, sheetNames, MAP_PLACES, LIGHTS, cleanLights, litTokens, lightOn, sightFn, sightLabel, sightNotes, templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, hitMark, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, mergeEncounter, answersRollAsk, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, mapLines, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hazardAt, hazardIcon, coverWord, enemyOut, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER, campScene, parseCampScene, campBreakScene, campNow, campLines, campPost, campShown, campExtra, campGold, campGoods, campPrice, campRumors, campDeed, rumorGrade, RUMOR_WORDS, trainedSkills, trainingUse, trainingSpender, CAMP_ASKS, CAMP_BUY_MAX, CAMP_EVENINGS, CAMP_BREAK } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -949,6 +949,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   step(() => { if (!cached && fresh.combat) loadMap(); else if (!fresh.combat && Object.keys(mapTokens).length) { mapTokens = {}; mapPick = null; } });
   step(() => { if (!cached && asHost) applyInventoryRequests(fresh).then(() => drawInventory()); });
   step(() => { if (!cached && asHost) settleReactionAnswers(fresh); });
+  step(() => { if (!cached && asHost && previous) followFight(previous, fresh); });
   step(() => { if (!cached && asHost) writeFlourishes(fresh); });
   step(() => { if (!cached && asHost) checkBosses(); });
   step(() => { if (asHost && $("boss").open) drawBossForm(); });
@@ -2476,7 +2477,7 @@ function pendingRollAsks(index) {
   const ordered = [...actions].sort((a, b) => Number(a.id) - Number(b.id));
   for (const answer of ordered) {
     if (parseRollAsk(answer.text) || !String(answer.text).startsWith("🎲 ")) continue;
-    const open = asks.find(entry => Number(entry.action.id) < Number(answer.id) && String(answer.text).startsWith("🎲 " + rollAskLabel(entry.ask))
+    const open = asks.find(entry => Number(entry.action.id) < Number(answer.id) && answersRollAsk(answer.text, entry.ask)
       && (entry.ask.kind === "attack" || !entry.answered));
     if (open) open.answered += 1;
   }
@@ -2545,15 +2546,27 @@ function drawTurnBar() {
   if (mine.length) { text = "🎲 You owe a roll: " + mine.map(entry => entry.what).join(", "); at = mine[0].at; }
   else if (owed.length) { text = "⏳ Waiting on " + owed.map(entry => entry.who + ": " + entry.what).join(", "); at = Math.min(...owed.map(entry => entry.at)); }
   else if (current) { text = myTurn ? "⚔️ Your turn, " + current.name.replace(/^The /, "") : (current.kind === "enemy" ? "👹 " : "⚔️ ") + current.name.replace(/^The /, "") + "'s turn"; at = turnSeen.at; }
+  // Claude is the DM but nobody is running the enemies: say so on the DM's
+  // phone, one tap away. (Dec 28: the first ten minutes of a fight went by
+  // with the autopilot off and every enemy standing still.)
+  const idle = Boolean(combat) && isHost && aiDmEnabled() && !aiDmAuto() && !mine.length && (!combat.turn || current?.kind === "enemy");
+  if (idle) text = (current ? "👹 " + current.name + "'s turn. " : "⚔️ The fight is on. ") + "Tap to let the AI DM run the enemies";
+  bar.dataset.idle = idle ? "1" : "";
   bar.hidden = !text;
   document.body.classList.toggle("has-turn-bar", Boolean(text));
   if (!text) return;
-  bar.classList.toggle("is-mine", Boolean(mine.length) || (!owed.length && myTurn));
+  bar.classList.toggle("is-mine", idle || Boolean(mine.length) || (!owed.length && myTurn));
   setText("turn-bar-text", text);
   const minutes = Math.floor((Date.now() - at) / 60000);
   setText("turn-bar-time", minutes >= 1 && minutes < 60 ? minutes + " min" : "");
 }
 $("turn-bar").onclick = () => {
+  if ($("turn-bar").dataset.idle) {
+    $("ai-dm-auto").checked = true;
+    $("ai-dm-auto").onchange();
+    drawTurnBar();
+    return;
+  }
   const owes = rollsOwed().some(entry => entry.index === myIndex());
   showTab(state?.combat ? "combat" : "scene");
   scrollToCard(owes ? $("roll-asks") : $(state?.combat ? "combat-head" : "since-wrap"));
@@ -3387,7 +3400,7 @@ async function landRoll(result, purpose) {
   // What this roll is for, taken now: the tray can be cleared or reopened
   // for another roll while the dice are still tumbling.
   const rollId = dice.rollId = (dice.rollId ?? 0) + 1;
-  const { label, onResult, ask } = dice;
+  const { label, onResult, ask: asked } = dice;
   const share = !$("dice-share-wrap").hidden && $("dice-share").checked;
   try {
     if (!result.table) await spinDice(result); // real dice already landed
@@ -3404,7 +3417,14 @@ async function landRoll(result, purpose) {
   if (!(result.groups.length === 1 && result.groups[0].sides === 20 && result.groups[0].count === 1)) {
     lastDamageRoll = { total: result.total, label: label || result.expression };
   }
-  const name = label || (purpose ? purpose + " (" + result.expression + ")" : result.expression);
+  let name = label || (purpose ? purpose + " (" + result.expression + ")" : result.expression);
+  let ask = asked;
+  // Rolled from a chip or the plain tray while the DM waits on that very roll:
+  // it's the answer, with the DC on it, so nobody has to roll it twice.
+  if (!ask && !onResult && share) {
+    const owed = pendingRollAsks(Number($("character").value)).find(entry => !entry.answered && entry.ask.kind !== "attack" && answersRollAsk("🎲 " + name + ": " + result.total, entry.ask));
+    if (owed) { ask = owed.ask; name = rollAskLabel(ask); }
+  }
   dice.log.unshift(name + ": " + result.total + " (" + result.breakdown + ")");
   dice.log = dice.log.slice(0, 8);
   list("dice-log", dice.log);
@@ -4697,11 +4717,15 @@ $("map-area").onchange = () => {
   mapArea = { id: $("map-area").value, origin: null, target: null };
   drawMap();
 };
+let areaTold = { line: "", at: 0 };
 $("map-area-tell").onclick = () => {
   const area = AREAS.find(entry => entry.id === mapArea.id);
   const caught = areaCaught();
   if (!area || !caught.length) return;
-  const line = "📐 " + area.label + " catches " + caught.join(", ");
+  // Only a ruler: the spell an area is named after isn't being cast.
+  const line = "📐 " + area.label.replace(/ \(.*\)$/, "") + " catches " + caught.join(", ");
+  if (areaTold.line === line && Date.now() - areaTold.at < 10000) return; // a second tap
+  areaTold = { line, at: Date.now() };
   if (isHost) backend.postScene(room, line).then(() => sync()).catch(error => setText("map-status", error.message));
   else if (myIndex() !== null) tellTable(myIndex(), line);
   setText("map-status", "Told the table: " + caught.join(", ") + ".");
@@ -9163,6 +9187,7 @@ function forgetTurns() { for (const map of turnMemories) map.clear(); }
 const attacksMade = turnMemory("attacks");
 const turnTag = () => state?.combat ? state.combat.round + ":" + state.combat.turn : "";
 // Resource features used this turn (Living Shadow…), shown as used.
+const featureTaps = new Map(); // when each was last tapped: "2|Living Shadow"
 const usedFeatures = turnMemory("features"); // character index → { turn, names }
 const featuresThisTurn = index => { const entry = usedFeatures.get(index); return entry && entry.turn === turnTag() ? entry.names : []; };
 // Action Surge this turn: each one adds a whole Attack action.
@@ -9405,13 +9430,17 @@ function drawTurnFeatures(me, sheet, res) {
       // Usable again while there's something left (Precision Attack on each
       // swing); the count says it's already in play this turn.
       const used = featuresThisTurn(me).filter(entry => entry === name).length;
-      const can = left >= cost && ownLeft >= 1;
+      // A second tap before the first one shows would spend it twice.
+      const fresh = Date.now() - (featureTaps.get(me + "|" + name) ?? 0) < 2000;
+      const can = left >= cost && ownLeft >= 1 && !fresh;
       const item = button((used ? "✓ " : "✨ ") + name + (used ? " ×" + used + " this turn" : "") + " · uses " + cost + " (" + resource.name + ": " + left + " left)", () => {
         let next = readRes(me);
         for (let n = 0; n < cost; n++) next = spendResource(sheet, next, resource.name);
         if (own) next = spendResource(sheet, next, own.name);
         saveRes(me, next);
         usedFeatures.set(me, { turn: turnTag(), names: [...featuresThisTurn(me), name] });
+        featureTaps.set(me + "|" + name, Date.now());
+        setTimeout(drawAttack, 2100);
         markTurnUse(me, name, featureCost(name));
         tellTable(me, "✨ uses " + name + " (" + resourceLeft(sheet, next, resource.name) + " " + resource.name + " left)");
         drawHp();
@@ -10787,14 +10816,18 @@ function saveEncounter() {
   }
   storage.set(encounterKey(), JSON.stringify(enemies));
   storage.set(encounterKey() + ":at", String(Date.now()));
-  if (isHost && state?.combat) schedulePublish();
-  if (!backend.encounterSave || !encounterCloud) return;
+  // Kept with the table: everyone's view follows the save, once this phone's
+  // change is laid over whatever the server did meanwhile (pushEncounter).
+  if (!backend.encounterSave || !encounterCloud) {
+    if (isHost && state?.combat) schedulePublish();
+    return;
+  }
   storage.set(encounterDirtyKey(), "1");
   const edit = ++encounterEdits;
   clearTimeout(encounterTimer);
   encounterTimer = setTimeout(() => {
     encounterTimer = null;
-    backend.encounterSave(room, enemies)
+    encounterPush = encounterPush.then(pushEncounter)
       .then(() => {
         if (edit === encounterEdits) storage.remove(encounterDirtyKey());
         $("encounter-sync").textContent = "Saved with the table: open it on any device where you're signed in as the DM.";
@@ -10803,8 +10836,41 @@ function saveEncounter() {
         if (/could not find the function/i.test(error.message)) encounterCloud = false;
         $("encounter-sync").textContent = encounterCloud ? "Couldn't save to the table: " + error.message + " It will try again with your next change."
           : "Saved on this device only. Run supabase/migrations/0008_dnd_encounter.sql to keep it with the table.";
-      });
-  }, 800);
+      })
+      .finally(() => { if (isHost && state?.combat) publishCombat().catch(error => { $("enc-combat-status").textContent = error.message; }); });
+  }, 500);
+}
+// The table's copy this phone last read or saved: what it changed since is
+// worked out from it (mergeEncounter). Kept across a reload for a change that
+// hadn't gone out yet.
+let encounterBase = null;
+let encounterPush = Promise.resolve(); // one save at a time
+function encounterRead(list) {
+  encounterBase = list;
+  storage.set(encounterKey() + ":base", JSON.stringify(list));
+}
+// The server's autopilot changes the same enemies (a player's damage, a turn
+// taken), so this phone's changes are laid over the table's copy as it is
+// now, never saved whole over it.
+async function pushEncounter() {
+  const table = room;
+  if (!encounterBase) encounterBase = readJson(encounterKey() + ":base", null);
+  for (let tries = 0; tries < 5; tries++) {
+    const sent = enemies;
+    const cloud = await backend.encounterGet(table);
+    const merged = mergeEncounter(encounterBase, sent, cloud?.enemies ?? null);
+    if (await backend.encounterSwap(table, merged, cloud?.updated ?? null) === false) continue;
+    if (room !== table) return;
+    // Anything changed here while the save was out stays on top.
+    const next = enemies === sent ? merged : mergeEncounter(sent, enemies, merged);
+    const news = JSON.stringify(next) !== JSON.stringify(enemies);
+    enemies = next;
+    encounterRead(merged);
+    storage.set(encounterKey(), JSON.stringify(enemies));
+    if (news) drawEncounter();
+    return;
+  }
+  throw new Error("The table was busy.");
 }
 // Back on the page: keep this device's copy, push it, or take the table's
 // (pickEncounter in encounter.js).
@@ -10822,12 +10888,15 @@ async function loadCloudEncounter() {
       pending: Boolean(encounterTimer),
       savedHere: storage.get(encounterKey() + ":at") !== null
     });
+    if (choice !== "push" && saved && !encounterTimer) encounterRead(saved.enemies);
     if (choice === "cloud") {
       enemies = saved.enemies;
       storage.set(encounterKey(), JSON.stringify(enemies));
       storage.set(encounterKey() + ":at", String(Date.now()));
-      drawEncounter();
-      if (state?.combat) schedulePublish();
+      // Not under the DM's fingers: a number being typed on a card stays.
+      if ($("enemy-list").contains(document.activeElement) && document.activeElement.value) document.activeElement.addEventListener("blur", () => drawEncounter(), { once: true });
+      else drawEncounter();
+      if (state?.combat && !apServerDrives()) schedulePublish();
     } else if (choice === "push") {
       saveEncounter(); // this device has changes the table hasn't got yet
     }
@@ -10838,6 +10907,24 @@ async function loadCloudEncounter() {
       $("encounter-sync").textContent = "Saved on this device only. Run supabase/migrations/0008_dnd_encounter.sql to keep it with the table.";
     }
   }
+}
+
+// While the server runs the fight its hits and turns land in the table's copy:
+// the tracker on this phone follows it (it used to stay as it was when the
+// page opened, every enemy at full HP).
+const FOLLOW_MS = 2500;
+let followAt = 0, followTimer = null;
+function followFight(previous, fresh) {
+  if (!fresh.combat || !encounterLoaded || !encounterCloud || !backend.encounterGet) return;
+  const newest = view => Math.max(0, ...(view?.actions ?? []).map(action => Number(action.id) || 0));
+  const marks = view => (view?.actions ?? []).filter(action => /✓ DM applied/u.test(action.text)).length;
+  if (newest(previous) === newest(fresh) && marks(previous) === marks(fresh) && JSON.stringify(previous.combat) === JSON.stringify(fresh.combat)) return;
+  clearTimeout(followTimer);
+  followTimer = setTimeout(() => {
+    if (document.hidden || encounterTimer || storage.get(encounterDirtyKey()) !== null) return;
+    followAt = Date.now();
+    loadCloudEncounter();
+  }, Math.max(400, followAt + FOLLOW_MS - Date.now()));
 }
 
 // The party's level, read from the roster ("… · Level 10 · …"): it sorts the
@@ -11404,7 +11491,8 @@ function enemyCard(enemy) {
       // Once a round, on its own turn: a second tap (or a screen that's
       // behind) would roll the whole routine again. The DM can overrule.
       const latest = enemies.find(other => other.id === enemy.id) ?? enemy;
-      const blocked = state?.combat ? enemyTurnCheck(latest, state.combat, combatOrder(state.combat, state.party ?? [])) : "";
+      const blocked = !state?.combat ? "" : enemyTurnCheck(latest, state.combat, combatOrder(state.combat, state.party ?? []))
+        || (aiDmAuto() && apServerDrives() ? "The AI DM takes " + enemy.name + "'s turn in a few seconds." : "");
       if (blocked && !confirmTap(run, "Tap again: run it anyway")) {
         result.replaceChildren(Object.assign(document.createElement("strong"), { className: "verdict", textContent: blocked }));
         result.hidden = false;
@@ -12951,7 +13039,7 @@ function drawBoard() {
   for (const answer of actions.filter(entry => entry.moment.kind === "roll")) {
     const open = actions.find(entry => entry.moment.kind === "ask" && entry.name === answer.name && Number(entry.id.slice(1)) < Number(answer.id.slice(1))
       && (parseRollAsk(entry.raw)?.kind === "attack" || !answeredAsks.has(entry.id))
-      && answer.raw.startsWith("🎲 " + rollAskLabel(parseRollAsk(entry.raw))));
+      && answersRollAsk(answer.raw, parseRollAsk(entry.raw)));
     if (open) answeredAsks.add(open.id);
   }
   const shown = actions.filter((entry, index) => {

@@ -941,6 +941,52 @@ export function pickEncounter({ cloud, local, dirty, pending, savedHere }) {
   }
   return savedHere ? "push" : "keep";
 }
+// Two drivers change the same enemies: a host screen (a tap, a zone that
+// follows a token) and the server's autopilot (a player's damage, a turn
+// taken). Each keeps the copy it last read (base), and what it changed since
+// is laid over the table's copy as it is now, so neither puts back what the
+// other did. Dec 28: the host's phone saved zones over hits the server had
+// just applied, and five players' damage came undone.
+// base: the copy this side started from; mine: that copy with its changes;
+// theirs: the table's copy now. HP moves by the difference, conditions by
+// what was added or removed, everything else goes to whichever side changed
+// it (this one when both did). An enemy either side removed stays removed.
+export function mergeEncounter(base, mine, theirs) {
+  if (!Array.isArray(theirs)) return mine ?? [];
+  if (!Array.isArray(base)) return mine ?? [];
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const by = list => new Map((list ?? []).map(enemy => [String(enemy.id), enemy]));
+  const [was, now] = [by(base), by(mine)];
+  const kept = theirs.filter(enemy => !was.has(String(enemy.id)) || now.has(String(enemy.id))).map(enemy => {
+    const before = was.get(String(enemy.id));
+    const after = now.get(String(enemy.id));
+    if (!before || !after || same(before, after)) return enemy;
+    const next = { ...enemy };
+    for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      if (same(before[key], after[key])) continue;
+      if (after[key] === undefined) delete next[key];
+      else next[key] = after[key];
+    }
+    const maxHp = Number(next.maxHp) || 0;
+    if (!same(before.hp, after.hp)) next.hp = Math.max(0, Math.min(maxHp || Infinity, (Number(enemy.hp) || 0) + (Number(after.hp) || 0) - (Number(before.hp) || 0)));
+    if (!same(before.conditions, after.conditions)) {
+      const [had, has] = [before.conditions ?? [], after.conditions ?? []];
+      const tags = (enemy.conditions ?? []).filter(tag => has.includes(tag) || !had.includes(tag));
+      const all = [...tags, ...has.filter(tag => !had.includes(tag) && !tags.includes(tag))];
+      next.conditions = zoneOf(before) === zoneOf(after) ? all : withZone(all, zoneOf(after));
+    }
+    // A turn taken this round, on either side, was taken; what it used up
+    // goes with it.
+    if ((Number(enemy.ran) || 0) > (Number(after.ran) || 0) && !same(before.ran, enemy.ran)) {
+      next.ran = enemy.ran;
+      next.spent = enemy.spent;
+    }
+    if (enemy.phased) next.phased = true;
+    return next;
+  });
+  const there = by(theirs);
+  return [...kept, ...(mine ?? []).filter(enemy => !was.has(String(enemy.id)) && !there.has(String(enemy.id)))];
+}
 
 // What a rider adds to a hit, in words: "+7d6 poison (DC 15 Con save for
 // half)" or "DC 11 Str save or knocked prone".
@@ -993,6 +1039,28 @@ export function parseRollAsk(text) {
   if (check && abilityNamed(check[1])) return { roll, kind: "check", ability: abilityNamed(check[1]), target, note };
   return { roll, kind: "skill", ability: null, target, note };
 }
+// A posted roll's own label and total ("🎲 Wisdom save (DC 14): 21 (d20: 19 +
+// 2)" is { name: "Wisdom save", target: 14, total: 21 }), or null.
+export function postedRoll(text) {
+  const match = String(text ?? "").match(/^🎲 (?!DM asks)(.+?)(?: \((?:(DC|AC) (\d+)|[^()]*)\))?(?: · [^:]+)?: (-?\d+)(?!\d)/u);
+  return match ? { name: match[1].trim(), target: match[3] ? Number(match[3]) : null, total: Number(match[4]) } : null;
+}
+// Whether a posted roll answers a request. The request's own button writes its
+// label with the DC; a player who rolled it from a skill chip or the dice tray
+// ("🎲 Perception: 14", or a plain "🎲 Saving throw" while a save is owed)
+// answered it just as well. Dec 28: a save rolled that way didn't count, and
+// the fight waited on a player who had rolled it.
+export function answersRollAsk(text, ask) {
+  if (!ask) return false;
+  if (String(text ?? "").startsWith("🎲 " + rollAskLabel(ask))) return true;
+  if (ask.kind === "attack") return false;
+  const rolled = postedRoll(text);
+  if (!rolled || (rolled.target !== null && rolled.target !== ask.target?.value)) return false;
+  if (ask.kind === "save" && /^saving throw$/i.test(rolled.name)) return true;
+  const what = parseRollAsk("🎲 DM asks: " + rolled.name);
+  if (!what || what.kind !== ask.kind) return false;
+  return what.kind === "skill" ? (what.skill ?? what.roll).toLowerCase() === (ask.skill ?? ask.roll).toLowerCase() : what.ability === ask.ability;
+}
 // A rider's saving throw the autopilot asked a character for (an enemy's hit
 // that also says "DC 13 Con save"): "saved" or "failed" once their roll
 // is posted after the ask (the dice tray marks it against the DC), else null.
@@ -1000,12 +1068,12 @@ export function parseRollAsk(text) {
 // ask; used holds the ids of rolls that already settled another rider (two
 // poisoned stabs need two saves). Returns { result, id } or null.
 export function riderSaveAnswer(actions, name, ask, after, used = []) {
-  const label = "🎲 " + rollAskLabel(ask) + ":";
+  const wanted = { ...(parseRollAsk("🎲 DM asks: " + ask.roll) ?? {}), ...ask };
   const taken = new Set((used ?? []).map(Number));
-  const answer = (actions ?? []).filter(action => action.name === name && Number(action.id) > Number(after) && !taken.has(Number(action.id)) && String(action.text).startsWith(label))
+  const answer = (actions ?? []).filter(action => action.name === name && Number(action.id) > Number(after) && !taken.has(Number(action.id)) && answersRollAsk(action.text, wanted))
     .sort((x, y) => Number(x.id) - Number(y.id))[0];
   if (!answer) return null;
-  const total = Number(String(answer.text).slice(label.length).trim().match(/^-?\d+/)?.[0]);
+  const total = postedRoll(answer.text)?.total;
   if (!Number.isFinite(total)) return null;
   return { result: total >= ask.target.value ? "saved" : "failed", id: Number(answer.id) };
 }

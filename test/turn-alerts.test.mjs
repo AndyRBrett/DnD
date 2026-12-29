@@ -27,7 +27,7 @@ test("the TV never shows a call, and a call keeps the character it's for", () =>
 });
 test("the bar above the tabs stays up for everyone, owed rolls first, and never on the TV", () => {
   const bar = part("function drawTurnBar(", "$(\"turn-bar\").onclick");
-  assert.doesNotMatch(bar, /isHost|setTimeout/, "the DM's phone shows it too, and nothing times it out");
+  assert.doesNotMatch(bar, /!isHost|isHost \|\||setTimeout/, "the DM's phone shows it too, and nothing times it out");
   assert.match(bar, /const combat = ended \|\| boardMode \? null/);
   assert.match(bar, /const owed = boardMode \? \[\] : rollsOwed\(\)/);
   assert.ok(bar.indexOf("owed.length") < bar.indexOf("else if (current)"));
