@@ -2107,3 +2107,8 @@ export function readMove(text, { enemies = [], attacks = [] } = {}) {
   return up.length ? { enemy: enemy?.name ?? null, attack: attack < 0 ? null : attack } : null;
 }
 export const moveLabel = (move, attacks = []) => move?.enemy == null && move?.attack == null ? "⚔️ Make it an attack" : "⚔️ Attack" + (move?.enemy ? " " + move.enemy : "") + (move?.attack != null && attacks[move.attack] ? " with " + String(attacks[move.attack].name).replace(/ ?\(.*?\)/g, "") : "");
+
+// ── One-tap attacks: extra damage that's only decided once the attack hits
+// (Sneak Attack, a smite). It changes neither the d20 nor who's hit, so the
+// one tap doesn't ask for it up front: it stops on the hit and offers it.
+export const laterOption = option => Boolean(option?.damage) && option.lasts === "attack" && !option.hit && !option.mode && !option.auto && !option.every && !option.cast && !option.choices;
