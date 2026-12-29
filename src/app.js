@@ -9573,7 +9573,7 @@ function drawAttack() {
   const combat = state?.combat;
   if (!combat) lastingUp.clear();
   const card = $("attack-card");
-  $("attack-more").hidden = card.hidden = !combat || !playsHere() || ended;
+  card.hidden = !combat || !playsHere() || ended;
   if (card.hidden) { blastAim = noBlast(); return; }
   const me = Number($("character").value);
   const sheet = sheets[partyName(me)] ?? {};
