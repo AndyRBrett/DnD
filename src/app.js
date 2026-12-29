@@ -2,7 +2,7 @@ import { recommend, coachingPrompt, partyPrompt, characterAbilities, withoutSpen
 import { createMusic } from "./music.js";
 import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
-import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate } from "./gamenight.js";
+import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate, blessMax, blessPost, parseBless, blessTargets, blessWaiting, blessedBy, blessRoll, withBless, blessedDeathSave, fightLogText } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
 import { fightSkyCard, naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, momentumPin, momentumHeld, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, ASSAULT_HOLD_MS, withFeatRound, stripFeatRound, earnedFeats, featKeys, newFeats, featShow, featLine, FEAT_ART, nemesisInFight, nemesisEntrance, nemesisGetaway, nemesisFallen, autoRecap, crestFor } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
@@ -192,6 +192,8 @@ function showOptions() {
   $("quick-roll-chips").replaceChildren(...rollTiles(rolls));
   $("combat-rolls").replaceChildren(...rollTiles(rolls));
   $("combat-rolls-card").hidden = !rolls.length || isHost;
+  drawCombatSkills();
+  drawBless();
   drawCombat();
   updateChips();
   $("action-label").textContent = "What is " + character.name + " doing?";
@@ -312,6 +314,12 @@ function goAfterDeclare(option, characterIndex) {
     const link = cardLink(option.action ?? "", characterIndex);
     if (link) useOnCard(link, characterIndex);
     else { showTab("combat"); scrollToCard($("combat-head"), TURN_CARD_GLIDE); }
+    return;
+  }
+  if (combat) {
+    showTab("combat");
+    scrollToCard($("fight-log"));
+    $("notice").textContent = "Added to the story. The DM's reply shows up here.";
     return;
   }
   showTab("scene");
@@ -614,12 +622,22 @@ let currentTab = "scene";
 // The DM tab's jump row: its lit chip and when the DM last touched it.
 let dmHereFrame = 0, dmHereChip = null, dmRowTouched = 0;
 const DM_ROW_HANDS_OFF = 2500; // ms after the DM's last touch on the row
+// The roll the DM asks for, the story box and Bless follow the player to
+// whichever of the two tabs is open, so a fight never needs the Scene tab.
+function seatCards(name) {
+  if (name !== "scene" && name !== "combat") return;
+  for (const seat of document.querySelectorAll('[data-seat^="' + name + ':"]')) {
+    const card = $(seat.dataset.seat.split(":")[1]);
+    if (card.parentElement !== seat) seat.append(card);
+  }
+}
 function showTab(name) {
   if (name === "claude") name = "moves"; // Claude now lives on the Moves tab
   if (!$("tab-" + name) || $("tab-" + name).hidden) name = "scene";
   if (state && (name === "sheet" || name === "combat")) queueMicrotask(drawHp);
   if (name === "dm") queueMicrotask(drawPlanner); // the journal's NPCs may have changed
   currentTab = name;
+  seatCards(name);
   for (const panel of document.querySelectorAll(".tab-panel")) panel.hidden = panel.dataset.panel !== name;
   for (const button of document.querySelectorAll(".tab-btn")) {
     const active = button.dataset.tab === name;
@@ -1028,7 +1046,8 @@ function showCachedRoom() {
 }
 
 function flashScene() {
-  if (currentTab !== "scene") $("tab-scene").classList.add("has-news");
+  // In a fight the Combat tab shows the update too.
+  if (currentTab !== "scene" && !(currentTab === "combat" && state?.combat)) $("tab-scene").classList.add("has-news");
   const panel = document.querySelector(".scene-panel");
   panel.classList.remove("fresh");
   void panel.offsetWidth;
@@ -2172,6 +2191,7 @@ function renderStory(force = false) {
   drawSceneTo();
   drawRollAsks();
   drawRollAskTool();
+  drawFightLog();
   if (storyEditing && !force) return;
   for (const form of $("scene-current").querySelectorAll(".story-editor")) form.remove();
   $("scene-current").classList.remove("is-editing");
@@ -2408,6 +2428,28 @@ function drawStory() {
   $("history").closest("details").hidden = earlier.length <= shown;
 }
 
+// The fight as it's told, on the Combat tab: the DM's latest narration in
+// full, then what everyone did, newest first. Same secrets kept as the story.
+const FIGHT_LOG = 6;
+let fightLogShown = FIGHT_LOG;
+function drawFightLog() {
+  const box = $("fight-log");
+  box.hidden = !state?.combat;
+  if (box.hidden) { fightLogShown = FIGHT_LOG; return; }
+  const latest = myScene();
+  const me = partyName(Number($("character").value)) ?? "";
+  setText("fight-log-scene", latest ? sceneText(latest) : "Waiting for the DM.");
+  const lines = [
+    ...(state.scenes ?? []).filter(scene => scene !== latest && (isHost || sceneIsFor(scene, me)))
+      .map(scene => ({ at: scene.created, id: scene.id, scene: true, text: sceneText(scene) })),
+    ...(state.actions ?? []).filter(action => !parseBallot(action.text) && !isTwistPost(action.text))
+      .map(action => ({ at: action.created, id: action.id, text: action.name.replace(/^The /, "") + ": " + fightLogText(campShown(inspireShown(tavernShown(action.text)))) }))
+  ].sort((a, b) => b.at - a.at || Number(b.id) - Number(a.id));
+  renderInto($("fight-log-list"), lines.slice(0, fightLogShown).map(line => element("li", line.scene ? "is-scene" : "", (line.scene ? "🎭 " : "") + line.text)));
+  $("fight-log-more").hidden = lines.length <= fightLogShown;
+}
+$("fight-log-more").onclick = () => { fightLogShown += 12; drawFightLog(); };
+
 // Host view: one input per character, for players without a phone out.
 // ── Roll requests: the DM asks, the player's phone answers in one tap ──
 const ASKS_DISMISSED = () => "dnd-roll-asks-dismissed:" + room;
@@ -2438,7 +2480,7 @@ function drawAiDmRolls() {
     ? (state.party ?? []).flatMap((_, index) => pendingRollAsks(index).filter(({ ask }) => ask.kind !== "attack").map(entry => ({ ...entry, index })))
     : [];
   box.hidden = !open.length;
-  if (open.length && currentTab !== "scene") $("tab-scene").classList.add("has-news");
+  if (open.length && currentTab !== "scene" && currentTab !== "combat") $("tab-scene").classList.add("has-news");
   // The request's text is in the key, so an edited request ("Perception DC 13"
   // corrected to "Investigation DC 14") redraws its button.
   const key = open.map(({ action }) => action.id + ":" + action.text).join("\u0001");
@@ -2453,7 +2495,7 @@ function drawAiDmRolls() {
       $("character").value = String(index);
       $("character").dispatchEvent(new Event("change"));
       drawChips();
-      showTab("scene");
+      if (state?.combat) showTab("combat"); else showTab("scene");
       drawRollAsks();
       document.querySelector('#roll-asks .roll-ask[data-ask="' + action.id + '"] .roll-ask-buttons button')?.click();
     };
@@ -2688,6 +2730,12 @@ $("action-form").onsubmit = async event => {
     $("action-text").value = "";
     countAction();
     $("action-status").textContent = "Added to the story.";
+    // "I cast Bless" typed out: who gets it is picked on the Bless card.
+    if (/\bcast(s|ing)?\s+bless\b/i.test(text) && !$("bless-card").hidden) {
+      $("bless-card").open = true;
+      scrollToCard($("bless-card"));
+      $("bless-status").textContent = "Pick who gets Bless, then tap Cast: that's what adds the 1d4 and uses the slot.";
+    }
     await sync();
   } catch (error) {
     $("action-status").textContent = error.message;
@@ -2907,6 +2955,7 @@ function previewDice() {
   drawTablePrompt(); // the real-dice box asks for the right number
   drawInspireDice();
   drawTrainingDie();
+  drawBlessDie();
   const parsed = parseDice($("dice-expression").value.trim() || "d20");
   if (!parsed) return stageDice([]);
   const faces = parsed.dice.flatMap(die => Array.from({ length: die.count }, () => ({ sides: die.sides })));
@@ -3004,6 +3053,26 @@ function drawSkillPicker() {
     if (skill) rollSkill(skill[0], skill[2]);
   };
 }
+// Skill checks on the Combat tab: the proficient ones as chips, the rest in a list.
+function drawCombatSkills() {
+  const skills = (!playsHere() || ended ? [] : sheets[selectedCharacter()?.name]?.skills ?? []).filter(([, , value]) => rollableFrom(value));
+  $("combat-skills-card").hidden = !skills.length;
+  if (!skills.length) return;
+  $("combat-skills").replaceChildren(...skills.filter(([, , , note]) => note).map(([name, , value]) => {
+    const chip = element("button", "chip", name + " " + value);
+    chip.type = "button";
+    chip.onclick = () => rollSkill(name, value);
+    return chip;
+  }));
+  const more = $("combat-skill-more");
+  more.replaceChildren(new Option("Another skill…", ""), ...skills.filter(([, , , note]) => !note).map(([name, ability, value]) => new Option(name + " (" + ability + ") " + value, name)));
+  more.value = "";
+  more.onchange = () => {
+    const skill = skills.find(([name]) => name === more.value);
+    more.value = "";
+    if (skill) rollSkill(skill[0], skill[2]);
+  };
+}
 // Every roll starts at Normal unless the caller says otherwise: advantage from
 // one roll (Reckless, a sheet's "adv.") must never carry into the next.
 function openDice(expression = "", label = "", onResult = null, mode = "normal") {
@@ -3018,6 +3087,7 @@ function openDice(expression = "", label = "", onResult = null, mode = "normal")
   dice.labelFromPurpose = null;
   dice.trained = false;
   dice.ask = null;
+  $("dice-bless").checked = true;
   $("mod-value").textContent = "+0";
   $("dice-expression").value = expression;
   $("dice-label").textContent = label ? label + " · " + expression : "";
@@ -3113,6 +3183,7 @@ function setRollPurpose(text) {
   for (const chip of $("dice-for").querySelectorAll(":scope > .chip")) chip.classList.toggle("is-active", chip.textContent === text);
   if (!/^(Saving throw|Check|Attack|Damage)$/.test(text)) $("dice-ability").hidden = true;
   drawTrainingDie();
+  drawBlessDie();
 }
 // Put a roll in the tray with the character's own bonus, as a preset does.
 function setDiceRoll(label, expression, mode = "normal") {
@@ -3210,7 +3281,7 @@ $("dice-roll").onclick = async () => {
     $("dice-status").textContent = "Try something like d20+5, 2d6+3, or 1d12+7.";
     return;
   }
-  await landRoll(result, purpose);
+  await landRoll(blessResult(result), purpose);
 };
 // Real dice at the table: the same roll, from the number the player enters,
 // so crits, death saves, attacks and sharing all work as with the app's dice.
@@ -3231,7 +3302,7 @@ $("dice-table").onsubmit = async event => {
     return;
   }
   $("dice-table-value").value = "";
-  await landRoll(result, purpose);
+  await landRoll(blessResult(result), purpose);
 };
 // Real dice are opt-in per phone: a group that rolls its own turns the box on
 // once and it stays on; everyone else never sees it.
@@ -5168,7 +5239,7 @@ function rememberEffects(fresh) {
   memory.ids = [...new Set([...memory.ids, ...(combat.enemies ?? []).map(enemy => String(enemy.id ?? "").slice(0, 12)).filter(Boolean)])].slice(-60);
   const known = new Set(memory.lines.map(line => line.id));
   for (const action of fresh.actions ?? []) {
-    if (!known.has(action.id) && effectStoryLine(action.text)) memory.lines.push({ id: action.id, name: action.name, text: action.text });
+    if (!known.has(action.id) && (effectStoryLine(action.text) || parseBless(action.text))) memory.lines.push({ id: action.id, name: action.name, text: action.text });
   }
   memory.lines = memory.lines.sort((a, b) => Number(a.id) - Number(b.id)).slice(-200);
   storage.set(EFFECTS_KEY(), JSON.stringify(memory));
@@ -5183,7 +5254,7 @@ async function catchUpEffects() {
   drawEffects();
 }
 const effectsNow = () => activeEffects(effectMemory().lines, state?.combat, effectMemory().ids);
-const effectText = effect => effect.name + " · " + effect.who.replace(/^The /, "") + " · " + (effect.left === 1 ? "last round" : effect.left + " rounds");
+const effectText = effect => effect.name + (effect.name === "Bless" && blessTargets(effectMemory().lines, effect.who).length ? " on " + blessTargets(effectMemory().lines, effect.who).map(name => name.replace(/^The /, "")).join(", ") : "") + " · " + effect.who.replace(/^The /, "") + " · " + (effect.left === 1 ? "last round" : effect.left + " rounds");
 const warnedEffects = new Set();
 function drawEffects() {
   const effects = state?.combat ? effectsNow() : [];
@@ -5198,6 +5269,87 @@ function drawEffects() {
       statusPop("⏳ " + effect.name + " ends after this round", "status", true);
     }
   }
+}
+
+// ── 🙏 Bless: the caster picks who gets it; the dice tray adds the 1d4 to
+// their attack rolls and saves (src/gamenight.js). ──
+const BLESS_CAST = () => "dnd-bless-cast:" + room; // a cast outside a fight made on this phone: its timer starts with the fight
+const blessPick = { index: null, names: new Set() };
+const blessCaster = name => blessedBy(name, { effects: state?.combat ? effectsNow() : [], lines: effectMemory().lines, actions: state?.actions ?? [] });
+function blessingNow() {
+  if (!state || !playsHere() || dice.locked || !singleD20() || !blessRoll(dice.label, $("dice-for-text").value)) return null;
+  return blessCaster(selectedCharacter()?.name ?? "");
+}
+function drawBlessDie() {
+  const caster = blessingNow();
+  $("dice-bless-row").hidden = !caster;
+  if (caster) setText("dice-bless-text", "🙏 Bless (" + caster.replace(/^The /, "") + "): the app adds 1d4 to this roll");
+}
+const blessResult = result => blessingNow() && $("dice-bless").checked ? withBless(result, roll("1d4").total) : result;
+function drawBless() {
+  const index = myIndex();
+  const character = index === null ? null : selectedCharacter();
+  const can = Boolean(character) && !ended && Boolean(backend.postAction) && Array.isArray(state?.actions) && /\bBless\b/.test(character.moves ?? "");
+  $("bless-card").hidden = !can;
+  if (!can) return;
+  if (blessPick.index !== index) { blessPick.index = index; blessPick.names.clear(); $("bless-status").textContent = ""; }
+  const sheet = sheets[character.name];
+  const tracked = (sheet?.resources ?? []).some(resource => resource.slots);
+  const levels = tracked ? castableLevels({ slot: 1 }, sheet, readRes(index)) : [1];
+  const picked = Number($("bless-level").value);
+  $("bless-level").replaceChildren(...levels.map(level => new Option(ORDINAL[level] + "-level: up to " + blessMax(level), String(level))));
+  if (levels.includes(picked)) $("bless-level").value = String(picked);
+  $("bless-level-row").hidden = !levels.length;
+  const most = blessMax($("bless-level").value);
+  for (const name of [...blessPick.names]) if (!state.party.some(member => member.name === name) || blessPick.names.size > most) blessPick.names.delete(name);
+  $("bless-who").replaceChildren(...state.party.map(member => {
+    const on = blessPick.names.has(member.name);
+    const chip = element("button", "chip", member.name.replace(/^The /, ""));
+    chip.type = "button";
+    chip.setAttribute("aria-pressed", String(on));
+    chip.disabled = !on && blessPick.names.size >= most;
+    chip.onclick = () => { if (on) blessPick.names.delete(member.name); else blessPick.names.add(member.name); drawBless(); };
+    return chip;
+  }));
+  $("bless-cast").disabled = !levels.length || !blessPick.names.size;
+  setText("bless-cast", levels.length ? "Cast Bless" + (blessPick.names.size ? " on " + blessPick.names.size : "") : "No spell slots left");
+}
+$("bless-level").onchange = drawBless;
+$("bless-cast").onclick = async () => {
+  const index = myIndex();
+  if (index === null || !blessPick.names.size) return;
+  const level = Number($("bless-level").value) || 1;
+  const names = state.party.map(member => member.name).filter(name => blessPick.names.has(name));
+  const sheet = sheets[partyName(index)];
+  $("bless-cast").disabled = true;
+  try {
+    // The names first, then the timer: every phone reads them together.
+    await backend.postAction(room, index, blessPost(names));
+    if ((sheet?.resources ?? []).some(resource => resource.slots)) saveRes(index, spendResource(sheet, readRes(index), slotKey(level)));
+    if (myIndex() === index) setCondition("Concentrating", 1);
+    if (state.combat && fightTag(state.combat)) { storage.set(BLESS_CAST(), "null"); startEffect(index, "Bless", true); }
+    else storage.set(BLESS_CAST(), JSON.stringify({ who: partyName(index) }));
+    markTurnUse(index, "Bless", "action", true);
+    blessPick.names.clear();
+    $("bless-card").open = false;
+    $("bless-status").textContent = "";
+    statusPop("🙏 Bless is up: +1d4 on attacks and saves", "gold", true);
+    await sync();
+    drawHp();
+    showOptions();
+  } catch (error) {
+    $("bless-status").textContent = error.message;
+    $("bless-cast").disabled = false;
+  }
+};
+// Bless cast just before a fight: the phone that cast it starts its timer
+// when the fight does.
+function carryBless() {
+  const cast = readJson(BLESS_CAST(), null);
+  if (!cast?.who || boardMode || !state?.combat || !fightTag(state.combat)) return;
+  storage.set(BLESS_CAST(), "null");
+  const index = state.party.findIndex(member => member.name === cast.who);
+  if (index >= 0 && blessWaiting(state.actions).some(entry => entry.who === cast.who)) startEffect(index, "Bless", true);
 }
 
 // While you were away: a phone that missed two or more DM updates (the
@@ -7163,6 +7315,8 @@ function drawCombat() {
   if (isHost && encounterLoaded) drawDifficulty();
   drawMap();
   drawEffects();
+  drawFightLog();
+  carryBless();
   drawHitReport();
   drawHitInbox();
   const combat = state?.combat;
@@ -7952,7 +8106,8 @@ function deathSaveBox(index) {
   rollButton.textContent = rolled ? "Rolled this round: next save on your next turn" : "Roll death save";
   rollButton.disabled = rolled;
   rollButton.hidden = Boolean(outcome);
-  rollButton.onclick = () => openDice("d20", "Death save", async natural => {
+  rollButton.onclick = () => openDice("d20", "Death save", async (total, landed) => {
+    const natural = blessedDeathSave(total, landed.natural);
     // The tray stays open: once there's an outcome (or they're back up),
     // further rolls don't count.
     const before = readDeath(index);
