@@ -10,7 +10,7 @@ import { storyReady, newestActionId, tableText, turnPosts, tauntPost, lootPlan, 
   saveAnswer, saveAskText, narrationDue, roundDue, alreadyRan, conditionLine, turnEndCursor,
   lairTurn, lairDamage, phaseStep, fightUsed, shieldFromUsed, reactionSpent, usedAsk, reactionsDue, usedSettle, reactionWaitText,
   lairDueUsed, legendaryDueUsed, fightLayout, enemyMove, turnMapPlan, mapPiecesOf, mapZones, enemyFlee, coverOn, strikeFrom, strikesFromAfar, noStrikeLine, withSight, sightEdge, seesFrom, FIGHT_OVER } from "./autopilot.js";
-import { enemyTurnCheck, fightTurnNow, freshFight, zoneFromMap, withZone, zoneOf, cleanMap, cleanTerrain, OPPORTUNITY, enemyOut, cleanSky, tidyMoves, tidyParty } from "./encounter.js";
+import { mergeEncounter, enemyTurnCheck, fightTurnNow, freshFight, zoneFromMap, withZone, zoneOf, cleanMap, cleanTerrain, OPPORTUNITY, enemyOut, cleanSky, tidyMoves, tidyParty } from "./encounter.js";
 import { RULES } from "./rules-version.js";
 import { CLAUDE_URL, AdviceError, claudeRequest, readAdvice, dmRequest, readEnemies, readDmHelp, readAdventure, readCharacter, readChapter, readLevelup, DM_TOOL_MODES, refreshRecap, aiDmRequest, readAiDm, FLOURISH_MODE, flourishRequest, readFlourish, MERCHANT_MODE, merchantRequest, readMerchant, NPC_MODE, NPC_PROMPT_CHARS, npcRequest, readNpc, readRiddle, readBallad, SIDE_QUEST_MODE, SIDE_QUEST_STEPS, sideQuestWeek, sideQuestNext, sideQuestPrompt, sideQuestRequest, readSideQuest } from "./advice.js";
 
@@ -523,6 +523,19 @@ const asHost = async (code: string, fn: string, args: Record<string, unknown> = 
   return fn === "room" && (answer as Record<string, unknown> | null)?.party ? { ...(answer as Record<string, unknown>), party: tidyParty((answer as Record<string, unknown>).party) } : answer;
 };
 
+// Saves the enemies this step changed. base: the copy it read. The host's
+// screen may have changed them meanwhile (a tap, a zone), so its changes and
+// these are merged, and the save only lands on the copy it was merged with.
+// Returns the enemies as the table now has them.
+async function saveFoes(code: string, base: any[], mine: any[]): Promise<any[]> {
+  for (let tries = 0; tries < 5; tries++) {
+    const cloud = await asHost(code, "encounter_get") as { enemies?: any[]; updated?: number } | null;
+    const merged = Array.isArray(cloud?.enemies) ? mergeEncounter(base, mine, cloud!.enemies) : mine;
+    if (await asHost(code, "encounter_swap", { enemies: merged, seen: cloud?.updated ?? null }) !== false) return merged;
+  }
+  throw new Error("The enemies couldn't be saved.");
+}
+
 async function autopilotSweep(req: Request, reply: (body: unknown, status?: number) => Response) {
   const ok = await rpcService("dnd_ap_key_ok", { p_key: req.headers.get("x-dnd-autopilot") ?? "" }).catch(() => false);
   if (ok !== true) return reply({ error: "Not allowed." }, 401);
@@ -680,8 +693,7 @@ async function serverTurn(code: string, uid: string, room: Record<string, any>, 
       // opportunity attacks.
       const zones = mapZones(tokens, room, enemies, movedIds);
       if (zones.changed) {
-        enemies = zones.enemies;
-        await asHost(code, "encounter_save", { enemies });
+        enemies = await saveFoes(code, enemies, zones.enemies);
         await asHost(code, "combat_enemies", { enemies: publicEnemies(enemies) }).catch(() => null);
         for (const name of zones.left) await asHost(code, "post_scene", { text: OPPORTUNITY(name) }).catch(() => null);
       }
@@ -701,7 +713,7 @@ async function serverTurn(code: string, uid: string, room: Record<string, any>, 
         return markNow();
       }
       const fight = fightJoin(enemies, joining, true);
-      await asHost(code, "encounter_save", { enemies: fight.enemies });
+      fight.enemies = await saveFoes(code, enemies, fight.enemies);
       await asHost(code, "combat_enemies", { enemies: publicEnemies(fight.enemies) });
       log("Joining the fight: " + fight.names.join(", ") + ".");
       return markNow();
@@ -709,7 +721,7 @@ async function serverTurn(code: string, uid: string, room: Record<string, any>, 
     if (turn.combat?.start && turn.combat.enemies?.length) {
       const fight = fightJoin(enemies, turn.combat, false);
       fight.enemies = freshFight(fight.enemies); // a new fight: last fight's turn stamps don't count
-      await asHost(code, "encounter_save", { enemies: fight.enemies });
+      fight.enemies = await saveFoes(code, enemies, fight.enemies);
       await asHost(code, "combat_set", { round: 1, turn: null, enemies: publicEnemies(fight.enemies), reset: true });
       await asHost(code, "map_reset").catch(() => null);
       // The DM's layout: walls, cover and difficult terrain, everyone placed.
@@ -743,6 +755,8 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
   let room = first;
   const encounter = await asHost(code, "encounter_get").catch(() => null) as { enemies?: any[] } | null;
   let enemies: any[] = Array.isArray(encounter?.enemies) ? encounter!.enemies : [];
+  let foesRead = enemies; // the table's copy these started from (saveFoes)
+  const keepEnemies = async () => { enemies = foesRead = await saveFoes(code, foesRead, enemies); };
   const fight = fightMemory(memory, room);
   if (memory.fight?.tag !== fight.tag) {
     memory.fight = fight;
@@ -759,7 +773,7 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
   const setUsed = (next: Record<string, any>) => { used = next; memory.used = next; };
   setUsed(used);
   const saveEnemies = async () => {
-    await asHost(code, "encounter_save", { enemies });
+    await keepEnemies();
     await asHost(code, "combat_enemies", { enemies: publicEnemies(enemies) }).catch(() => null);
   };
   const step = async (turn: { turn: string | null; round: number }) => {
@@ -835,7 +849,7 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
       edge = sightEdge({ tokens: after, terrain }, "en:" + enemy.id, target, room.party?.[index]?.moves);
       if (battle && !strikeFrom(at, tokens[target], terrain.walls ?? [], ranged, sees)) {
         enemies = enemies.map(foe => foe.id === enemy.id ? { ...foe, ran: round } : foe);
-        await asHost(code, "encounter_save", { enemies });
+        await keepEnemies();
         const line = noStrikeLine(enemy, String(room.party?.[index]?.name ?? "").replace(/^The /, ""), ranged, sees) + note + ".";
         await tell(index, line);
         return { line, damage: 0, held: true };
@@ -845,7 +859,7 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
       shielded: shieldFromUsed(room, enemies, used, index), canReact: !reactionSpent(room, enemies, used, index) });
     if (!legendary) {
       enemies = enemies.map(foe => foe.id === enemy.id ? { ...foe, spent: run.spent, ran: round } : foe);
-      await asHost(code, "encounter_save", { enemies });
+      await keepEnemies();
     }
     await tell(index, run.line + note);
     for (const hit of run.hits) room = await hurt(code, room, index, hit.amount, hit.crit, tell);
@@ -863,22 +877,25 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
     if (!room.combat) return { retry: null };
     const party = room.party ?? [];
     // Saves the server asked for: settled as each is rolled.
-    const used: number[] = Array.isArray(memory.savesUsed) ? memory.savesUsed : [];
+    // Not "used": that's the fight's shared record above. Hiding it here lost
+    // every reaction the server asked for (a hit waiting on Counter or Shield
+    // never landed), and its lair and legendary counts, from Dec 6 to Dec 28.
+    const answered: number[] = Array.isArray(memory.savesUsed) ? memory.savesUsed : [];
     const open: any[] = [];
     for (const ruling of Array.isArray(memory.saves) ? memory.saves : []) {
-      const answer = saveAnswer(room, ruling, used);
+      const answer = saveAnswer(room, ruling, answered);
       if (!answer) {
         if (Date.now() - Number(ruling.at ?? 0) < 600000) open.push(ruling);
         continue;
       }
-      used.push(answer.id);
+      answered.push(answer.id);
       const amount = answer.result === "failed" ? Number(ruling.failed) || 0 : Number(ruling.saved) || 0;
       if (amount > 0) room = await hurt(code, room, ruling.index, amount, false, tell);
       if (answer.result === "failed" && ruling.condition) await tell(ruling.index, conditionLine(ruling.condition, ruling.source));
       log(String(ruling.name).replace(/^The /, "") + (answer.result === "failed" ? " failed" : " made") + " the " + ruling.save.roll + " (" + ruling.source + ")" + (amount ? ": " + amount + " damage." : "."));
     }
     memory.saves = open;
-    memory.savesUsed = used.slice(-40);
+    memory.savesUsed = answered.slice(-40);
     // Reactions the server offered: Shield turns the hits into misses (and
     // stays up until the caster's next turn), Uncanny Dodge halves them, and
     // no answer within a minute (or "take the hit") lands them as rolled.
@@ -886,12 +903,12 @@ async function fightSteps(code: string, uid: string, first: Record<string, any>,
     // here the same way (and one asked here, there): once, by whoever runs it.
     let released = false;
     const { settle, waiting } = reactionsDue(room, used);
-    for (const { ask, used: usedIt, answered, outcome: out } of settle) {
+    for (const { ask, used: usedIt, answered: replied, outcome: out } of settle) {
       setUsed(usedSettle(used, ask, usedIt));
       for (const hit of out.hits) if (hit.amount > 0) room = await hurt(code, room, ask.index, hit.amount, hit.crit, tell);
       if (out.saves.length) released = true;
       await askSaves(ask.index, out.saves);
-      log(String(party[ask.index]?.name ?? "").replace(/^The /, "") + (usedIt ? " used " + ask.name + "." : answered ? " took the hit." : " didn't answer in time: the hit lands."));
+      log(String(party[ask.index]?.name ?? "").replace(/^The /, "") + (usedIt ? " used " + ask.name + "." : replied ? " took the hit." : " didn't answer in time: the hit lands."));
     }
     if (waiting.length) return { retry: 5 }; // the fight waits (a minute at most) on a reaction
     if (released) return { retry: 10 }; // the saves the hit carried are asked now: the fight waits on them

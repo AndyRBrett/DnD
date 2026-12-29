@@ -73,7 +73,7 @@ test("a ranged enemy keeps its distance and only moves to get a clear shot", () 
 test("enemyMove: an enemy's own turn steps toward the character it attacks, with a note for its attack line", () => {
   const step = enemyMove({ tokens, terrain }, room, [goblin, archer], goblin, 0);
   assert.equal(step.key, "en:1");
-  assert.match(step.note, /^🗺️ moved 30 ft to [A-L][1-8]$/);
+  assert.match(step.note, /^🗺️ .+ moved 30 ft to [A-L][1-8]$/);
   const down = { ...room, hp: { ...room.hp, "The Bram": { hp: 0, max: 25 } } };
   const near = enemyMove({ tokens: { ...tokens, "en:1": [3, 4] }, terrain }, down, [goblin], goblin, 0);
   assert.ok(near, "a character who is down doesn't block the way");
@@ -174,6 +174,6 @@ test("the server reconciles zones after the DM's map moves", async () => {
   const index = await read("supabase/functions/dnd-advise/index.ts");
   const block = index.slice(index.indexOf("const mapPlan ="), index.indexOf("if (turn.milestone)"));
   assert.match(block, /mapZones\(tokens, room, enemies, movedIds\)/);
-  assert.match(block, /encounter_save/);
+  assert.match(block, /saveFoes\(code, enemies, zones\.enemies\)/);
   assert.match(block, /OPPORTUNITY\(name\)/);
 });
