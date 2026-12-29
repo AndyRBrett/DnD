@@ -7705,7 +7705,8 @@ function drawCombat() {
   drawPause();
   const myTurn = Boolean(current && current.key === myKey);
   $("combat-ask").hidden = !myTurn || !state?.ai || ended;
-  $("combat-end-turn").hidden = !myTurn || !backend.postAction || !Array.isArray(state?.actions);
+  // While the DM has it paused, a stray tap mustn't pass the turn and set it off.
+  $("combat-end-turn").hidden = !myTurn || heldNow() === "paused" || !backend.postAction || !Array.isArray(state?.actions);
   $("turn-more").hidden = $("combat-end-turn").hidden;
   if ($("turn-more").hidden) $("ready-form").hidden = true;
   drawReadied(combat, me, myTurn);
@@ -10394,6 +10395,7 @@ $("combat-end-turn").onclick = async () => {
   flushMiss();
   const button = $("combat-end-turn");
   const me = Number($("character").value);
+  const left = heldNow() === "left";
   button.disabled = true;
   button.textContent = "Passing the turn…";
   $("combat-status").textContent = "";
@@ -10403,6 +10405,9 @@ $("combat-end-turn").onclick = async () => {
       try {
         const next = await backend.combatPassTurn(room, me);
         state.combat = { ...state.combat, turn: next.turn, round: next.round };
+        // Passing a turn leaves no post, and a fight left mid-round last time
+        // starts again only on one: say it in the story (fightLeftOff).
+        if (left) await backend.postAction(room, me, END_TURN).catch(() => {});
         drawCombat();
         sync();
         return;
@@ -13025,6 +13030,7 @@ const plainSpeech = text => String(text).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\
 function readAloud(scene) {
   // The awards announce themselves one at a time (boardAwards): reading the list would spoil them.
   if (!boardVoiceOn() || !("speechSynthesis" in window || !aiVoiceOff) || sceneAudience(scene.text) || parseAwards(scene.text) || parseChapter(scene.text) || parseCredits(scene.text)) return;
+  if ([FIGHT_PAUSED, FIGHT_RESUMED].some(mark => String(scene.text).startsWith(mark))) return; // its title card says it (and the paid voice isn't spent on it)
   if (!speechUnlocked) { speechWaiting = scene; drawBoardVoice(); return; }
   sayScene(scene);
 }

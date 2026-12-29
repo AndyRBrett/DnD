@@ -71,3 +71,21 @@ test("no driver runs a held fight, and the app's words cost no Claude call", () 
   const hold = app.slice(app.indexOf("async function holdFight("), app.indexOf("function drawPause("));
   assert.doesNotMatch(hold, /dmAsk|aiDmTurn|advise/);
 });
+
+test("ending a turn starts a left fight again, and can't start a paused one", () => {
+  const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  const end = app.slice(app.indexOf('$("combat-end-turn").onclick'), app.indexOf('$("delay-turn").onclick'));
+  assert.match(end, /const left = heldNow\(\) === "left";[\s\S]*combatPassTurn\(room, me\);[\s\S]*if \(left\) await backend\.postAction\(room, me, END_TURN\)/);
+  assert.match(app, /\$\("combat-end-turn"\)\.hidden = !myTurn \|\| heldNow\(\) === "paused"/);
+});
+
+test("the natural voice never reads the tag, and the TV doesn't spend it on the markers", async () => {
+  const { stripTypeScriptTypes } = await import("node:module");
+  const voice = readFileSync(new URL("../supabase/functions/dnd-voice/index.ts", import.meta.url), "utf8");
+  const at = voice.indexOf("export function speechText");
+  const speechText = new Function("MAX_CHARS", stripTypeScriptTypes(voice.slice(at, voice.indexOf("\n}\n", at) + 3)).replace("export ", "") + "return speechText;")(3000);
+  assert.equal(speechText(pauseScene(combat, "Roan")), "The fight is paused in round 3. Roan is up when you're back.");
+  assert.equal(speechText("The hall · shakes."), "The hall · shakes.");
+  const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  assert.match(app, /\[FIGHT_PAUSED, FIGHT_RESUMED\]\.some\(mark => String\(scene\.text\)\.startsWith\(mark\)\)\) return;/);
+});
