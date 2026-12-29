@@ -354,6 +354,13 @@
 
       <div class="char-bar" id="char-bar">
         <select id="character" class="sr-only" aria-label="Your character"></select>
+        <div id="hero-bar" class="hero-bar" hidden>
+          <button id="hero-me" class="hero-me" type="button">
+            <img id="hero-crest" class="hero-bar-crest" alt="" width="46" height="46">
+            <span class="hero-words"><b id="hero-name"></b><span class="hero-hp" aria-hidden="true"><i id="hero-hp-fill"></i></span><small id="hero-line"></small></span>
+          </button>
+          <button id="hero-switch" class="hero-switch" type="button" aria-expanded="false" aria-controls="char-chips">Switch</button>
+        </div>
         <div id="char-chips" class="chip-row" role="group" aria-label="Your character"></div>
         <a id="stands-link" class="stands-link" hidden>👀 Not playing tonight? Watch from the stands</a>
         <div class="status-row">
