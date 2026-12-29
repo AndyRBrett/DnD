@@ -1291,7 +1291,7 @@ $("cancel").onclick = () => {
   $("cancel").hidden = true;
   $("publish").textContent = "Publish update";
 };
-$("character").onchange = () => { showOptions(); sayHere(); drawFirstSteps(); drawHeroCard(); drawInventory(); drawSideQuest(); loadSideQuest(); if (state && !isHost) renderStory(); }; // a split party: each character has its own scene
+$("character").onchange = () => { newHeroCall(); showOptions(); sayHere(); drawFirstSteps(); drawHeroCard(); drawInventory(); drawSideQuest(); loadSideQuest(); if (state && !isHost) renderStory(); }; // a split party: each character has its own scene
 $("ask-claude").onclick = () => askClaude();
 async function copyForChat(wholeParty) {
   const character = selectedCharacter();
@@ -3541,9 +3541,9 @@ $("alerts").onclick = () => {
 };
 // kind: "turn" or "roll". The call across the top always shows; the sound and
 // the buzz follow the 🔔 button.
-function alertMe(kind, text = "") {
+function alertMe(kind, text = "", index = myIndex()) {
   if (boardMode) return;
-  showCall(kind, text);
+  showCall(kind, text, index);
   soundAlert(kind);
 }
 function soundAlert(kind) {
@@ -3560,10 +3560,13 @@ function soundAlert(kind) {
 // turn or the request is over. Your turn sounds once more if it's left alone
 // and leaves after a minute; a roll the table is waiting on keeps asking.
 const CALL_NUDGE = 25000, CALL_ENDS = 60000;
-const call = { kind: "", nudge: 0, end: 0 };
-function showCall(kind, text) {
-  const who = partyName(myIndex() ?? -1)?.replace(/^The /, "") ?? "";
+const call = { kind: "", index: null, nudge: 0, end: 0 };
+// index: whose turn or roll it is; on a shared phone, not always the picked one.
+function showCall(kind, text, index = myIndex()) {
+  if (boardMode) return; // the TV is nobody's phone
+  const who = partyName(index ?? -1)?.replace(/^The /, "") ?? "";
   call.kind = kind;
+  call.index = index;
   $("turn-call").className = "turn-call is-" + kind;
   $("turn-call-title").textContent = kind === "turn" ? "⚔️ Your turn" + (who ? ", " + who : "") + "!" : "🎲 " + (who ? who + ": roll" : "Roll") + " needed";
   $("turn-call-text").textContent = text || (kind === "turn" ? "Tap to take it." : "Tap to see it.");
@@ -3586,16 +3589,27 @@ function hideCall() {
   clearTimeout(call.end);
 }
 $("turn-call").onclick = () => {
-  const { kind } = call;
+  const { kind, index } = call;
   hideCall();
+  if (index !== null && index !== myIndex() && state?.party?.[index]) {
+    // A story action still being typed belongs to the character it was written for.
+    if ($("action-text").value.trim()) $("notice").textContent = "Post or clear the action you're typing, then pick " + partyName(index).replace(/^The /, "") + ".";
+    else { $("character").value = String(index); $("character").onchange(); }
+  }
   showTab(state?.combat ? "combat" : "scene");
   const waiting = [...document.querySelectorAll(".conc-save"), $("roll-asks"), $("oa-prompt")].find(box => !box.hidden && box.offsetParent);
   scrollToCard(kind === "roll" && waiting ? waiting : $(state?.combat ? "combat-head" : "roll-asks"));
 };
+// Another character picked: the old one's call goes, and what this one already
+// owes shows (drawRollAsks).
+function newHeroCall() {
+  hideCall();
+  askAlertsSeen = null;
+}
 // Over without a tap: the turn passed, or nothing is waiting on this phone.
 function settleCall() {
   if (!call.kind) return;
-  const index = myIndex();
+  const { index } = call;
   const over = index === null || ended || (call.kind === "turn" ? state?.combat?.turn !== "pc:" + index
     : !pendingRollAsks(index).some(({ answered }) => !answered) && $("oa-prompt").hidden && !pendingSaves().some(save => save.index === index));
   if (over) hideCall();
@@ -7709,7 +7723,7 @@ function concentrationCheck(index, damage, key = "") {
   storage.set(pendingKey(), JSON.stringify([...pendingSaves(), { index, damage, dc, key, id }].slice(-20)));
   const text = "🧠 " + partyName(index).replace(/^The /, "") + ": Concentration save, DC " + dc + " Constitution, or the spell ends.";
   $("notice").textContent = text;
-  alertMe("roll", "Concentration save, DC " + dc);
+  alertMe("roll", "Concentration save, DC " + dc, index);
   tellTable(index, "🧠 took " + damage + " damage while concentrating: DC " + dc + " Constitution save");
   drawConcentration();
   return text;

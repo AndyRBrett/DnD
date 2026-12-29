@@ -11,7 +11,7 @@ test("sound unlocks when a touch ends, on every tap, not on pointerdown", () => 
 });
 test("the banner always shows; the bell only silences the sound and buzz", () => {
   const alert = part("function alertMe(", "function soundAlert(");
-  assert.match(alert, /if \(boardMode\) return;\n  showCall\(kind, text\);\n  soundAlert\(kind\);/);
+  assert.match(alert, /if \(boardMode\) return;\n  showCall\(kind, text, index\);\n  soundAlert\(kind\);/);
   assert.match(part("function soundAlert(", "const CALL_NUDGE"), /^function soundAlert\(kind\) \{\n  if \(!alertsOn\(\)\) return;/);
   assert.match(part("function soundAlert(", "const CALL_NUDGE"), /isHost \? null : navigator\.audioSession/, "the host's mic session is left alone");
 });
@@ -19,4 +19,9 @@ test("a player's phone stays awake in a fight; the host's own wake lock is untou
   const awake = part("function keepAwake(", "function stopMic(");
   assert.match(awake, /if \(boardMode \|\| isHost \|\| !state\) return;/);
   assert.match(awake, /else if \(!listening\) releaseScreen\(\);/);
+});
+test("the TV never shows a call, and a call keeps the character it's for", () => {
+  assert.match(part("function showCall(", "function hideCall("), /^function showCall\(kind, text, index = myIndex\(\)\) \{\n  if \(boardMode\) return;/);
+  assert.match(part("function settleCall(", "const AI_DM_FOLLOW"), /const \{ index \} = call;/);
+  assert.match(part("function concentrationCheck(", "function drawConcentration("), /alertMe\("roll", "Concentration save, DC " \+ dc, index\);/);
 });
