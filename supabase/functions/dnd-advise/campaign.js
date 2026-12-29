@@ -71,7 +71,7 @@ export const party = [
     "any | Unarmored Defense — AC 16 (10 + Dex 2 + Con 4).",
     "any | Mindless Rage — Can't be charmed or frightened while raging."
   ]),
-  profile("Dum Dum", "Variant Human Battle Master fighter (gladiator) · Level 10 · AC 18", [
+  profile("Dum Dum", "Female Variant Human Battle Master fighter (gladiator, she/her) · Level 10 · AC 18", [
     // The DM's own version of the character (December 2026), as for Arcturus.
     "combat | Heavy Weapon — +6 to hit, 1d12+8. Three attacks on the 1st turn of every combat with diminishing damage: the 2nd hit does 1d10+6, the 3rd hit does 1d8+4.",
     "combat | Dual Wielding — Fighting style: +5 to hit, 1d8+4 with each one-handed weapon. Both attacks hit 1 target, or 2 different targets once each.",

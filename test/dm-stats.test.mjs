@@ -22,7 +22,7 @@ Combat | Dagger — +6 to hit, 2d6+5, can be thrown.
 Danger | Counter -- Ring of the Dragon Champion: Reaction when a melee attack hits, chance to negate attack. Roll 6 or higher on 1d12.
 Aid | Cure Wounds — Touch, 1d8+6.
 Any | 🎒 Ember Lantern — Action: light it to shed warm golden light.` },
-  "Dum Dum": { name: "Dum Dum", role: "Variant Human Battle Master fighter (gladiator) · Level 10 · AC 18", moves: `Combat | Heavy Weapon -- +6 to hit, 1d12+8. Three attacks every 1st turn of combat with diminishing damage; 2nd hit does 1d10+6, 3rd hit does 1d8+4.
+  "Dum Dum": { name: "Dum Dum", role: "Female Variant Human Battle Master fighter (gladiator, she/her) · Level 10 · AC 18", moves: `Combat | Heavy Weapon -- +6 to hit, 1d12+8. Three attacks every 1st turn of combat with diminishing damage; 2nd hit does 1d10+6, 3rd hit does 1d8+4.
 Combat | Fighting style: Dual Wielding --+5 to hit, 1d8+4 with each one-handed weapon.
 Combat | Extra Attack — Only used when a 2nd target is within range. Counts as bonus action.
 Explore | Percieve Weakness — No action, once per turn.
