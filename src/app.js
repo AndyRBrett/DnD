@@ -2,7 +2,7 @@ import { recommend, coachingPrompt, partyPrompt, characterAbilities, withoutSpen
 import { createMusic } from "./music.js";
 import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
-import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate, blessMax, blessPost, parseBless, blessTargets, blessWaiting, blessedBy, blessRoll, withBless, blessedDeathSave, fightLogText } from "./gamenight.js";
+import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate, blessMax, blessPost, parseBless, blessTargets, blessWaiting, keepBless, blessedBy, blessRoll, withBless, blessedDeathSave, fightLogText } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
 import { fightSkyCard, naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, momentumPin, momentumHeld, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, ASSAULT_HOLD_MS, withFeatRound, stripFeatRound, earnedFeats, featKeys, newFeats, featShow, featLine, FEAT_ART, nemesisInFight, nemesisEntrance, nemesisGetaway, nemesisFallen, autoRecap, crestFor } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
@@ -3256,6 +3256,7 @@ function pickRollPurpose(text) {
 }
 for (const chip of $("dice-for").querySelectorAll(":scope > .chip")) chip.onclick = () => chip.classList.contains("is-active") ? setRollPurpose("") : pickRollPurpose(chip.textContent);
 $("dice-for-text").oninput = () => {
+  drawBlessDie();
   const typed = $("dice-for-text").value.trim();
   if (dice.labelFromPurpose && dice.labelFromPurpose !== typed) {
     dice.label = "";
@@ -5234,11 +5235,12 @@ function rememberEffects(fresh) {
   const combat = fresh.combat;
   // A fight that ended, or a new one (its round went back): start over.
   if (!combat || Number(combat.round) < memory.round) Object.assign(memory, { lines: [], ids: [], round: 0 });
+  memory.bless = keepBless(memory.bless, fresh.actions);
   if (!combat) { storage.set(EFFECTS_KEY(), JSON.stringify(memory)); return; }
   memory.round = Number(combat.round) || 0;
   memory.ids = [...new Set([...memory.ids, ...(combat.enemies ?? []).map(enemy => String(enemy.id ?? "").slice(0, 12)).filter(Boolean)])].slice(-60);
   const known = new Set(memory.lines.map(line => line.id));
-  for (const action of fresh.actions ?? []) {
+  for (const action of [...memory.bless.filter(line => !(fresh.actions ?? []).some(action => action.id === line.id)), ...(fresh.actions ?? [])]) {
     if (!known.has(action.id) && (effectStoryLine(action.text) || parseBless(action.text))) memory.lines.push({ id: action.id, name: action.name, text: action.text });
   }
   memory.lines = memory.lines.sort((a, b) => Number(a.id) - Number(b.id)).slice(-200);
@@ -5246,10 +5248,13 @@ function rememberEffects(fresh) {
 }
 let effectsCaughtUp = false;
 async function catchUpEffects() {
-  if (effectsCaughtUp || !state?.combat || !backend.sessionLog) return;
+  // Outside a fight only a Bless matters, and only when ten minutes hold more
+  // posts than the room read did.
+  const missed = () => (state?.actions ?? []).length >= 40 && Date.now() - Math.min(...state.actions.map(action => Number(action.created) || 0)) < 10 * 60000;
+  if (effectsCaughtUp || !backend.sessionLog || !(state?.combat || missed())) return;
   effectsCaughtUp = true;
   const log = await backend.sessionLog(room).catch(() => null);
-  if (!log?.actions || !state?.combat) return;
+  if (!log?.actions) return;
   rememberEffects({ combat: state.combat, actions: log.actions });
   drawEffects();
 }
@@ -5275,7 +5280,7 @@ function drawEffects() {
 // their attack rolls and saves (src/gamenight.js). ──
 const BLESS_CAST = () => "dnd-bless-cast:" + room; // a cast outside a fight made on this phone: its timer starts with the fight
 const blessPick = { index: null, names: new Set() };
-const blessCaster = name => blessedBy(name, { effects: state?.combat ? effectsNow() : [], lines: effectMemory().lines, actions: state?.actions ?? [] });
+const blessCaster = name => blessedBy(name, { effects: state?.combat ? effectsNow() : [], lines: effectMemory().lines, actions: effectMemory().bless ?? [] });
 function blessingNow() {
   if (!state || !playsHere() || dice.locked || !singleD20() || !blessRoll(dice.label, $("dice-for-text").value)) return null;
   return blessCaster(selectedCharacter()?.name ?? "");
@@ -5349,7 +5354,7 @@ function carryBless() {
   if (!cast?.who || boardMode || !state?.combat || !fightTag(state.combat)) return;
   storage.set(BLESS_CAST(), "null");
   const index = state.party.findIndex(member => member.name === cast.who);
-  if (index >= 0 && blessWaiting(state.actions).some(entry => entry.who === cast.who)) startEffect(index, "Bless", true);
+  if (index >= 0 && blessWaiting(effectMemory().bless).some(entry => entry.who === cast.who)) startEffect(index, "Bless", true);
 }
 
 // While you were away: a phone that missed two or more DM updates (the

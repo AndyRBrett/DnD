@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { blessMax, blessPost, parseBless, blessWaiting, blessedBy, blessRoll, withBless, blessedDeathSave, fightLogText, naturalRoll } from "../src/gamenight.js";
+import { blessMax, blessPost, parseBless, blessWaiting, keepBless, blessedBy, blessRoll, withBless, blessedDeathSave, fightLogText, naturalRoll } from "../src/gamenight.js";
 import { activeEffects, effectLine, boardMoment, parseRollAsk, rollAskLabel, rollAskText } from "../src/encounter.js";
 import { tableRoll } from "../src/dice.js";
 
@@ -35,6 +35,16 @@ test("a cast outside a fight stays up ten minutes", () => {
   assert.equal(blessedBy("Dum Dum", { actions: [cast], now: 1000 + 9 * 60000 }), "The White Wizard");
   assert.equal(blessedBy("Dum Dum", { actions: [cast], now: 1000 + 10 * 60000 }), null);
   assert.deepEqual(blessWaiting([cast, timer], 2000), [], "the fight's timer takes over");
+});
+
+test("a cast outlasts the room read's 40 posts, and so does losing it", () => {
+  const chatter = Array.from({ length: 40 }, (_, at) => ({ id: 10 + at, name: "Roan", text: "talks", created: 2000 }));
+  const kept = keepBless(keepBless([], [cast], 1500), chatter, 3000);
+  assert.equal(blessedBy("Dum Dum", { actions: kept, now: 3000 }), "The White Wizard");
+  const lost = keepBless(kept, [{ id: 60, name: "The White Wizard", text: "🧠 loses concentration (Con save 4 vs DC 10)", created: 3100 }], 3200);
+  assert.equal(blessedBy("Dum Dum", { actions: keepBless(lost, chatter, 3300), now: 3300 }), null);
+  assert.deepEqual(keepBless(kept, [], 1000 + 10 * 60000), []);
+  assert.match(app, /blessWaiting\(effectMemory\(\)\.bless\)/);
 });
 
 test("attack rolls and saves only", () => {

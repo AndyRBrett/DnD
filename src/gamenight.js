@@ -1921,6 +1921,13 @@ export function blessWaiting(actions, now = Date.now()) {
   }
   return [...up.values()].filter(entry => now - entry.at < BLESS_MINUTES * 60000).map(({ who, targets }) => ({ who, targets }));
 }
+// The recent cast and concentration lines, kept by each phone: the room read
+// holds only the latest 40 posts, fewer than ten chatty minutes.
+export function keepBless(kept, actions, now = Date.now()) {
+  const lines = new Map((kept ?? []).map(line => [String(line.id), line]));
+  for (const { id, name, text, created } of actions ?? []) if (parseBless(text) || concentrationOver(String(text ?? ""))) lines.set(String(id), { id, name, text, created });
+  return [...lines.values()].filter(line => now - (Number(line.created) || 0) < BLESS_MINUTES * 60000).sort((a, b) => Number(a.id) - Number(b.id));
+}
 // The caster whose Bless this character has now, or null. effects: the
 // fight's running timers; lines: the story lines kept for them.
 export function blessedBy(name, { effects = [], lines = [], actions = [], now = Date.now() } = {}) {
