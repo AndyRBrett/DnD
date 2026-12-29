@@ -1,7 +1,7 @@
 // Game-night moments for the TV board and the phones: crit and fumble
 // cinematics, loot reveals and the awards ceremony. Pure helpers (no DOM), so
 // tests can check them; app.js draws them.
-import { boardMoment, parseHitReport, sceneAudience, cleanHall, HALL_BADGES, sessionStats, isTwistPost, cleanNemesis, PREVIOUSLY, previouslyOn, previouslyParts, campShown } from "./encounter.js";
+import { boardMoment, parseHitReport, sceneAudience, cleanHall, HALL_BADGES, sessionStats, isTwistPost, cleanNemesis, PREVIOUSLY, previouslyOn, previouslyParts, campShown, areaSquares, lineOfSight, squareName, mapFeet, MAP_COLS, MAP_ROWS } from "./encounter.js";
 
 const short = name => String(name ?? "").replace(/^The /, "").trim();
 // A small stable hash, so every screen picks the same line for the same roll.
@@ -1948,3 +1948,72 @@ export const blessedDeathSave = (total, natural) => natural === 20 || natural ==
 // A story line as the fight log on the Combat tab shows it, without the tags
 // the app keeps for itself.
 export const fightLogText = text => String(text ?? "").replace(/ · \[feat [^\]]*\]/gu, "").replace(/ · fight \S+$/u, "");
+
+// ── 💥 The blast of an area attack on the battle map: what it covers, who it
+// catches, and the story line that shows it on every map. Kept here, not in
+// encounter.js, so the server's combat rules stay the same. ──
+// self: it starts from the attacker. spares: it only touches enemies.
+// spreads: it goes round corners (Fireball); anything else stops at walls.
+const BLASTS = {
+  "Fireball": { shape: "radius", feet: 20, spreads: true },
+  "Flame Strike": { shape: "radius", feet: 10 },
+  "Moonbeam": { shape: "radius", feet: 5 },
+  "Call Lightning": { shape: "radius", feet: 5 },
+  "Lightning Bolt": { shape: "line", feet: 100, self: true },
+  "Cone of Cold": { shape: "cone", feet: 60, self: true },
+  "Burning Hands": { shape: "cone", feet: 15, self: true },
+  "Spirit Guardians": { shape: "radius", feet: 15, self: true, spares: true },
+  "Radiance of the Dawn": { shape: "radius", feet: 30, self: true, spares: true },
+  "Shadow Slash (E)": { shape: "radius", feet: 5, self: true, spares: true }
+};
+// An area attack's blast, or null (a volley has no shape). One the table above
+// doesn't know (a new character's, one added by hand) is read from its words.
+export function blastOf(attack, words = "") {
+  if (!attack?.area || attack.split) return null;
+  const known = BLASTS[attack.name];
+  if (known) return { name: attack.name, ...known };
+  const text = (attack.note ?? "") + " " + words;
+  const far = "(\\d+)[- ](?:ft|foot|feet)";
+  const cone = text.match(new RegExp(far + "[- ]cone", "i"));
+  if (cone) return { name: attack.name, shape: "cone", feet: Number(cone[1]), self: true };
+  const line = text.match(new RegExp(far + "(?: by \\d+[- ](?:ft|foot|feet))?[- ]line", "i"));
+  if (line) return { name: attack.name, shape: "line", feet: Number(line[1]), self: true };
+  const aura = text.match(new RegExp(far + "[- ](?:aura|emanation)", "i")) ?? text.match(new RegExp("within " + far + "\\b(?! of (?:it|the point|that point))", "i"));
+  const round = text.match(new RegExp(far + "[- ](?:radius|sphere)", "i"));
+  if (round) return { name: attack.name, shape: "radius", feet: Number(round[1]) };
+  const cube = text.match(new RegExp(far + "[- ](?:cube|square)", "i"));
+  if (cube) return { name: attack.name, shape: "radius", feet: Math.max(5, Math.round(Number(cube[1]) / 10) * 5) };
+  return aura ? { name: attack.name, shape: "radius", feet: Number(aura[1]), self: true, spares: /\benem(?:y|ies)\b/i.test(text) } : null;
+}
+export const blastLabel = blast => blast.feet + "-ft " + blast.shape;
+// The squares it covers. from: the attacker (null for one thrown at a point).
+export function blastSquares(blast, from, target, walls = []) {
+  if (!target || (blast.shape !== "radius" && (!from || (from[0] === target[0] && from[1] === target[1])))) return [];
+  const wall = new Set(walls.map(([x, y]) => x + "," + y));
+  let cells;
+  if (blast.shape !== "radius") cells = areaSquares(blast, from, target);
+  else if (blast.self || blast.feet <= 5) { // "within N ft", counted as the map counts moves
+    cells = [];
+    for (let y = 0; y < MAP_ROWS; y++) for (let x = 0; x < MAP_COLS; x++) if (mapFeet(target, [x, y]) <= blast.feet) cells.push([x, y]);
+  } else cells = areaSquares(blast, null, target);
+  cells = cells.filter(([x, y]) => !wall.has(x + "," + y));
+  if (!wall.size) return cells;
+  if (!blast.spreads) { const start = blast.shape === "radius" ? target : from; return cells.filter(cell => lineOfSight(start, cell, wall)); }
+  // Round corners, never through a wall.
+  const open = new Set(cells.map(([x, y]) => x + "," + y));
+  const queue = open.delete(target[0] + "," + target[1]) ? [target] : [];
+  for (const [x, y] of queue) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (open.delete((x + dx) + "," + (y + dy))) queue.push([x + dx, y + dy]);
+  return queue;
+}
+// "📐 Fireball · 20-ft radius at F5 · catches Ogre, Goblin 1 · ⚠️ and Dum Dum"
+export const blastLine = (blast, from, target, foes = [], friends = []) => "📐 " + blast.name + " · " + blastLabel(blast)
+  + (blast.shape !== "radius" ? " from " + squareName(from) + " toward " + squareName(target) : (blast.self ? " around " : " at ") + squareName(target))
+  + " · catches " + (foes.join(", ") || "no enemy") + (friends.length ? (blast.sculpts ? " · 🛡️ Sculpt Spells spares " : " · ⚠️ and ") + friends.join(", ") : "");
+const spotOf = name => [name.charCodeAt(0) - 65, Number(name[1]) - 1];
+export function parseBlast(text) {
+  const found = String(text ?? "").match(/^📐 (.+?) · (\d+)-ft (radius|cone|line) (?:(at|around) ([A-L][1-8])|from ([A-L][1-8]) toward ([A-L][1-8])) · catches /u);
+  if (!found) return null;
+  const [, name, feet, shape, where, spot, from, toward] = found;
+  return { blast: { name, shape, feet: Number(feet), self: where !== "at", spreads: Boolean(BLASTS[name]?.spreads), spares: Boolean(BLASTS[name]?.spares) },
+    from: from ? spotOf(from) : null, target: spotOf(spot ?? toward) };
+}

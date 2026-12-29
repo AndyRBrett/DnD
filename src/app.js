@@ -2,7 +2,7 @@ import { recommend, coachingPrompt, partyPrompt, characterAbilities, withoutSpen
 import { createMusic } from "./music.js";
 import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
-import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate, blessMax, blessPost, parseBless, blessTargets, blessWaiting, keepBless, blessedBy, blessRoll, withBless, blessedDeathSave, fightLogText } from "./gamenight.js";
+import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate, blessMax, blessPost, parseBless, blessTargets, blessWaiting, keepBless, blessedBy, blessRoll, withBless, blessedDeathSave, fightLogText, blastOf, blastLabel, blastSquares, blastLine, parseBlast } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
 import { fightSkyCard, naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, momentumPin, momentumHeld, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, ASSAULT_HOLD_MS, withFeatRound, stripFeatRound, earnedFeats, featKeys, newFeats, featShow, featLine, FEAT_ART, nemesisInFight, nemesisEntrance, nemesisGetaway, nemesisFallen, autoRecap, crestFor } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
@@ -939,6 +939,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   step(() => { checkHpUndo(); });
   step(() => { if (!previousCached && playsHere()) checkOpportunities(fresh); });
   step(() => { if (!previousCached && playsHere()) checkReactionAsks(fresh); });
+  step(() => { if (!cached) checkBlasts(fresh); });
   step(() => { if (!boardMode) popStatusChanges(fresh, cached); });
   // A cached scene can render before the journal; fetch it on the first live poll.
   step(() => { if (!cached && (!journalLoaded || !previous || scenesChanged)) loadJournal(); });
@@ -4073,6 +4074,16 @@ function redrawSeen() {
   if (attackFlow.step === "ready") drawAttack();
 }
 let mapArea = { id: "", origin: null, target: null }; // the area being shown on this phone
+// 💥 The picked area attack on this phone's map (blastOf in gamenight.js), and
+// the last one anyone sent, lit up on every map for a few seconds.
+const noBlast = () => ({ key: "", me: null, blast: null, from: null, target: null, aiming: false, fresh: false, caught: "" });
+let blastAim = noBlast();
+let blastDrawn = "";
+let blastFlash = null;
+let blastFlashTimer = 0;
+let blastSeen = null;
+const BLAST_SHOWS = 8000;
+const SCULPTED = /^(Fireball|Lightning Bolt|Cone of Cold|Burning Hands|Flame Strike|Shatter)$/;
 let mapAt = 0;
 let mapMissing = false;
 let mapPick = null;
@@ -4209,6 +4220,8 @@ function mapCells(pieces, interactive) {
   const reach = interactive && pickedPiece && !mapArea.id ? tokenReach(pickedPiece, pieces, shown) : null;
   const area = AREAS.find(entry => entry.id === mapArea.id);
   const hit = area && mapArea.target ? new Set(areaSquares(area, mapArea.origin, mapArea.target).map(([x, y]) => x + "," + y)) : new Set();
+  const shot = interactive && blastAim.target && !mapArea.id && blastShown() ? { blast: blastAim.blast, from: blastAim.from, target: blastAim.target } : blastFlash;
+  const blasted = new Set(shot ? blastSquares(shot.blast, shot.from, shot.target, mapTerrain.walls).map(([x, y]) => x + "," + y) : []);
   const walls = new Set(mapTerrain.walls.map(([x, y]) => x + "," + y));
   const rough = new Set(mapTerrain.difficult.map(([x, y]) => x + "," + y));
   const lights = mapTerrain.sight ? lightOn({ tokens: visibleTokens(pieces), terrain: mapTerrain }) : null;
@@ -4239,6 +4252,11 @@ function mapCells(pieces, interactive) {
       cell.title = hazard[0].toUpperCase() + hazard.slice(1);
     }
     if (interactive && hit.has(spotKey)) cell.classList.add("is-area");
+    // Never over a square still in the fog: the gaps would draw its walls.
+    if (blasted.has(spotKey) && !(hiding && fog.war && unseen)) {
+      cell.classList.add("is-area", "is-blast");
+      if (!shot.blast.spares && (state.party ?? []).some(member => (mapTokens["pc:" + member.name] ?? []).join(",") === spotKey && !(shot.blast.self && shot.target.join(",") === spotKey))) cell.classList.add("is-friendly");
+    }
     if (interactive && mapArea.origin && mapArea.origin[0] === x && mapArea.origin[1] === y && area?.shape !== "radius") cell.classList.add("is-origin");
     const key = tokenAt(shown, x, y);
     const piece = key ? byKey.get(key) : null;
@@ -4272,6 +4290,72 @@ function mapImage(container) {
   container.classList.toggle("has-image", Boolean(url));
   const css = url ? "url(" + JSON.stringify(url) + ")" : "";
   if (container.style.backgroundImage !== css) container.style.backgroundImage = css;
+}
+// Shown while it's being aimed, once it's aimed, and an aura on its owner's turn.
+const blastShown = () => blastAim.aiming || !(blastAim.blast.self && blastAim.blast.shape === "radius") || state?.combat?.turn === "pc:" + blastAim.me;
+// Who the picked attack would catch: { foes, friends } by name, or null when it isn't aimed.
+function blastCaught() {
+  const { blast, from, target, me } = blastAim;
+  if (!blast || !target) return null;
+  const squares = new Set(blastSquares(blast, from, target, mapTerrain.walls).map(([x, y]) => x + "," + y));
+  const pieces = mapPieces();
+  const fog = isHost ? null : fogView(pieces);
+  const shown = sightedTokens(visibleTokens(pieces), fog);
+  const inside = pieces.filter(piece => shown[piece.key] && squares.has(shown[piece.key].join(",")) && piece.status !== "down" && !isShape(piece, shown[piece.key], fog));
+  return { foes: inside.filter(piece => piece.kind === "en").map(piece => piece.name),
+    friends: blast.spares ? [] : inside.filter(piece => piece.kind === "pc" && !(blast.self && piece.index === me)).map(piece => piece.name) };
+}
+// From the attack card: which blast goes with the picked attack, and the
+// enemies in it ticked, until the player ticks or unticks one by hand.
+function syncBlast(me, attack, names) {
+  const blast = attack && !mapMissing ? blastOf(attack, (lookupRule(attack.name)?.meta ?? "") + " " + (lookupRule(attack.name)?.text ?? "")) : null;
+  const key = blast ? me + ":" + attack.name : "";
+  if (blastAim.key !== key) blastAim = { ...noBlast(), key, me, blast };
+  // An evoker shapes the blast around their friends.
+  if (blast && SCULPTED.test(blast.name)) blast.sculpts = sheetNames(state.party[me]?.moves).has("sculpt spells");
+  if (blast?.self) {
+    const mine = mapTokens["pc:" + partyName(me)] ?? null;
+    blastAim.from = mine;
+    if (blast.shape === "radius" || !mine) blastAim.target = mine;
+  }
+  const caught = blastCaught();
+  blastAim.caught = JSON.stringify(caught);
+  if (caught && !attackFlow.sent.length && (blastAim.fresh || (attackFlow.step === "ready" && !attackFlow.areaManual))) {
+    attackFlow.area = new Set(caught.foes.filter(name => names.includes(name)));
+    attackFlow.areaSeeded = true;
+  }
+  blastAim.fresh = false;
+  const drawn = JSON.stringify([key, blastAim.from, blastAim.target, blastAim.aiming, state?.combat?.turn]);
+  if (drawn !== blastDrawn) { blastDrawn = drawn; drawMap(); }
+  return caught;
+}
+function aimBlast() {
+  Object.assign(blastAim, { aiming: true });
+  mapArea = { id: "", origin: null, target: null };
+  $("map-area").value = "";
+  $("map-brush").value = "";
+  mapPick = null;
+  drawMap();
+  scrollToCard($("map-card"));
+}
+$("map-aim-done").onclick = () => {
+  blastAim.aiming = false;
+  drawAttack();
+  drawMap();
+  scrollToCard($("attack-card"));
+};
+// Someone sent an area attack: every map, the TV's too, lights it up.
+function checkBlasts(fresh) {
+  if (!Array.isArray(fresh.actions)) return;
+  const newest = Math.max(0, ...fresh.actions.map(action => Number(action.id) || 0));
+  const line = blastSeen === null ? null : fresh.actions.filter(action => Number(action.id) > blastSeen).map(action => parseBlast(action.text)).filter(Boolean).at(-1);
+  blastSeen = Math.max(blastSeen ?? 0, newest);
+  if (!line || !fresh.combat) return;
+  blastFlash = line;
+  const redraw = () => { if (boardMode) drawBoardMap(); else drawMap(); };
+  redraw();
+  clearTimeout(blastFlashTimer);
+  blastFlashTimer = setTimeout(() => { blastFlash = null; redraw(); }, BLAST_SHOWS);
 }
 // Who an area covers right now, by name.
 function areaCaught() {
@@ -4312,7 +4396,14 @@ function drawMap() {
   const area = AREAS.find(entry => entry.id === mapArea.id);
   const caught = areaCaught();
   $("map-area-tell").hidden = !caught.length;
-  if (isHost && $("map-brush").value) setText("map-status", "Painting " + { wall: "walls", difficult: "difficult terrain", erase: "nothing (erasing)", "hazard-fire": "fire (tap again to put it out)", "hazard-acid": "acid (tap again to clear it)", "hazard-poison": "poison (tap again to clear it)", "hazard-spikes": "spikes (tap again to clear them)" }[$("map-brush").value] + ": tap squares. Turn the brush off to move tokens.");
+  $("map-aim-done").hidden = !blastAim.aiming;
+  if (blastAim.aiming) {
+    const inside = blastCaught();
+    setText("map-aim-done", "✓ Done: back to " + blastAim.blast.name);
+    setText("map-status", "🎯 " + blastAim.blast.name + ", " + blastLabel(blastAim.blast) + ": " + (!inside ? (blastAim.blast.shape === "radius" ? "tap where it lands." : "tap the way it points.")
+      : "catches " + (inside.foes.join(", ") || "no enemy") + (inside.friends.length ? (blastAim.blast.sculpts ? ". 🛡️ Spares " : ". ⚠️ And ") + inside.friends.map(name => name.replace(/^The /, "")).join(", ") : "") + ". Tap again to move it."));
+  }
+  else if (isHost && $("map-brush").value) setText("map-status", "Painting " + { wall: "walls", difficult: "difficult terrain", erase: "nothing (erasing)", "hazard-fire": "fire (tap again to put it out)", "hazard-acid": "acid (tap again to clear it)", "hazard-poison": "poison (tap again to clear it)", "hazard-spikes": "spikes (tap again to clear them)" }[$("map-brush").value] + ": tap squares. Turn the brush off to move tokens.");
   else if (area) setText("map-status", !mapArea.target
     ? (area.shape === "radius" ? "📐 " + area.label + ": tap where it's centred." : mapArea.origin ? "📐 " + area.label + ": now tap the direction it points." : "📐 " + area.label + ": tap where it starts (the caster), then the direction. Or pick a token first.")
     : "📐 " + area.label + (caught.length ? " catches " + caught.join(", ") + "." : " catches nobody.") + " Tap again to move it.");
@@ -4322,6 +4413,8 @@ function drawMap() {
   }
   else if (!Object.keys(mapTokens).length) setText("map-status", isHost ? "Nobody's on the map yet: Place everyone, or tap a name below and then a square." : "The DM hasn't set up the map yet.");
   else setText("map-status", "Tap " + (isHost ? "a token" : "your token") + ", then a square to move it.");
+  // Someone stepped in or out of the picked attack's blast: tick them again.
+  if (blastAim.blast && attackFlow.step === "ready" && ((blastAim.blast.self && String(mapTokens["pc:" + partyName(blastAim.me)] ?? "") !== String(blastAim.from ?? "")) || JSON.stringify(blastCaught()) !== blastAim.caught)) drawAttack();
 }
 // Weather and night under the map: what it does to everyone's eyes, the
 // light this player carries (the host: the character they picked), and where
@@ -4555,6 +4648,15 @@ $("battle-map").onclick = event => {
   const cell = event.target.closest(".map-cell");
   if (!cell) return;
   const spot = [Number(cell.dataset.x), Number(cell.dataset.y)];
+  if (blastAim.aiming) {
+    if (blastAim.blast.shape === "radius" && mapTerrain.walls.some(([x, y]) => x === spot[0] && y === spot[1])) { setText("map-status", "That square is a wall."); return; }
+    if (blastAim.blast.shape !== "radius" && blastAim.from?.join() === spot.join()) return;
+    Object.assign(blastAim, { target: spot, fresh: true });
+    attackFlow.areaManual = false;
+    drawAttack();
+    drawMap();
+    return;
+  }
   if (isHost && $("map-brush").value) { paintSquare(spot, $("map-brush").value); return; }
   const area = AREAS.find(entry => entry.id === mapArea.id);
   if (area) {
@@ -4593,6 +4695,7 @@ $("map-tray").onclick = event => {
 $("map-setup").onclick = () => placeEveryone();
 $("map-area").append(...AREAS.map(area => new Option(area.label, area.id)));
 $("map-area").onchange = () => {
+  blastAim.aiming = false;
   mapArea = { id: $("map-area").value, origin: null, target: null };
   drawMap();
 };
@@ -4605,7 +4708,7 @@ $("map-area-tell").onclick = () => {
   else if (myIndex() !== null) tellTable(myIndex(), line);
   setText("map-status", "Told the table: " + caught.join(", ") + ".");
 };
-$("map-brush").onchange = () => { mapPick = null; drawMap(); };
+$("map-brush").onchange = () => { blastAim.aiming = false; mapPick = null; drawMap(); };
 $("map-fog").onchange = () => saveTerrain({ ...mapTerrain, fog: $("map-fog").checked });
 $("map-image-set").onclick = () => {
   const url = $("map-image").value.trim();
@@ -8950,7 +9053,8 @@ function resetAttack(keepChoice = true) {
     const line = state.actions.find(action => Number(action.id) > after && String(action.text).startsWith(text));
     if (line) storage.set(RESUMED_KEY(), JSON.stringify([...readJson(RESUMED_KEY(), []), line.id].slice(-100)));
   }
-  Object.assign(attackFlow, { step: "ready", toHit: null, crit: false, damage: null, sent: [], spent: false, spentManeuver: false, notes: [], choice: {}, second: false, missTold: false, missText: "", area: new Set(), areaSeeded: false, ask: null, rolledAt: null, shared: null });
+  Object.assign(attackFlow, { step: "ready", toHit: null, crit: false, damage: null, sent: [], spent: false, spentManeuver: false, notes: [], choice: {}, second: false, missTold: false, missText: "", area: new Set(), areaSeeded: false, areaManual: false, blastTold: false, ask: null, rolledAt: null, shared: null });
+  blastAim = noBlast(); // the next cast is aimed afresh
   if (!keepChoice) Object.assign(attackFlow, { index: 0, level: null, options: new Set() });
 }
 // The options each character has on (Great Weapon Master, Reckless, Hunter's
@@ -9367,7 +9471,7 @@ function drawAttack() {
   if (!combat) lastingUp.clear();
   const card = $("attack-card");
   card.hidden = !combat || !playsHere() || ended;
-  if (card.hidden) return;
+  if (card.hidden) { blastAim = noBlast(); return; }
   const me = Number($("character").value);
   const sheet = sheets[partyName(me)] ?? {};
   $("attack-custom").open ||= !attacksFor(me).length;
@@ -9544,7 +9648,7 @@ function drawAttack() {
   // A volley (split) rolls once to hit and shares its damage out the same way.
   const area = Boolean(attack?.area && (attack.save || attack.split)); // area spells only: Sacred Flame still has one target
   select.closest("label").hidden = area;
-  if (!attack) { steps.replaceChildren(); return; }
+  if (!attack) { syncBlast(me, null, []); steps.replaceChildren(); return; }
   // Weather and night: an enemy this character can't see is attacked at
   // disadvantage, one that can't see them at advantage.
   const aim = attack.save || area ? null : (combat.enemies ?? []).find(enemy => enemy.name === select.value);
@@ -9555,6 +9659,7 @@ function drawAttack() {
   if (!attackFlow.area) attackFlow.area = new Set();
   const standingNames = [...select.options].map(option => option.value).filter(Boolean);
   for (const name of [...attackFlow.area]) if (!standingNames.includes(name) && !attackFlow.sent.includes(name)) attackFlow.area.delete(name);
+  const caught = syncBlast(me, area ? baseAttack : null, standingNames);
   // Start from the dropdown's enemy once per attack; after that an empty
   // list means the player unticked everyone.
   if (area && !attackFlow.areaSeeded) {
@@ -9574,9 +9679,17 @@ function drawAttack() {
       tick.type = "checkbox";
       tick.checked = attackFlow.area.has(name);
       tick.disabled = attackFlow.sent.includes(name);
-      tick.onchange = () => { if (tick.checked) attackFlow.area.add(name); else attackFlow.area.delete(name); drawAttack(); };
+      tick.onchange = () => { attackFlow.areaManual = true; if (tick.checked) attackFlow.area.add(name); else attackFlow.area.delete(name); drawAttack(); };
       label.append(tick, " " + [...select.options].find(option => option.value === name).textContent + (attackFlow.sent.includes(name) ? " · sent" : ""));
       box.append(label);
+    }
+    const { blast } = blastAim;
+    if (blast && !attackFlow.sent.length && Object.keys(mapTokens).length) {
+      const aura = blast.self && blast.shape === "radius";
+      if (blast.self && !blastAim.from) parts.push(stepText("💥 " + blastLabel(blast) + ": put your token on the map to see who it reaches.", "fineprint"));
+      else if (aura) parts.push(stepText("💥 " + blastLabel(blast) + " around you: the enemies in reach are ticked.", "fineprint"));
+      else parts.push(stepButton(caught ? "🎯 Aim " + blast.name + " again" : "🎯 Aim " + blast.name + " on the map (" + blastLabel(blast) + ")", caught ? "quiet" : "ghost", aimBlast));
+      if (caught?.friends.length) parts.push(stepText((blast.sculpts ? "🛡️ In the blast, and spared by Sculpt Spells: " : "⚠️ The blast also catches ") + caught.friends.map(name => name.replace(/^The /, "")).join(", ") + (blast.sculpts ? "." : ". The DM will be told."), blast.sculpts ? "fineprint" : "is-miss"));
     }
     parts.push(box);
   }
@@ -9855,7 +9968,10 @@ function drawAttack() {
         const damage = each;
         if (attack.split && !attackFlow.sent.length) attackFlow.shared = [...waiting];
         const sentList = attackFlow.sent;
+        const inside = attackFlow.blastTold ? null : blastCaught();
+        const shown = inside && blastLine(blastAim.blast, blastAim.from, blastAim.target, waiting, inside.friends);
         try {
+          if (shown) { await backend.postAction(room, me, shown); attackFlow.blastTold = true; }
           for (const name of waiting) {
             await backend.postAction(room, me, withFeatRound(hitReportText(name, damage, detail), state));
             sentList.push(name);
