@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate, blessMax, blessPost, parseBless, blessTargets, blessWaiting, keepBless, blessedBy, blessRoll, withBless, blessedDeathSave, fightLogText, blastOf, blastLabel, blastSquares, blastLine, blastVictims, parseBlast } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { fightSkyCard, naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, momentumPin, momentumHeld, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, ASSAULT_HOLD_MS, withFeatRound, stripFeatRound, earnedFeats, featKeys, newFeats, featShow, featLine, FEAT_ART, nemesisInFight, nemesisEntrance, nemesisGetaway, nemesisFallen, autoRecap, crestFor, storyLeftOff } from "./gamenight.js";
+import { fightSkyCard, naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, momentumPin, momentumHeld, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, ASSAULT_HOLD_MS, withFeatRound, stripFeatRound, earnedFeats, featKeys, newFeats, featShow, featLine, FEAT_ART, nemesisInFight, nemesisEntrance, nemesisGetaway, nemesisFallen, autoRecap, crestFor, storyLeftOff, readMove, moveLabel } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -2800,7 +2800,68 @@ $("action-roll-send").onclick = () => {
   $("action-text").value = "";
   countAction();
   drawTypedRoll();
+  drawTypedMove();
   $("action-status").textContent = "";
+};
+// Say it, do it: an attack typed on your own turn ("I drive my blade into the
+// third one") opens the Attack card with the enemy and the weapon picked, on
+// one tap. Typed as a story line alone, it told the table a hit was coming
+// and nobody rolled one. The words go to the story first; the button stays
+// for a turn if they were posted the usual way.
+let toldMove = null; // { text, turn }: posted, and still not rolled
+const turnMark = () => state?.combat ? state.combat.turn + "@" + state.combat.round : "";
+function typedMove() {
+  const me = myIndex();
+  if (me === null || !playsHere() || ended || state?.combat?.turn !== "pc:" + me || heldNow() || !attackSpare()) return null;
+  const typed = $("action-text").value.trim();
+  if (parseTypedToHit(typed) !== null) return null; // already rolled: "Send 25 to hit"
+  const text = typed || (toldMove?.turn === turnMark() ? toldMove.text : "");
+  const attacks = attacksFor(me);
+  const move = text && attacks.length ? readMove(text, { enemies: state.combat.enemies ?? [], attacks }) : null;
+  return move && { ...move, attacks, posted: !typed };
+}
+// Nothing half-rolled is on the card.
+const attackSpare = () => attackFlow.step === "ready" || attackFinished();
+function drawTypedMove() {
+  const move = typedMove();
+  $("action-move").hidden = !move;
+  $("action-submit").className = move && !move.posted ? "ghost" : "cta"; // the attack is the one to tap
+  if (!move) return;
+  setText("action-move-text", move.posted ? "It's in the story. Now roll it:" : "That's an attack, and it's your turn. This tells the story and sets up the roll.");
+  setText("action-move-go", moveLabel(move, move.attacks));
+}
+$("action-text").addEventListener("input", drawTypedMove);
+$("action-move-go").onclick = async () => {
+  const move = typedMove();
+  if (!move) { drawTypedMove(); return; }
+  const me = myIndex(), text = $("action-text").value.trim(), turn = turnMark();
+  $("action-move-go").disabled = true;
+  try {
+    if (text) {
+      await backend.postAction(room, me, text);
+      if ($("action-text").value.trim() === text) $("action-text").value = "";
+      countAction();
+    }
+    toldMove = null;
+    $("action-status").textContent = "";
+    showTab("combat");
+    // Another character, or the turn passed while it posted: the story has it.
+    if (myIndex() === me && turnMark() === turn && attackSpare()) {
+      drawAttack(); // the card is this character's before anything is picked
+      resetAttack();
+      if (move.attack !== null) { attackFlow.index = move.attack; attackFlow.level = null; }
+      if (move.enemy) attackFlow.resumeTarget = move.enemy;
+      drawAttack();
+      // Both picked: straight to the roll.
+      scrollToCard(move.enemy && move.attack !== null ? $("attack-target").closest("label") : $("attack-card"));
+    }
+    sync();
+  } catch (error) {
+    $("action-status").textContent = error.message;
+  } finally {
+    $("action-move-go").disabled = false;
+    drawTypedMove();
+  }
 };
 $("action-form").onsubmit = async event => {
   event.preventDefault();
@@ -2813,6 +2874,8 @@ $("action-form").onsubmit = async event => {
     $("action-text").value = "";
     countAction();
     $("action-status").textContent = "Added to the story.";
+    toldMove = { text, turn: turnMark() };
+    drawTypedMove();
     // "I cast Bless" typed out: who gets it is picked on the Bless card.
     if (/\bcast(s|ing)?\s+bless\b/i.test(text) && !$("bless-card").hidden) {
       $("bless-card").open = true;
@@ -7610,6 +7673,7 @@ function drawCombat() {
     if (won) $("enc-combat-status").textContent = "Every enemy is down. Tap End combat when the fight's over.";
   }
   drawTurnBar();
+  drawTypedMove();
   if (!combat) { drawTurnGuide(); drawDmTurn(null, []); return; }
 
   const order = liveOrder();
@@ -9503,6 +9567,7 @@ function readVerdict() {
 }
 function drawAttack() {
   typedToHit = null;
+  if (attackFlow.step !== "ready") toldMove = null; // the typed attack is being rolled
   readVerdict();
   const combat = state?.combat;
   if (!combat) lastingUp.clear();
