@@ -92,7 +92,7 @@ function cors(req: Request): Record<string, string> {
 // pauseScene), which the screens never show either.
 export function speechText(text: string): string {
   return String(text ?? "").replace(/^(⏸️ The fight is paused[^\n]*?) · pause \S+$/u, "$1").split("\n").filter(line => !/^\s*https:\/\/\S+\s*$/.test(line)).join("\n")
-    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, "").replace(/[ \t]+/g, " ").trim().slice(0, MAX_CHARS);
+    .replace(/[\u{1F300}-\u{1FAFF}\u{23E9}-\u{23FA}\u{25B6}\u{2600}-\u{27BF}\u{FE0F}]/gu, "").replace(/[ \t]+/g, " ").trim().slice(0, MAX_CHARS);
 }
 
 // The caps are what keep the cost bounded, so a count that can't be read
