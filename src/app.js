@@ -9278,7 +9278,7 @@ function turnMemory(name) {
   turnMemories.push(map);
   return map;
 }
-function forgetTurns() { for (const map of turnMemories) map.clear(); }
+function forgetTurns() { for (const map of turnMemories) map.clear(); laterUsed.clear(); }
 const attacksMade = turnMemory("attacks");
 const turnTag = () => state?.combat ? state.combat.round + ":" + state.combat.turn : "";
 // Resource features used this turn (Living Shadow…), shown as used.
