@@ -4,7 +4,7 @@ import { castVoice, nameHash } from "./cast.js";
 import { bookChapters, chapterSign } from "./storybook.js";
 import { BOSS, bossScene, parseBoss, bossCandidates, bossTitle, parseDeathSave, deathBefore, DEATH_WORDS, dyingNow, heartRate, blessMax, blessPost, parseBless, blessTargets, blessWaiting, keepBless, blessedBy, blessRoll, withBless, blessedDeathSave, fightLogText, blastOf, blastLabel, blastSquares, blastLine, blastVictims, parseBlast } from "./gamenight.js";
 import { MERCHANT_MOODS, merchantMood, merchantName, PATIENCE, newDeal, haggle, gp, merchantLine, merchantPrompt, merchantScene, dealScene, parseMerchant, haggleRoll, MERCHANT_TABLE_LIMIT, NPC_TABLE_LIMIT, npcPrompt, npcScene, parseNpcTalk, npcTalkAdd, riddleScene, hintScene, solvedScene, riddleNow, RIDDLES, builtInRiddle, riddlePrompt, balladScene, parseBallad, balladPrompt, builtInBallad } from "./gamenight.js";
-import { fightSkyCard, naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, momentumPin, momentumHeld, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, ASSAULT_HOLD_MS, withFeatRound, stripFeatRound, earnedFeats, featKeys, newFeats, featShow, featLine, FEAT_ART, nemesisInFight, nemesisEntrance, nemesisGetaway, nemesisFallen, autoRecap, crestFor } from "./gamenight.js";
+import { fightSkyCard, naturalRoll, cinematicLine, cinematicTitle, trayRoll, trayTotal, TRAY_QUEUE, chapterPost, parseChapter, skyChapter, FLOURISH, isFlourish, flourishText, flourishPrompt, FLOURISH_TABLE_LIMIT, FLOURISH_GAP, lootFound, lootRarity, lootDetail, RARITIES, parseAwards, awardsFor, MOODS, moodIcon, moodSummary, moodWord, newWhispers, whisperFor, whisperPrompt, whisperFromAnswer, parseBallot, voteNow, voteScene, voteBallot, voteResultScene, inspirationWinners, inspirationHeld, useInspiration, inspirationSpender, inspireShown, CHANTS, STANDS_NAME_MAX, cleanStandsName, chantText, standsLine, newChants, tavernStake, tavernScene, tavernNow, tavernEntry, tavernShown, tavernSettle, cupHand, judgeClaim, bluffDc, NUMBER_WORDS, rightNow, chapterPlace, latestChapter, lastTime, quietFor, recapLines, NEXT_NOTE_MAX, nextNoteKey, cleanNextNote, heroCardLines, creditsPost, parseCredits, creditsRoll, rollCallNew, heroEntrance, parseLevelUp, levelUpShow, newlyDown, finishingBlows, noteApplied, bossBloodied, momentum, momentumSurge, momentumPercent, momentumPin, momentumHeld, fightPostsAfter, tagTeams, tagTeamFlash, bestTagTeam, ASSAULT_HOLD_MS, withFeatRound, stripFeatRound, earnedFeats, featKeys, newFeats, featShow, featLine, FEAT_ART, nemesisInFight, nemesisEntrance, nemesisGetaway, nemesisFallen, autoRecap, crestFor, storyLeftOff } from "./gamenight.js";
 // A practice table is marked by its opening update (no database change), and
 // the device that started it also remembers it, in case 30+ updates push the
 // opening line out of view.
@@ -17,7 +17,7 @@ import { RULES } from "./rules-version.js";
 import { organizeSheet, basics, conditions, sectionMeaning, lookupRule } from "./rules.js";
 import { roll, poolExpression, rollableFrom, rollModeFrom, parse as parseDice, critExpression, keepD20, tableRoll, tablePrompt } from "./dice.js";
 import { createDie, percentileLabels } from "./dice3d.js";
-import { optionFits, meleeAttack, liveAttack, optionReadyAt, optionRunning, splitDamage, sheetWithEdits, tidyMoves, editedAc, tidyParty, COUNTER_DIE, COUNTER_NEEDS, lineOfSight, sheetNames, MAP_PLACES, LIGHTS, cleanLights, litTokens, lightOn, sightFn, sightLabel, sightNotes, templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, hitMark, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, mergeEncounter, answersRollAsk, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, mapLines, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hazardAt, hazardIcon, coverWord, enemyOut, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER, campScene, parseCampScene, campBreakScene, campNow, campLines, campPost, campShown, campExtra, campGold, campGoods, campPrice, campRumors, campDeed, rumorGrade, RUMOR_WORDS, trainedSkills, trainingUse, trainingSpender, CAMP_ASKS, CAMP_BUY_MAX, CAMP_EVENINGS, CAMP_BREAK } from "./encounter.js";
+import { optionFits, meleeAttack, liveAttack, optionReadyAt, optionRunning, splitDamage, sheetWithEdits, tidyMoves, editedAc, tidyParty, COUNTER_DIE, COUNTER_NEEDS, lineOfSight, sheetNames, MAP_PLACES, LIGHTS, cleanLights, litTokens, lightOn, sightFn, sightLabel, sightNotes, templates as enemyTemplates, createEnemies, parseSaves, formatSaves, enemySave, saveBonus, applyHp, status as enemyStatus, standing, rollInitiative, publicEnemies, combatOrder, nextTurn, upNext, isSittingOut, sittingOut, maxHpFromSheet, changePartyHp, partyHpStatus, combatStats, acRange, concentrationDc, attackOutcome, hitReportText, hitHandledText, parseHitReport, attackAskText, parseAttackAsk, attackVerdictText, parseTypedToHit, hitMark, chronicleLine, attacksFromNotes, riderText, deathSave, buildAttack, abilityMods, attackBreakdown, slotKey, resourceLeft, spendResource, rest as restResources, hitDice, HIT_DICE, castableLevels, upcastAttack, spentAbilities, pickEncounter, mergeEncounter, answersRollAsk, scenePassages, boardMoment, SKILLS, ABILITY_FULL, rollAskText, parseRollAsk, rollAskLabel, riderSaveAnswer, rageResists, rollAskVerdict, rollAskBonus, rollAskResults, enemyTier, TIERS, enemyRoutine, swingCount, sceneAudience, addressScene, sceneFor, sceneIsFor, tidyModelText, sceneMood, sessionStats, ZONES, zoneOf, withZone, OPPORTUNITY, opportunityFrom, handout, readInventory, setGold, addItem, coinAmount, inventoryRequest, wagerRepeat, applyInventory, aiDmReady, AI_DM_PACES, AI_DM_DIFFICULTIES, enemyTargetIndex, fightBeats, fightNarrationDue, speechChunks, statusChanges, actionPop, rankVoices, cleanJournal, mergeJournal, journalLines, cleanNemesis, nemesisTauntReady, nemesisTauntScene, NEMESIS_MARK, effectRounds, effectLine, fightTag, activeEffects, effectStoryLine, costEstimate, dollars, isSaveSpell, legendaryLeft, legendaryStamp, shieldUp, readNumbers, withNumbersLine, sheetWithNumbers, PREVIOUSLY, previouslyOn, previouslyParts, lairAction, phaseDue, phaseLine, rechargeOf, planTurn, hitReaction, reactionAskText, reactionAskFrom, reactionUsedText, reactionDeclinedText, reactionAnswer, roleLevel, levelupSheet, levelupPrompt, MAP_COLS, MAP_ROWS, mapFeet, cleanMap, tokenAt, visibleSquares, zoneFromMap, mapSetup, cleanTerrain, cleanLayout, layoutEmpty, layoutTerrain, layoutMoves, reachable, AREAS, areaSquares, storyConditions, enemyAttackMode, damageAtZero, saveDamage, encounterDifficulty, spotlightLine, DEFAULT_CORRECTIONS, parseCorrections, formatCorrections, correctTranscript, enemyTurnTaken, enemyTurnCheck, fightTurnNow, fixTurnCall, fightTurnLine, freshFight, sideQuestLine, mapLines, cleanClocks, clockFull, clockLabel, mergeClocks, CLOCKS_MAX, CLOCK_SIZES, cleanFactions, mergeFactions, factionLabel, standingWord, unlockedFavors, favorPost, favorUsed, favorLines, sessionFavors, tierWord, FACTIONS_MAX, STANDING_MIN, STANDING_MAX, FAVOR_TIERS, cleanPlaces, mergePlaces, suggestPlaces, placeLayout, placeIcon, placeWord, PLACES_MAX, PLACE_KINDS, cleanStronghold, strongholdRooms, buildRoom, addToChest, strongholdGift, strongholdLabel, strongholdIcon, strongholdPost, strongholdUsed, strongholdUseLines, STRONGHOLD_KINDS, isTwistPost, twistPost, twistUsed, twistLines, sessionTwists, TWIST_CHARS, cleanHall, inductHall, hallLines, hazardAt, hazardIcon, coverWord, enemyOut, hallBadgeKeys, hallBadgeById, cleanSky, skyLabel, SKY_TIMES, SKY_WEATHER, campScene, parseCampScene, campBreakScene, campNow, campLines, campPost, campShown, campExtra, campGold, campGoods, campPrice, campRumors, campDeed, rumorGrade, RUMOR_WORDS, trainedSkills, trainingUse, trainingSpender, CAMP_ASKS, CAMP_BUY_MAX, CAMP_EVENINGS, CAMP_BREAK, fightHeld, pauseScene, pauseShown, resumeScene, FIGHT_PAUSED, FIGHT_RESUMED } from "./encounter.js";
 import { party as starterParty, recap as starterRecap, sheets, heroes, NEW_GAME_MARK, newGameOpening, freeName, arrivalSteer } from "./campaign.js";
 // Everyone can attack from hiding: advantage for that one attack (and while
 // Invisible it's on by itself).
@@ -771,7 +771,7 @@ function tableRightNow() {
   return rightNow({
     fight: Boolean(combat), round: combat?.round, turn: current ? { name: current.name, kind: current.kind } : null,
     unrolled: current ? [] : order.filter(entry => entry.kind === "pc" && entry.initiative === null).map(entry => entry.name),
-    owed, me: me === null ? null : partyName(me), ended,
+    owed, me: me === null ? null : partyName(me), ended, held: heldNow(),
   });
 }
 function showRightNow() {
@@ -971,6 +971,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
     if (JSON.stringify(previous?.combat) !== JSON.stringify(fresh.combat)) combatChanged(previous, previousCached);
     else if (JSON.stringify(previous?.hp) !== JSON.stringify(fresh.hp) || previous?.hpUnavailable !== fresh.hpUnavailable) drawCombat();
   });
+  step(() => { if (!cached) fightHoldChanged(previous, previousCached); }); // paused, or picked back up
   step(() => { if (previous && JSON.stringify(previous.resources) !== JSON.stringify(fresh.resources) && !rosterChanged && !scenesChanged) showOptions(); });
   step(() => { if (hostChanged) setHost(asHost); });
   step(() => { if (!previous) rememberTable(room); });
@@ -1430,7 +1431,7 @@ $("export-chatgpt").onclick = async () => {
     // The room read keeps only the latest 30 updates: export the whole session.
     const log = backend.sessionLog && !isPractice() ? await backend.sessionLog(room).catch(() => null) : null;
     const updates = isPractice() ? [] : (log?.scenes ?? state.scenes).map(scene =>
-      "- [" + new Date(scene.created).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + "] " + scene.text);
+      "- [" + new Date(scene.created).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + "] " + pauseShown(scene.text));
     const text = [
       "D&D CAMPAIGN EXPORT: THE ONYX JEWEL (" + today + ", from D&D Table Live)",
       "",
@@ -2197,7 +2198,7 @@ function myScene() {
 }
 const sceneText = scene => {
   const audience = sceneAudience(scene?.text);
-  return audience ? "🔒 To " + audience.names.map(name => name.replace(/^The /, "")).join(", ") + ": " + audience.body : scene?.text ?? "";
+  return audience ? "🔒 To " + audience.names.map(name => name.replace(/^The /, "")).join(", ") + ": " + audience.body : pauseShown(scene?.text);
 };
 function renderStory(force = false) {
   drawSceneTo();
@@ -2410,7 +2411,7 @@ function drawStory() {
   }));
   $("since-wrap").hidden = !since.length;
   const earlier = [
-    ...state.scenes.filter(scene => scene !== latest).map(scene => ({ kind: "scene", id: scene.id, at: scene.created, text: scene.text })),
+    ...state.scenes.filter(scene => scene !== latest).map(scene => ({ kind: "scene", id: scene.id, at: scene.created, text: pauseShown(scene.text) })),
     ...actions.filter(action => latest && action.created < latest.created && !heldOver(action)).map(action => ({ ...action, at: action.created }))
   ].sort((a, b) => b.at - a.at);
   // Always show at least the last three things that happened: when the DM
@@ -2531,6 +2532,8 @@ function rollsOwed() {
 }
 // The bar above the tabs, on every phone and every tab, the DM's included:
 // who the table is waiting on now, and for how long. It stays until they go.
+// Whether this fight is on hold ("paused", "left" or ""): see fightHeld.
+const heldNow = () => state?.combat ? fightHeld(state) : "";
 const turnSeen = { turn: "", at: 0 };
 function drawTurnBar() {
   const bar = $("turn-bar");
@@ -2549,18 +2552,24 @@ function drawTurnBar() {
   // Claude is the DM but nobody is running the enemies: say so on the DM's
   // phone, one tap away. (Dec 28: the first ten minutes of a fight went by
   // with the autopilot off and every enemy standing still.)
-  const idle = Boolean(combat) && isHost && aiDmEnabled() && !aiDmAuto() && !mine.length && (!combat.turn || current?.kind === "enemy");
+  const held = combat ? heldNow() : "";
+  const idle = Boolean(combat) && !held && isHost && aiDmEnabled() && !aiDmAuto() && !mine.length && (!combat.turn || current?.kind === "enemy");
   if (idle) text = (current ? "👹 " + current.name + "'s turn. " : "⚔️ The fight is on. ") + "Tap to let the AI DM run the enemies";
+  if (held) {
+    text = isHost ? "▶️ Fight paused. Tap to pick it back up" : "⏸️ Fight paused" + (current ? ". " + (myTurn ? "You're" : current.name.replace(/^The /, "") + " is") + " up first" : "");
+  }
   bar.dataset.idle = idle ? "1" : "";
+  bar.dataset.held = held && isHost ? "1" : "";
   bar.hidden = !text;
   document.body.classList.toggle("has-turn-bar", Boolean(text));
   if (!text) return;
-  bar.classList.toggle("is-mine", idle || Boolean(mine.length) || (!owed.length && myTurn));
+  bar.classList.toggle("is-mine", held ? isHost : idle || Boolean(mine.length) || (!owed.length && myTurn));
   setText("turn-bar-text", text);
   const minutes = Math.floor((Date.now() - at) / 60000);
-  setText("turn-bar-time", minutes >= 1 && minutes < 60 ? minutes + " min" : "");
+  setText("turn-bar-time", !held && minutes >= 1 && minutes < 60 ? minutes + " min" : "");
 }
 $("turn-bar").onclick = () => {
+  if ($("turn-bar").dataset.held) { pickUpFight(); return; }
   if ($("turn-bar").dataset.idle) {
     $("ai-dm-auto").checked = true;
     $("ai-dm-auto").onchange();
@@ -3670,7 +3679,7 @@ function newHeroCall() {
 function settleCall() {
   if (!call.kind) return;
   const { index } = call;
-  const over = index === null || ended || (call.kind === "turn" ? state?.combat?.turn !== "pc:" + index
+  const over = index === null || ended || heldNow() || (call.kind === "turn" ? state?.combat?.turn !== "pc:" + index
     : !pendingRollAsks(index).some(({ answered }) => !answered) && $("oa-prompt").hidden && !pendingSaves().some(save => save.index === index));
   if (over) hideCall();
 }
@@ -3728,7 +3737,7 @@ function combatChanged(previous, previousCached = false) {
     if (attackFinished()) { resetAttack(); drawAttack(); }
     // A turn that started before this phone (re)loaded isn't news to chime
     // about: the welcome-back line says "your turn" instead (showRightNow).
-    if (previous && !previousCached) alertMe("turn");
+    if (previous && !previousCached && !heldNow()) alertMe("turn");
     setReaction(myIndex(), false); // a reaction comes back at the start of your turn
     if (followsTurn() && currentTab !== "combat") showTab("combat");
     else if (currentTab !== "combat") $("tab-combat").classList.add("has-news");
@@ -7629,6 +7638,7 @@ function drawCombat() {
   // The DM can stop a fight at any point (a surrender, a story turn), not
   // only once every enemy is down.
   $("combat-stop").hidden = !isHost || !available;
+  drawPause();
   const myTurn = Boolean(current && current.key === myKey);
   $("combat-ask").hidden = !myTurn || !state?.ai || ended;
   $("combat-end-turn").hidden = !myTurn || !backend.postAction || !Array.isArray(state?.actions);
@@ -10470,6 +10480,56 @@ async function stepTurn(direction) {
     for (const id of ["combat-advance", "combat-prev"]) $(id).disabled = false;
   }
 }
+// Stop mid-fight and pick it up another night (src/encounter.js pauseScene).
+// Pause posts a marker and everything waits: the AI DM on this screen and on
+// the server, the chimes, the turn clock. Picking it up posts where everyone
+// stands and calls whoever is up. Both are the app's own words: no Claude call.
+const turnName = () => liveOrder().find(entry => entry.key === state?.combat?.turn)?.name ?? "";
+let holding = false;
+async function holdFight(text, note) {
+  if (holding || !isHost || !state?.combat || ended) return false;
+  holding = true;
+  drawPause();
+  try {
+    await backend.postScene(room, text);
+    setText("combat-status", note);
+    await sync();
+    return true;
+  } catch (error) {
+    setText("combat-status", error.message);
+    return false;
+  } finally {
+    holding = false;
+    drawPause();
+    drawTurnBar();
+  }
+}
+const pauseFight = () => holdFight(pauseScene(state.combat, turnName()), "Paused. Nothing moves until you pick the fight back up, tonight or next week.");
+const pickUpFight = () => holdFight(resumeScene({
+  combat: state.combat, up: turnName(), party: state.party, hp: state.hp,
+  story: storyLeftOff(state.scenes)?.text ?? ""
+}), "");
+$("combat-pause").onclick = () => heldNow() ? pickUpFight() : pauseFight();
+function drawPause() {
+  const held = heldNow();
+  const button = $("combat-pause");
+  button.hidden = !isHost || ended || !state?.combat?.turn;
+  button.disabled = holding;
+  setText("combat-pause", held ? "▶️ Pick the fight back up" : "⏸️ Pause the fight");
+  button.className = (held ? "cta" : "ghost") + " combat-stop";
+  $("combat-dm").hidden = !isHost || Boolean(held); // one thing to do: pick it back up
+  $("combat-held").hidden = !held;
+  if (held) setText("combat-held", held === "left" && isHost ? "⏸️ You left this fight mid-round. The enemies wait until you pick it back up." : "⏸️ The fight is paused.");
+}
+// Paused or picked back up, seen on any screen: the bar and the button follow,
+// and whoever is up gets their call now (their turn may have come first).
+function fightHoldChanged(previous, previousCached) {
+  if (!previous?.combat || !state.combat) return;
+  const held = heldNow();
+  if (fightHeld(previous) === held) return;
+  drawCombat();
+  if (!held && !previousCached && playsHere() && state.combat.turn === "pc:" + myIndex()) alertMe("turn", "The fight is back on.");
+}
 $("combat-advance").onclick = () => stepTurn(1);
 $("combat-stop").onclick = () => {
   if (state?.combat && confirmTap($("combat-stop"), "Tap again to end combat for everyone")) toggleCombat();
@@ -13006,6 +13066,11 @@ function drawBoard() {
     board.chapters ??= new Set();
     if (chapter && !first && !board.chapters.has(latest.id)) boardShow({ type: "chapter", kicker: "A new chapter", ...chapter, place: chapterPlace(chapter, cleanPlaces(journal?.places)) });
     if (chapter) board.chapters.add(latest.id);
+    // A fight paused, and picked back up: a title card each.
+    const pausedAt = !ended && !first && latest && String(latest.text).startsWith(FIGHT_PAUSED);
+    const backAt = !ended && !first && latest && String(latest.text).startsWith(FIGHT_RESUMED);
+    if (pausedAt || backAt) boardShow({ type: "chapter", kicker: "Round " + (state.combat?.round ?? 1), title: pausedAt ? "To be continued…" : "Back to the fight!",
+      line: turnName() ? turnName().replace(/^The /, "") + (pausedAt ? " is up when you're back." : " is up.") : "" });
     // Camp breaks: a new game night opens with a morning card.
     const dawn = !ended && !first && latest && String(latest.text).startsWith(CAMP_BREAK);
     if (dawn) boardShow({ type: "chapter", kicker: "🌅", title: "Camp breaks", line: "The road is waiting.", sky: true });
@@ -13174,7 +13239,8 @@ function drawBoard() {
     $("board-round").textContent = "ROUND " + combat.round;
     // The name as the track shows it ("Logan", not "Logan Ninefingers's").
     const called = current && shortName(current.name, current.kind === "enemy");
-    $("board-turn").textContent = current ? called + (current.kind === "enemy" ? " acts" : /s$/i.test(called) ? "' turn" : "'s turn") : "Roll initiative";
+    const onHold = heldNow();
+    $("board-turn").textContent = onHold ? "⏸️ Fight paused" : current ? called + (current.kind === "enemy" ? " acts" : /s$/i.test(called) ? "' turn" : "'s turn") : "Roll initiative";
     $("board-turn").className = "board-turn" + (current?.kind === "enemy" ? " is-enemy" : "");
     renderInto($("board-track"), order.map(entry => {
       const chip = document.createElement("div");
@@ -14893,6 +14959,12 @@ function aiDmFightStep(now) {
       aiDmLog("Applied: " + what);
       return true;
     }
+  }
+  // Paused by the DM, or left mid-round last time: what was already rolled is
+  // settled above, and nothing new starts until it's picked back up.
+  if (heldNow()) {
+    aiDmWaitingFor("the fight is paused. Pick it back up on the Combat tab.");
+    return false;
   }
   if (enemies.length && enemies.every(enemyOut)) {
     aiDmNextStep = now + 60000; // the turn below sets the real pace

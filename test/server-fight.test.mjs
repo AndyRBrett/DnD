@@ -8,7 +8,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { reactionUsedText, mergeEncounter, createEnemies, publicEnemies } from "../src/encounter.js";
+import { pauseScene, resumeScene, reactionUsedText, mergeEncounter, createEnemies, publicEnemies } from "../src/encounter.js";
 import { party as shipped } from "../src/campaign.js";
 
 const CODE = "a".repeat(24), HOST = "11111111-2222-3333-4444-555555555555";
@@ -140,4 +140,26 @@ test("an enemy takes one turn a round, whoever ran it", async () => {
   const base = db.encounter.enemies.map(({ ran, ...enemy }) => enemy);
   const merged = mergeEncounter(base, base.map(enemy => ({ ...enemy, conditions: ["📍 Far"] })), db.encounter.enemies);
   assert.equal(merged[0].ran, 1);
+});
+
+test("a paused fight waits on the server, and goes on when it's picked back up", async () => {
+  const [first] = table(["Dum Dum"]);
+  const attacks = () => db.room.actions.filter(action => action.text.startsWith("⚔️ ")).length;
+  db.room.scenes.push({ id: ++db.next, text: pauseScene(db.room.combat, first.name), created: Date.now() });
+  await sweep();
+  await sweep();
+  assert.equal(attacks(), 0);
+  assert.equal(db.room.combat.turn, "en:" + first.id);
+  db.room.scenes.push({ id: ++db.next, text: resumeScene({ combat: db.room.combat, up: first.name }), created: Date.now() });
+  await sweep();
+  assert.ok(attacks() > 0);
+});
+
+test("the enemies don't go for a table that's only just come back", async () => {
+  const [first] = table(["Dum Dum"]);
+  const week = Date.now() - 7 * 86400000;
+  db.room.actions.push({ id: ++db.next, character: 0, name: "Dum Dum", text: "🎯 missed " + first.name + " with Heavy Weapon", created: week },
+    { id: ++db.next, character: 0, name: "Dum Dum", text: "Hello again everyone", created: Date.now() });
+  await sweep();
+  assert.equal(db.room.actions.filter(action => action.text.startsWith("⚔️ ")).length, 0);
 });
