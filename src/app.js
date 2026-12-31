@@ -3657,6 +3657,11 @@ async function landRoll(result, purpose) {
     await onResult(result.total, result);
     return;
   }
+  if (quick) { // one go: Roll stays locked while the number shows
+    $("dice-roll").disabled = true;
+    dice.locked = true;
+    drawInspireDice();
+  }
   if (share) {
     const text = ("🎲 " + name + ": " + result.total + " (" + result.breakdown + (result.mode !== "normal" ? ", " + result.mode : "") + ")" + rollAskVerdict(ask, result.total)).slice(0, ACTION_MAX);
     try {
@@ -3674,6 +3679,7 @@ async function landRoll(result, purpose) {
       if (ask || quick) setTimeout(() => { if (rollId === dice.rollId) closeDice(); }, 1500);
     } catch (error) {
       $("dice-status").textContent = error.message;
+      if (quick && rollId === dice.rollId) { dice.locked = false; $("dice-roll").disabled = false; } // it never reached the table
     }
   }
 }

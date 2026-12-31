@@ -41,6 +41,7 @@ test("the typed words go out with the roll, words first, and nothing asks Claude
   const land = app.slice(app.indexOf("async function landRoll("), app.indexOf("let combatTimer;"));
   assert.ok(land.indexOf(".value), said)") > 0 && land.indexOf(".value), said)") < land.indexOf(".value), text)"));
   assert.match(land, /const said = quick \? /, "only for a roll from the story box");
+  assert.match(land, /if \(quick\) \{[^}]*disabled = true;\s*dice\.locked = true;/, "one go: a second tap on Roll can't add another");
   const roll = app.slice(app.indexOf("function exploreRoll("), app.indexOf('$("action-text").addEventListener("input", drawExplore)'));
   assert.doesNotMatch(roll, /advise|askClaude|postAction/);
   assert.match(app, /ended \|\| state\?\.combat \|\| !scene \|\| partyHpStatus/, "out of fights only");
