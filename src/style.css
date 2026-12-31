@@ -1836,3 +1836,39 @@ body:has(.stands-bar:not([hidden])) .board>.board-hold{padding-bottom:180px}
 .combat-head.is-held #combat-pause{margin-top:10px}
 .left-beats li{display:grid;gap:1px}
 .left-beats span{color:var(--muted2)}
+
+/* 🧭 Skill rolls that fit the scene, under "What is … doing?". */
+.explore p{margin:2px 0 6px}
+.explore-rolls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.explore-roll{display:flex;align-items:center;gap:8px;min-height:48px;padding:6px 12px;border:1px solid var(--border2);border-radius:14px;background:var(--card);color:var(--text);text-align:left;font-weight:600;font-size:.95rem;line-height:1.15}
+.explore-roll b{margin-left:auto;color:var(--gold);font:700 1.1rem/1 var(--font-display)}
+.explore-icon{font-size:1.15rem}
+.explore-roll:disabled{opacity:.45}
+.explore-roll:active:not(:disabled){transform:scale(.98)}
+.sheet-jump{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 12px;padding:2px 16px}
+.sheet-jump::-webkit-scrollbar{display:none}
+.sheet-jump .chip{flex:none;min-height:44px;white-space:nowrap}
+.skills-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px}
+.skill-tile{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:6px 12px;border:1px solid var(--border);border-radius:12px;background:none;color:var(--muted2);text-align:left;font-size:.95rem}
+.skill-tile b{color:var(--text);font:700 1.1rem/1 var(--font-display);white-space:nowrap}
+.skill-tile.is-trained{border-color:var(--gold-border);color:var(--text)}
+.skill-tile.is-trained b{color:var(--gold)}
+/* The DM's party at a glance: a row each, the card behind a tap. */
+.party-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;width:100%;min-height:44px;padding:0;border:0;background:none;color:var(--text);text-align:left;font-size:1rem}
+.party-row strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 1.15rem/1.2 var(--font-display);text-transform:uppercase}
+.party-row b{font:700 1.15rem/1.2 var(--font-display)}
+.party-row b::after{content:"+";display:inline-block;width:1.2em;color:var(--muted);text-align:right}
+.party-row[aria-expanded="true"] b::after{content:"−"}
+.party-bar{grid-column:1/-1;height:6px;border-radius:3px;background:var(--border);overflow:hidden}
+.party-bar i{display:block;height:100%;border-radius:3px;background:var(--green)}
+.party-row.is-bloodied .party-bar i{background:var(--gold)}
+.party-row.is-down b{color:var(--red)}
+.party-card{margin-top:12px}
+.party-card :is(.hp-head,.hp-bar){display:none}
+.journal-form.is-folded,.journal-form[hidden]+.journal-add,.journal-form:not(.is-folded)+.journal-add{display:none}
+.journal-add{min-height:44px;padding:4px 0;border:0;background:none;color:var(--gold);font-weight:600;font-size:.95rem}
+@media(max-width:350px){
+  .explore-rolls,.skills-grid{gap:6px}
+  .explore-roll{gap:6px;padding:6px 8px;font-size:.88rem}
+  .skill-tile{gap:4px;padding:6px 8px;font-size:.86rem}
+}
