@@ -1326,7 +1326,9 @@ export function aiDmReady({ fresh = [], owed = [], asked = [], present = [], pac
   const acted = new Set(fresh.map(post => post.name));
   const quiet = present.filter(name => !acted.has(name));
   if (!quiet.length) return settle("Everyone had acted: took a DM turn.");
-  if (fresh.length >= p.posts) return settle(fresh.length + " new posts: took a DM turn.");
+  // "I sneak past" and the Stealth roll that goes with it are one move, not two.
+  const both = [...acted].filter(name => rolled.has(name) && fresh.some(post => !post.roll && post.name === name)).length;
+  if (fresh.length - both >= p.posts) return settle((fresh.length - both) + " new posts: took a DM turn.");
   if (oldest >= p.others) return settle("Waited long enough: took a DM turn.");
   return { go: false, wait: "waiting for " + quiet.map(short).join(", ") + " to act (or " + Math.ceil((p.others - oldest) / 1000) + "s)." };
 }

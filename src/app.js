@@ -13,6 +13,7 @@ import { backend, storage } from "./backend.js";
 import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan, seasonalStory, withSeasonalStory } from "./gamenight.js";
 import { seatsFor, firstMoves, fightRecap } from "./gamenight.js";
 import { BACKDROPS, isInside, backdropLayers, storyPlace } from "./backdrops.js";
+import { exploreRolls, rolledSince } from "./explore.js";
 import { fightPosts, lastTimeBeats, fightersIn, foeLook, foesLeft, whenUp, whatsLeft, lastMove } from "./comeback.js";
 import { isRoundCall, callPick, roundCallPost, roundCallNow, roundCalls, callTally, callAnswer, callShow, oracleAward, callFight } from "./gamenight.js";
 import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound, mapPiecesOf, enemyMove, turnMapPlan, inReach, enemyFlee, coverOn, withCover, strikeFrom, strikesFromAfar, noStrikeLine, withSight, sightEdge, seesFrom, FIGHT_OVER, newFoes } from "./autopilot.js";
@@ -196,6 +197,8 @@ function showOptions() {
   $("combat-rolls").replaceChildren(...rollTiles(rolls));
   $("combat-rolls-card").hidden = !rolls.length || isHost;
   drawCombatSkills();
+  drawSheetSkills();
+  drawExplore();
   drawBless();
   drawCombat();
   updateChips();
@@ -694,6 +697,7 @@ function showTab(name) {
   else if (state) drawAiDmRolls(); // rolls still owed: the Scene tab keeps its dot
   $("char-bar").hidden = name === "dm";
   if (name === "dm") drawDmJump();
+  if (name === "sheet") queueMicrotask(drawSheetJump); // once the cards have drawn
   storage.set(TAB_KEY, name);
   placeMoves++;
   window.scrollTo({ top: 0 });
@@ -1047,6 +1051,7 @@ function applyRoomNow(fresh, { cached = false } = {}) {
   step(() => { if (scenesChanged && attackFlow.step === "waiting") drawAttack(); }); // the DM's call on a to-hit roll
   step(() => { if (!cached) { settleCall(); keepAwake(); } });
   step(() => drawTurnBar());
+  step(() => drawExplore());
   step(() => { if (!cached) handleTurnEnds(); }); // also retries one whose publish failed
   step(() => {
     if (!isPractice()) return;
@@ -3261,6 +3266,75 @@ function drawSkillPicker() {
     if (skill) rollSkill(skill[0], skill[2]);
   };
 }
+// 🧭 Between fights: under "What is … doing?", the skill rolls that fit the
+// DM's latest update, one tap each. What's typed in the box goes to the table
+// first, then the roll, so the DM reads both. One go each until the DM's next
+// update (the dice are still there for anything the DM calls for).
+function drawExplore() {
+  const box = $("explore");
+  const me = Number($("character").value), member = state?.party?.[me];
+  const skills = !playsHere() || !member ? [] : sheets[member.name]?.skills ?? [];
+  const scene = myScene();
+  const picks = ended || state?.combat || !scene || partyHpStatus(hpRecord(me)) === "down" || !backend.postAction || !Array.isArray(state?.actions) || pendingRollAsks(me).some(entry => !entry.answered)
+    ? [] : exploreRolls(skills, sceneText(scene));
+  box.hidden = !picks.length;
+  if (box.hidden) return;
+  const done = rolledSince(state.actions, member.name, scene.created);
+  setText("explore-hint", done ? "You rolled " + done + ". Over to the DM." : $("action-text").value.trim() ? "Tap one to post that and roll:" : "Or roll something:");
+  const key = JSON.stringify([me, done, picks]);
+  if (box.drawnFor === key) return; // keep the buttons still under a finger
+  box.drawnFor = key;
+  $("explore-rolls").replaceChildren(...picks.map(pick => {
+    const chip = element("button", "explore-roll");
+    chip.type = "button";
+    chip.disabled = Boolean(done);
+    chip.append(element("span", "explore-icon", pick.icon), element("span", "explore-verb", pick.verb), element("b", "", String(pick.value).match(/[+−-]\d+/)?.[0] ?? pick.value));
+    chip.setAttribute("aria-label", pick.verb + ": roll " + pick.name + " " + pick.value);
+    chip.onclick = () => exploreRoll(pick);
+    return chip;
+  }));
+}
+// Rolls at once and shares it. What's typed goes out with it (landRoll), so a
+// roll that's never made leaves the words in the box.
+function exploreRoll(pick) {
+  if (!state || $("explore").hidden) return;
+  $("action-status").textContent = "";
+  rollSkill(pick.name, pick.value);
+  dice.quick = true;
+  rollNow({ look: true });
+}
+$("action-text").addEventListener("input", drawExplore);
+// Every skill on the Sheet tab, one tap each: the trained ones in gold.
+function drawSheetSkills() {
+  const skills = (!playsHere() || ended ? [] : sheets[selectedCharacter()?.name]?.skills ?? []).filter(([, , value]) => rollableFrom(value));
+  $("skills-sheet").hidden = !skills.length;
+  if (!skills.length) return;
+  renderInto($("skills-grid"), skills.map(([name, ability, value, note]) => {
+    const tile = element("button", "skill-tile" + (note ? " is-trained" : ""));
+    tile.type = "button";
+    tile.dataset.skill = name;
+    tile.append(element("span", "", name), element("b", "", value));
+    tile.setAttribute("aria-label", "Roll " + name + " " + value + " (" + ability + (note ? ", " + note : "") + ")");
+    return tile;
+  }));
+}
+$("skills-grid").onclick = event => {
+  const name = event.target.closest("[data-skill]")?.dataset.skill;
+  const skill = name && (sheets[selectedCharacter()?.name]?.skills ?? []).find(entry => entry[0] === name);
+  if (skill) rollSkill(skill[0], skill[2]);
+};
+// The Sheet tab's shortcuts: a chip for each card that's there.
+function drawSheetJump() {
+  for (const chip of $("sheet-jump").querySelectorAll("[data-jump]")) {
+    const target = $(chip.dataset.jump);
+    chip.hidden = !target || target.hidden;
+  }
+}
+for (const chip of $("sheet-jump").querySelectorAll("[data-jump]")) chip.onclick = () => {
+  const target = $(chip.dataset.jump);
+  if (target.tagName === "DETAILS") target.open = true;
+  scrollToCard(target);
+};
 // Skill checks on the Combat tab: the proficient ones as chips, the rest in a list.
 function drawCombatSkills() {
   const skills = (!playsHere() || ended ? [] : sheets[selectedCharacter()?.name]?.skills ?? []).filter(([, , value]) => rollableFrom(value));
@@ -3294,6 +3368,7 @@ function openDice(expression = "", label = "", onResult = null, mode = "normal")
   dice.label = label;
   dice.labelFromPurpose = null;
   dice.trained = false;
+  dice.quick = false; // a one-tap roll from the Scene tab: the tray closes by itself
   dice.ask = null;
   $("dice-bless").checked = true;
   $("mod-value").textContent = "+0";
@@ -3544,7 +3619,7 @@ async function landRoll(result, purpose) {
   // What this roll is for, taken now: the tray can be cleared or reopened
   // for another roll while the dice are still tumbling.
   const rollId = dice.rollId = (dice.rollId ?? 0) + 1;
-  const { label, onResult, ask: asked } = dice;
+  const { label, onResult, ask: asked, quick } = dice;
   const share = !$("dice-share-wrap").hidden && $("dice-share").checked;
   try {
     if (!result.table) await spinDice(result); // real dice already landed
@@ -3582,17 +3657,29 @@ async function landRoll(result, purpose) {
     await onResult(result.total, result);
     return;
   }
+  if (quick) { // one go: Roll stays locked while the number shows
+    $("dice-roll").disabled = true;
+    dice.locked = true;
+    drawInspireDice();
+  }
   if (share) {
     const text = ("🎲 " + name + ": " + result.total + " (" + result.breakdown + (result.mode !== "normal" ? ", " + result.mode : "") + ")" + rollAskVerdict(ask, result.total)).slice(0, ACTION_MAX);
     try {
+      const said = quick ? $("action-text").value.trim() : "";
+      if (said) { // what they're doing first, then how it went
+        await backend.postAction(room, Number($("character").value), said);
+        if ($("action-text").value.trim() === said) $("action-text").value = "";
+        countAction();
+      }
       await backend.postAction(room, Number($("character").value), text);
       $("dice-status").textContent = "Shared with the table.";
       sync();
       // A roll the DM asked for is done once it's shared: the tray closes
       // (after a moment to see the number), unless another roll has started.
-      if (ask) setTimeout(() => { if (rollId === dice.rollId) closeDice(); }, 1500);
+      if (ask || quick) setTimeout(() => { if (rollId === dice.rollId) closeDice(); }, 1500);
     } catch (error) {
       $("dice-status").textContent = error.message;
+      if (quick && rollId === dice.rollId) { dice.locked = false; $("dice-roll").disabled = false; } // it never reached the table
     }
   }
 }
@@ -5658,6 +5745,14 @@ $("journal-nemesis-form").onsubmit = event => {
   for (const id of ["journal-nemesis-name", "journal-nemesis-note"]) $(id).value = "";
   saveJournal(mergeJournal(journal, { nemesis: { name, note } }).journal);
 };
+// The journal reads as a journal: each "add" form waits behind one button.
+for (const [id, label] of [["quest", "a quest"], ["npc", "someone they met"], ["nemesis", "a nemesis"], ["clock", "a clock"], ["faction", "a faction"], ["place", "a place"], ["stronghold", "a stronghold"]]) {
+  const form = $("journal-" + id + "-form"), more = element("button", "journal-add", "+ Add " + label);
+  more.type = "button";
+  more.onclick = () => { form.classList.remove("is-folded"); form.querySelector("input")?.focus(); };
+  form.classList.add("is-folded");
+  form.after(more);
+}
 $("journal-quest-form").onsubmit = event => {
   event.preventDefault();
   const title = $("journal-quest").value.trim();
@@ -5875,7 +5970,9 @@ function catchUp(fresh) {
   catchUpCount = missed.length;
   $("catch-up-now").hidden = true;
   $("catch-up-title").textContent = seen === null ? "The story so far" : "While you were away · " + missed.length + " updates";
-  $("catch-up-list").replaceChildren(...missed.map(line));
+  // The scene's own card is right below: the story so far stops just before it.
+  const before = seen === null && missed.at(-1).id === myScene()?.id ? missed.slice(0, -1) : missed;
+  $("catch-up-list").replaceChildren(...before.map(line));
   $("catch-up").hidden = false;
 }
 // Last time at the table: on the first look at a table that's been quiet
@@ -9214,10 +9311,28 @@ function drawHp() {
       list.replaceChildren(...state.party.map((_, index) => {
         const slot = document.createElement("div");
         slot.dataset.index = String(index);
+        const row = element("button", "party-row"), card = element("div", "party-card");
+        row.type = "button";
+        row.setAttribute("aria-expanded", "false");
+        row.onclick = () => {
+          card.hidden = !card.hidden;
+          row.setAttribute("aria-expanded", String(!card.hidden));
+        };
+        card.hidden = true;
+        slot.append(row, card);
         return slot;
       }));
     }
-    [...list.children].forEach((slot, index) => fillHp(slot, index, { compact: true }));
+    // The whole party in a glance, a row each; a tap opens that one's card.
+    [...list.children].forEach((slot, index) => {
+      const record = hpRecord(index), [row, card] = slot.children;
+      const bar = element("span", "party-bar"), fill = element("i");
+      fill.style.width = record?.max ? Math.max(0, Math.min(100, record.hp / record.max * 100)) + "%" : "0";
+      bar.append(fill);
+      row.className = "party-row is-" + partyHpStatus(record);
+      renderInto(row, [element("strong", "", partyName(index)), element("b", "", record && partyHpStatus(record) === "down" ? "DOWN" : hpText(record)), bar]);
+      fillHp(card, index, { compact: true });
+    });
   }
 }
 // Before the first fight: everyone with a known max HP starts full, in one tap.
@@ -12430,11 +12545,11 @@ $("welcome-back").onclick = () => { welcomeStep = Math.max(0, welcomeStep - 1); 
 $("welcome-skip").onclick = closeWelcome;
 $("help").onclick = openWelcome;
 
-// Sheet tab: D&D basics open and the long character sheet folded until the
-// player chooses otherwise (remembered on this phone).
+// Sheet tab: the long character sheet folded, and D&D basics open only for a
+// player at their first table, until they choose otherwise (remembered on this phone).
 for (const id of ["character-library", "rules-basics"]) {
   const saved = storage.get("dnd-open:" + id);
-  $(id).open = saved === null ? id === "rules-basics" : saved === "1";
+  $(id).open = saved === null ? id === "rules-basics" && firstSteps.active : saved === "1";
   $(id).addEventListener("toggle", () => storage.set("dnd-open:" + id, $(id).open ? "1" : "0"));
 }
 

@@ -22,6 +22,7 @@
   <link rel="modulepreload" href="gamenight.js">
   <link rel="modulepreload" href="backdrops.js">
   <link rel="modulepreload" href="comeback.js">
+  <link rel="modulepreload" href="explore.js">
   <link rel="modulepreload" href="encounter.js">
   <link rel="modulepreload" href="campaign.js">
   <link rel="modulepreload" href="scene-options.js">
@@ -439,6 +440,21 @@
           <div id="recent-wrap" hidden><p class="eyebrow">JUST BEFORE</p><ul id="recent-earlier" class="feed"></ul></div>
           <details class="fold"><summary>Earlier updates</summary><ol id="history" class="feed"></ol></details>
         </section>
+        <div class="seat" data-seat="scene:action-form">
+        <form id="action-form" class="card stack" hidden>
+          <label for="action-text" id="action-label" class="display xs">What is your character doing?</label>
+          <textarea id="action-text" rows="2" maxlength="1000" autocomplete="off" enterkeyhint="send" placeholder="e.g. looks around the tavern for anyone watching us"></textarea>
+          <div id="action-roll" class="callout action-roll" hidden><span id="action-roll-text"></span><button id="action-roll-send" type="button" class="secondary"></button></div>
+          <div id="action-move" class="callout action-roll" hidden><span id="action-move-text"></span><button id="action-move-go" type="button" class="cta"></button></div>
+          <p id="action-count" class="fineprint" aria-live="polite" hidden></p>
+          <button id="action-submit" type="submit" class="cta">Add to story</button>
+          <div id="explore" class="explore" hidden>
+            <p id="explore-hint" class="fineprint" aria-live="polite"></p>
+            <div id="explore-rolls" class="explore-rolls" role="group" aria-label="Skill rolls that fit this scene"></div>
+          </div>
+          <p id="action-status" class="fineprint"></p>
+        </form>
+        </div>
         <section id="mood-bar" class="mood-bar" hidden aria-label="React out loud: it shows on the TV"></section>
         <section id="ballot" class="card stack ballot" hidden aria-label="Inspiration vote"></section>
         <section id="tavern-play" class="card stack ballot tavern-play" hidden aria-label="Tavern game"></section>
@@ -470,17 +486,6 @@
           <button id="bless-cast" class="cta" type="button">Cast Bless</button>
           <p id="bless-status" class="fineprint" role="status"></p>
         </details>
-        </div>
-        <div class="seat" data-seat="scene:action-form">
-        <form id="action-form" class="card stack" hidden>
-          <label for="action-text" id="action-label" class="display xs">What is your character doing?</label>
-          <textarea id="action-text" rows="3" maxlength="1000" autocomplete="off" enterkeyhint="send" placeholder="e.g. looks around the tavern for anyone watching us"></textarea>
-          <div id="action-roll" class="callout action-roll" hidden><span id="action-roll-text"></span><button id="action-roll-send" type="button" class="secondary"></button></div>
-          <div id="action-move" class="callout action-roll" hidden><span id="action-move-text"></span><button id="action-move-go" type="button" class="cta"></button></div>
-          <p id="action-count" class="fineprint" aria-live="polite" hidden></p>
-          <button id="action-submit" type="submit" class="cta">Add to story</button>
-          <p id="action-status" class="fineprint"></p>
-        </form>
         </div>
         <details id="twist" class="card fold twist" hidden>
           <summary>🌀 Slip the DM a secret plot twist</summary>
@@ -779,12 +784,25 @@
 
       <!-- Sheet -->
       <section class="tab-panel" data-panel="sheet" hidden>
+        <nav id="sheet-jump" class="sheet-jump" aria-label="Jump to part of your sheet">
+          <button class="chip" type="button" data-jump="skills-sheet">🎯 Skills</button>
+          <button class="chip" type="button" data-jump="res-sheet">✨ Spells &amp; healing</button>
+          <button class="chip" type="button" data-jump="inventory">🎒 Bag</button>
+          <button class="chip" type="button" data-jump="character-library">📖 Full sheet</button>
+          <button class="chip" type="button" data-jump="next-note-card">📝 My note</button>
+          <button class="chip" type="button" data-jump="rules-basics">❓ Rules</button>
+        </nav>
         <section id="hp-sheet" class="card hp-card" hidden></section>
         <section id="res-sheet" class="card res-card" hidden></section>
         <section class="card">
           <p class="fineprint host-player-note" hidden></p>
           <p id="character-role" class="role-line"></p>
           <div id="quick-rolls" hidden><div class="stat-grid" id="quick-roll-chips"></div><p class="fineprint">Dashed = not yet confirmed by the DM.</p></div>
+        </section>
+        <section id="skills-sheet" class="card" hidden aria-labelledby="skills-sheet-title">
+          <h3 id="skills-sheet-title" class="display xs">🎯 Skills</h3>
+          <p class="fineprint">Tap one and the dice are ready to roll. Gold means you're trained.</p>
+          <div id="skills-grid" class="skills-grid"></div>
         </section>
         <details id="character-library" class="card">
           <summary class="card-summary">Character sheet</summary>

@@ -266,7 +266,7 @@ test("the AI DM narrates each new round of a fight, and a requested roll closes 
   const step = app.slice(app.indexOf("function aiDmFightStep(now)"));
   assert.match(step, /combat\.round > \(mark\.round \?\? 0\) && \(state\.actions \?\? \[\]\)\.some\(action => Number\(action\.id\) > mark\.after\)/);
   assert.match(step, /Narrate the round that just ended\./);
-  assert.match(app, /if \(ask\) setTimeout\(\(\) => \{ if \(rollId === dice\.rollId\) closeDice\(\); \}, 1500\);/);
+  assert.match(app, /if \(ask \|\| quick\) setTimeout\(\(\) => \{ if \(rollId === dice\.rollId\) closeDice\(\); \}, 1500\);/);
   const advice = await read("src/advice.js");
   assert.match(advice, /Narrate the fight since your last update like a DM at the table/);
   assert.match(advice, /mid-round after a few attacks or a big moment/);
