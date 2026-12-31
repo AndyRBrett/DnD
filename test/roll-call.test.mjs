@@ -23,11 +23,11 @@ test("the entrance: name, emblem, class and what they're known for", () => {
   assert.equal(heroEntrance({ name: "" }), null);
 });
 
-test("the TV plays it out of a fight, never for who's already here, text only", () => {
+test("the TV plays it out of a fight or while one waits, never for who's already here, text only", () => {
   const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
   const html = readFileSync(new URL("../src/index.html", import.meta.url), "utf8");
   assert.match(app, /if \(!board\.here \|\| first\) board\.here = new Set\(rollCallNew\(new Set\(\), hereNow, state\.party\.length\)\);/);
-  assert.match(app, /const entrance = !combat && !ended \? heroEntrance\(/);
+  assert.match(app, /const entrance = \(!combat \|\| heldNow\(\)\) && !ended \? heroEntrance\(/);
   assert.match(app, /hero: "board-hero"(?:, nemesis: "board-nemesis")? \}\[item\.type\]/);
   const show = app.slice(app.indexOf("function showHero("), app.indexOf("function showCredits("));
   assert.ok(show.length > 100 && !/innerHTML/.test(show));
