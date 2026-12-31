@@ -21,6 +21,7 @@
   <link rel="modulepreload" href="config.js">
   <link rel="modulepreload" href="gamenight.js">
   <link rel="modulepreload" href="backdrops.js">
+  <link rel="modulepreload" href="comeback.js">
   <link rel="modulepreload" href="encounter.js">
   <link rel="modulepreload" href="campaign.js">
   <link rel="modulepreload" href="scene-options.js">
@@ -232,6 +233,16 @@
         <p id="board-cine-who" class="cine-who"></p>
         <p id="board-cine-label" class="cine-label"></p>
         <p id="board-cine-line" class="cine-line"></p>
+      </div>
+      <div id="board-hold" class="board-hold" hidden aria-live="off">
+        <p id="board-hold-kicker" class="hold-kicker"></p>
+        <p class="hold-title">To be continued…</p>
+        <div id="board-hold-beat" class="hold-beat" hidden>
+          <img id="board-hold-crest" alt="">
+          <div><p id="board-hold-round" class="hold-round"></p><p id="board-hold-title" class="hold-what"></p><p id="board-hold-line" class="hold-line"></p></div>
+        </div>
+        <ul id="board-hold-party" class="hold-party"></ul>
+        <p id="board-hold-up" class="hold-up"></p>
       </div>
       <div id="board-chapter" class="board-chapter" hidden aria-live="assertive">
         <span class="chapter-bar is-top" aria-hidden="true"></span>
@@ -583,6 +594,11 @@
           <p id="combat-next" class="fineprint"></p>
           <p id="combat-waiting" class="combat-waiting" hidden></p>
           <p id="combat-held" class="combat-waiting" hidden></p>
+          <div id="left-off" class="left-off" hidden>
+            <ul id="left-rows" class="left-rows" aria-label="Where you left off"></ul>
+            <details id="left-story" class="left-story"><summary>The fight so far</summary><ol id="left-beats" class="left-beats"></ol></details>
+          </div>
+          <button id="left-play" class="quiet" type="button" hidden>Play on from this phone</button>
           <ul id="effect-timers" class="effect-timers" hidden aria-label="Spells and effects running"></ul>
           <ul id="turn-conditions" class="turn-conditions" hidden aria-live="polite"></ul>
           <button id="reaction-chip" class="chip" type="button" hidden aria-pressed="false">⚡ Reaction: ready</button>

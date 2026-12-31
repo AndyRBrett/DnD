@@ -1502,17 +1502,22 @@ export function pausedFight(room) {
 // playing on (an attack, a turn ended). Only this fight's own posts count:
 // a new fight after a quiet week starts as usual (fightEnd, migration 0054).
 export const FIGHT_QUIET = 2 * 3600000;
+const ROOM_POSTS = 40; // the newest player posts a room read carries
 const FIGHT_POST = /^(?:⚔️ |🎯 |⏭️ )/u;
 export function fightLeftOff(room, now = Date.now()) {
   if (!room?.combat?.turn) return false;
   const since = Number(room.fightEnd) || 0;
+  // A table that chats a lot before the DM is ready pushes the last blows out
+  // of the room's newest posts. Past round 1, with the quiet gap still showing
+  // in the DM's updates, the fight was going before it: it stays held.
+  const hidden = Number(room.combat.round) > 1 && (room.actions ?? []).length >= ROOM_POSTS;
   const posts = [
     ...(room.scenes ?? []).map(scene => ({ at: Number(scene?.created) || 0, picked: String(scene?.text ?? "").startsWith(FIGHT_RESUMED) })),
-    ...(room.actions ?? []).map(action => ({ at: Number(action?.created) || 0, blow: FIGHT_POST.test(String(action?.text ?? "")) && Number(action.id) > since }))
+    ...(room.actions ?? []).map(action => ({ at: Number(action?.created) || 0, act: true, blow: FIGHT_POST.test(String(action?.text ?? "")) && Number(action.id) > since }))
   ].filter(post => post.at > 0).sort((a, b) => b.at - a.at);
   let later = now;
   for (let i = 0; i < posts.length; i++) {
-    if (later - posts[i].at > FIGHT_QUIET) return posts.slice(i).some(post => post.blow);
+    if (later - posts[i].at > FIGHT_QUIET) return posts.slice(i).some(post => post.blow) || (hidden && !posts.slice(i).some(post => post.act));
     if (posts[i].blow || posts[i].picked) return false;
     later = posts[i].at;
   }

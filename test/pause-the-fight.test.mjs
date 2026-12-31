@@ -40,6 +40,12 @@ test("a fight left mid-round waits for the table to come back", () => {
     assert.equal(fightLeftOff({ ...room, actions: [blow, chat, { ...chat, id: 52, text, created: NOW - 1000 }] }, NOW), false, "playing on starts it again: " + text);
   }
   assert.equal(fightLeftOff({ ...room, scenes: [...room.scenes, scene(9, FIGHT_RESUMED + " Round 3.", NOW)] }, NOW), false);
+  // Forty hellos push the last blow out of the room's posts: the enemies still wait.
+  const hellos = Array.from({ length: 40 }, (_, index) => ({ ...chat, id: 60 + index, created: NOW - 60000 + index }));
+  assert.equal(fightLeftOff({ ...room, actions: hellos }, NOW), true);
+  assert.equal(fightLeftOff({ ...room, actions: [...hellos.slice(1), { ...chat, id: 120, text: "🎯 attacks Mirror Double 1 — with Bow, 12 to hit", created: NOW - 10 }] }, NOW), false, "a blow tonight starts it");
+  assert.equal(fightLeftOff({ ...room, actions: hellos, scenes: [...room.scenes, scene(9, FIGHT_RESUMED + " Round 3.", NOW - 120000)] }, NOW), false, "and so does the DM");
+  assert.equal(fightLeftOff({ ...room, combat: { ...combat, round: 1 }, actions: hellos }, NOW), false, "a new fight after a long chat isn't an old one");
   // A new fight after a quiet week: last week's blows are the old fight's.
   assert.equal(fightLeftOff({ ...room, fightEnd: 50, actions: [blow, chat] }, NOW), false);
   assert.equal(fightLeftOff({ ...room, combat: { ...combat, turn: null } }, NOW), false, "nobody's turn yet");
@@ -76,7 +82,9 @@ test("ending a turn starts a left fight again, and can't start a paused one", ()
   const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
   const end = app.slice(app.indexOf('$("combat-end-turn").onclick'), app.indexOf('$("delay-turn").onclick'));
   assert.match(end, /const left = heldNow\(\) === "left";[\s\S]*combatPassTurn\(room, me\);[\s\S]*if \(left\) await backend\.postAction\(room, me, END_TURN\)/);
-  assert.match(app, /\$\("combat-end-turn"\)\.hidden = !myTurn \|\| heldNow\(\) === "paused"/);
+  // On hold (paused, or left and not unlocked on this phone) there's no End turn at all.
+  assert.match(app, /\$\("combat-end-turn"\)\.hidden = !myTurn \|\| onHold\(\)/);
+  assert.match(app, /return Boolean\(held\) && !\(held === "left" && playingOn === turnHeld\(\)\);/, "only a left fight can be unlocked from a phone");
 });
 
 test("the natural voice never reads the tag, and the TV doesn't spend it on the markers", async () => {

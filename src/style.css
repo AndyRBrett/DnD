@@ -1794,3 +1794,45 @@ body.board-camp-on .board-place{display:none}
 @keyframes hero-hurt{0%,100%{transform:none}20%{transform:translateX(-5px);background:var(--red-glow)}45%{transform:translateX(4px)}70%{transform:translateX(-2px)}}
 @keyframes hero-healed{35%{background:var(--green-dim);box-shadow:0 0 0 6px var(--green-dim)}}
 @media (prefers-reduced-motion:reduce){.hero-bar{animation:none!important}.hero-hp i{transition:none}}
+
+/* ⏸️ The fight waits: the TV until the DM picks a paused fight back up. */
+.board>.board-hold{position:fixed;inset:0;z-index:4;display:grid;align-content:safe center;justify-items:center;gap:clamp(10px,2.6vh,30px);padding:clamp(56px,9vh,110px) 5vw clamp(20px,4vh,48px);text-align:center;overflow:hidden auto;background:radial-gradient(ellipse 66% 62% at 50% 50%,rgba(4,6,12,.72),rgba(4,6,12,.18) 100%),url("art/fight-paused.webp") center/cover,#05070d}
+.board>.board-hold[hidden]{display:none}
+.board-hold p{margin:0}
+.hold-kicker,.hold-round{font:700 clamp(.85rem,1.35vw,1.5rem)/1.2 var(--font-display);letter-spacing:.16em;text-transform:uppercase;color:var(--gold)}
+.hold-title{font:italic 600 clamp(2.1rem,5vw,5.4rem)/1.05 Georgia,"Times New Roman",serif;color:#fff;text-shadow:0 2px 30px rgba(0,0,0,.9)}
+.hold-beat{display:flex;align-items:center;gap:clamp(14px,2vw,34px);width:min(92vw,1100px);min-height:clamp(110px,18vh,210px);padding:clamp(14px,2.4vh,28px) clamp(16px,2.4vw,40px);border:1px solid color-mix(in srgb,var(--gold) 34%,transparent);border-radius:20px;background:rgba(6,7,12,.74);text-align:left}
+.hold-beat[hidden]{display:none}
+.hold-beat img{flex:none;width:clamp(64px,8vw,150px);aspect-ratio:1;border-radius:50%}
+.hold-what{font:700 clamp(1.3rem,2.7vw,3rem)/1.12 var(--font-display);color:#fff}
+.hold-line{margin-top:6px!important;font-size:clamp(1rem,1.6vw,1.8rem);color:#d9d4c8}
+.hold-beat.is-hurt{border-color:color-mix(in srgb,var(--red) 60%,transparent)}
+.hold-beat.is-hurt .hold-round{color:#ff8a8a}
+.hold-beat.is-in{animation:hold-in .9s ease-out both}
+@keyframes hold-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.hold-party{display:flex;flex-wrap:wrap;justify-content:center;gap:clamp(12px,2.4vw,46px);margin:0;padding:0;list-style:none}
+.hold-hero{display:grid;justify-items:center;gap:2px;min-width:clamp(76px,8vw,150px);color:#a9a69d;transition:color .8s}
+.hold-hero img{width:clamp(52px,5.4vw,104px);aspect-ratio:1;border-radius:50%;filter:grayscale(1) brightness(.5);transition:filter 1.2s,box-shadow 1.2s}
+.hold-hero strong{font:700 clamp(.95rem,1.3vw,1.45rem)/1.2 var(--font-display);letter-spacing:.03em;text-transform:uppercase}
+.hold-hero span{font-size:clamp(.8rem,1vw,1.15rem);min-height:1.3em}
+.hold-hero.is-here{color:#fff}
+.hold-hero.is-here img{filter:none;box-shadow:0 0 0 3px var(--gold),0 0 34px color-mix(in srgb,var(--gold) 55%,transparent)}
+.hold-up{font:600 clamp(1rem,1.6vw,1.8rem)/1.2 var(--font-body);color:#fff}
+body:has(.stands-bar:not([hidden])) .board>.board-hold{padding-bottom:180px}
+@media (max-height:480px){.board>.board-hold{padding-top:44px;gap:8px}.hold-title{font-size:1.5rem}.hold-beat{min-height:0;padding:8px 16px}.hold-beat img{width:48px}.hold-what{font-size:1.2rem}.hold-hero img{width:40px}}
+@media (max-width:600px){.hold-hero{min-width:72px}.board>.board-hold{gap:12px}}
+@media (prefers-reduced-motion:reduce){.hold-beat.is-in{animation:none}.hold-hero,.hold-hero img{transition:none}}
+/* Where you left off, on the Combat tab. */
+.left-off{margin:8px 0}
+.left-rows,.left-beats{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.left-rows li{display:grid;grid-template-columns:92px 1fr;gap:10px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+.left-rows b{color:var(--gold);font-size:.88rem;line-height:1.5}
+.left-story{margin-top:10px}
+.left-story summary{display:flex;justify-content:space-between;min-height:44px;align-items:center;font-weight:700;cursor:pointer;list-style:none}
+.left-story summary::-webkit-details-marker{display:none}
+.left-story summary::after{content:"+";color:var(--muted2);font-size:1.3rem}
+.left-story[open] summary::after{content:"−"}
+.combat-head.is-held :is(#reaction-chip,#combat-foes,#turn-conditions){display:none}
+.combat-head.is-held #combat-pause{margin-top:10px}
+.left-beats li{display:grid;gap:1px}
+.left-beats span{color:var(--muted2)}

@@ -13,6 +13,7 @@ import { backend, storage } from "./backend.js";
 import { cleanPlan, planEmpty, fightLabel, planBlock, withPlan, seasonalStory, withSeasonalStory } from "./gamenight.js";
 import { seatsFor, firstMoves, fightRecap } from "./gamenight.js";
 import { BACKDROPS, isInside, backdropLayers, storyPlace } from "./backdrops.js";
+import { fightPosts, lastTimeBeats, fightersIn, foeLook, foesLeft, whenUp, whatsLeft, lastMove } from "./comeback.js";
 import { isRoundCall, callPick, roundCallPost, roundCallNow, roundCalls, callTally, callAnswer, callShow, oracleAward, callFight } from "./gamenight.js";
 import { fightUsed, usedAsk, usedSettle, reactionsDue, reactionWaitText, laterLegendary, laterRound, mapPiecesOf, enemyMove, turnMapPlan, inReach, enemyFlee, coverOn, withCover, strikeFrom, strikesFromAfar, noStrikeLine, withSight, sightEdge, seesFrom, FIGHT_OVER, newFoes } from "./autopilot.js";
 import { RULES } from "./rules-version.js";
@@ -828,6 +829,7 @@ function showRightNow() {
   $("catch-up-now").hidden = !onCard;
   if (!line) return;
   if (onCard) { $("catch-up-now").textContent = "Right now: " + line; return; }
+  if (heldNow() && currentTab === "combat") return; // "The fight waits" is already on screen
   statusPop("👋 Welcome back. " + line, "status", false, 8000);
 }
 
@@ -2582,6 +2584,16 @@ function rollsOwed() {
 // who the table is waiting on now, and for how long. It stays until they go.
 // Whether this fight is on hold ("paused", "left" or ""): see fightHeld.
 const heldNow = () => state?.combat ? fightHeld(state) : "";
+// A fight everyone just walked away from can be played on from any phone (a
+// table with its DM in the room): one tap on that phone, for this turn only.
+let playingOn = "";
+function turnHeld() {
+  return state?.combat ? fightTag(state.combat) + "/" + state.combat.round + "/" + state.combat.turn : "";
+}
+function onHold() {
+  const held = heldNow();
+  return Boolean(held) && !(held === "left" && playingOn === turnHeld());
+}
 const turnSeen = { turn: "", at: 0 };
 function drawTurnBar() {
   const bar = $("turn-bar");
@@ -2604,7 +2616,7 @@ function drawTurnBar() {
   const idle = Boolean(combat) && !held && isHost && aiDmEnabled() && !aiDmAuto() && !mine.length && (!combat.turn || current?.kind === "enemy");
   if (idle) text = (current ? "👹 " + current.name + "'s turn. " : "⚔️ The fight is on. ") + "Tap to let the AI DM run the enemies";
   if (held) {
-    text = isHost ? "▶️ Fight paused. Tap to pick it back up" : "⏸️ Fight paused" + (current ? ". " + (myTurn ? "You're" : current.name.replace(/^The /, "") + " is") + " up first" : "");
+    text = isHost ? "▶️ Fight paused. Tap when you're ready to go on" : "⏸️ Fight paused" + (current ? ". " + (myTurn ? "You're" : current.name.replace(/^The /, "") + " is") + " up first" : "");
   }
   bar.dataset.idle = idle ? "1" : "";
   bar.dataset.held = held && isHost ? "1" : "";
@@ -2617,7 +2629,8 @@ function drawTurnBar() {
   setText("turn-bar-time", !held && minutes >= 1 && minutes < 60 ? minutes + " min" : "");
 }
 $("turn-bar").onclick = () => {
-  if ($("turn-bar").dataset.held) { pickUpFight(); return; }
+  // Paused: to the card that starts it again, so a stray tap can't.
+  if (state?.combat && heldNow()) { showTab("combat"); scrollToCard($("combat-head")); return; }
   if ($("turn-bar").dataset.idle) {
     $("ai-dm-auto").checked = true;
     $("ai-dm-auto").onchange();
@@ -3913,7 +3926,7 @@ function drawTurnGuide() {
   const go = $("guide-go");
   const combat = state?.combat;
   $("combat-end-turn").classList.remove("is-next");
-  if (!combat || !playsHere() || ended || boardMode) { guide.hidden = hint.hidden = go.hidden = true; return; }
+  if (!combat || !playsHere() || ended || boardMode || onHold()) { guide.hidden = hint.hidden = go.hidden = true; return; }
   const me = myIndex();
   const myTurn = combat.turn === "pc:" + me;
   const rolled = Number.isFinite(combat.party?.[me]);
@@ -7926,13 +7939,17 @@ function drawCombat() {
   const nextKey = upNext(order, combat.turn);
   const next = order.find(entry => entry.key === nextKey);
   $("combat-round").textContent = String(combat.round);
-  $("combat-head").classList.toggle("is-my-turn", Boolean(current && current.key === myKey));
+  $("combat-head").classList.toggle("is-my-turn", Boolean(current && current.key === myKey) && !heldNow());
   drawTurnConditions(Boolean(current && current.key === myKey));
   drawReaction();
-  $("combat-turn").textContent = !current ? (isHost ? "Ready when you are" : "Roll initiative")
+  const held = heldNow();
+  $("combat-turn").textContent = held ? "The fight waits" : !current ? (isHost ? "Ready when you are" : "Roll initiative")
     : current.key === myKey ? "Your turn!" : current.name + (current.kind === "enemy" ? " acts" : "'s turn");
   $("combat-next").textContent = !current ? (isHost ? "Tap Next turn to start round 1. Players can still add their initiative." : "The DM starts the first turn once everyone has rolled.")
     : next ? (next.key === myKey ? "You're up next — get ready." : "Up next: " + next.name) : "";
+  if (held) $("combat-next").textContent = whenUp(order, combat.turn, isHost ? "" : myKey) || (current ? current.name.replace(/^The /, "") + " is up first" : "");
+  $("combat-head").classList.toggle("is-held", Boolean(held));
+  drawLeftOff(held, order);
   const unrolled = order.filter(entry => entry.kind === "pc" && entry.initiative === null);
   $("init-all").hidden = !isHost || Boolean(current) || !unrolled.length;
   $("init-all").textContent = "🎲 Roll initiative for " + (unrolled.length === 1 ? unrolled[0].name.replace(/^The /, "") : "the " + unrolled.length + " who haven't");
@@ -7947,9 +7964,9 @@ function drawCombat() {
   $("combat-stop").hidden = !isHost || !available;
   drawPause();
   const myTurn = Boolean(current && current.key === myKey);
-  $("combat-ask").hidden = !myTurn || !state?.ai || ended;
-  // While the DM has it paused, a stray tap mustn't pass the turn and set it off.
-  $("combat-end-turn").hidden = !myTurn || heldNow() === "paused" || !backend.postAction || !Array.isArray(state?.actions);
+  $("combat-ask").hidden = !myTurn || !state?.ai || ended || Boolean(held);
+  // While it's on hold, a stray tap mustn't pass the turn and set it off.
+  $("combat-end-turn").hidden = !myTurn || onHold() || !backend.postAction || !Array.isArray(state?.actions);
   $("turn-more").hidden = $("combat-end-turn").hidden;
   if ($("turn-more").hidden) $("ready-form").hidden = true;
   drawReadied(combat, me, myTurn);
@@ -8108,13 +8125,17 @@ function sayHere() {
 // that phone switches between them.
 const hereSeen = new Map(); // character index → when it was last seen (ms)
 const HERE_MEMORY = 5 * 60 * 1000;
+function hereSet() {
+  const now = Date.now();
+  for (const entry of Array.isArray(state?.here) ? state.here : []) hereSeen.set(entry.character, Math.max(hereSeen.get(entry.character) ?? 0, now - (Number(entry.seconds) || 0) * 1000));
+  return new Set([...hereSeen].filter(([, at]) => now - at < HERE_MEMORY).map(([character]) => character));
+}
 function drawHere() {
+  if (isHost && state?.combat && heldNow()) drawLeftOff(heldNow(), liveOrder()); // the pause card's "Phones here"
   const line = $("here-line");
   line.hidden = !isHost || !Array.isArray(state?.here);
   if (line.hidden) return;
-  const now = Date.now();
-  for (const entry of state.here) hereSeen.set(entry.character, Math.max(hereSeen.get(entry.character) ?? 0, now - (Number(entry.seconds) || 0) * 1000));
-  const present = new Set([...hereSeen].filter(([, at]) => now - at < HERE_MEMORY).map(([character]) => character));
+  const present = hereSet();
   const names = index => partyName(index).replace(/^The /, "");
   const inRoom = state.party.map((_, index) => index).filter(index => present.has(index));
   const away = state.party.map((_, index) => index).filter(index => !present.has(index));
@@ -10098,6 +10119,10 @@ function drawAttack() {
   } else if (baseAttack.split && standingNames.length < baseAttack.split) {
     blocked = baseAttack.name + " needs " + baseAttack.split + " or more targets.";
   }
+  // On hold, a pick stays ready and nothing rolls: a blow would set the
+  // enemies off while the table is still finding its chairs.
+  const waits = onHold();
+  if (waits && attackFlow.step === "ready") blocked = "⏸️ The fight is paused. Pick your attack and target now: they stay ready for when it's back on.";
   const onceText = turnBlock(me, baseAttack);
   const once = Boolean(onceText);
   // The charged shot is used up whether it hits or not; it charges again.
@@ -10231,7 +10256,7 @@ function drawAttack() {
     parts.push(pick);
   }
   if (attackFlow.step === "ready" && blocked) {
-    parts.push(stepText(blocked, "is-miss"));
+    parts.push(stepText(blocked, waits ? "" : "is-miss"));
   } else if (attackFlow.step === "ready") {
     if (built.save) {
       if (once) parts.push(stepText(onceText, "is-miss"));
@@ -10889,11 +10914,62 @@ async function holdFight(text, note) {
     drawTurnBar();
   }
 }
+// This fight's posts since it began, for the TV's "last time" and a phone's
+// "where you left off": the room keeps only its newest 40, so the table's log
+// is read once per stop, and the room's posts serve until it arrives.
+const fightLogAt = { key: "", posts: null };
+function heldPosts() {
+  const key = room + "/" + turnHeld();
+  if (fightLogAt.key !== key) {
+    Object.assign(fightLogAt, { key, posts: null });
+    if (backend.sessionLog && !isPractice()) backend.sessionLog(room).then(log => {
+      if (fightLogAt.key !== key || !Array.isArray(log?.actions)) return;
+      fightLogAt.posts = fightPosts(log.actions, state?.combat, state?.fightEnd);
+      drawBoardHold(); drawCombat();
+    }).catch(() => {});
+  }
+  return fightLogAt.posts ?? fightPosts(state?.actions ?? [], state?.combat, state?.fightEnd);
+}
+// "Where you left off", on the Combat tab while the fight is on hold.
+function drawLeftOff(held, order) {
+  const box = $("left-off");
+  box.hidden = !held || boardMode || ended;
+  $("left-play").hidden = box.hidden || isHost || held !== "left" || !playsHere() || !onHold();
+  if (box.hidden) return;
+  const combat = state.combat, me = myIndex();
+  const fighters = fightersIn(state.party, combat, index => isSittingOut(combat, index));
+  const mine = !isHost && playsHere() && fighters.some(entry => entry.index === me);
+  const posts = heldPosts();
+  const row = (label, text) => { const item = element("li", ""); item.append(element("b", "", label), element("span", "", text)); return item; };
+  const rows = [];
+  if (isHost) {
+    const present = hereSet();
+    const names = list => list.map(entry => entry.name.replace(/^The /, "")).join(", ");
+    const inRoom = fighters.filter(entry => present.has(entry.index)), away = fighters.filter(entry => !present.has(entry.index));
+    if (Array.isArray(state.here)) rows.push(row("Phones here", !inRoom.length ? "None yet" : away.length ? names(inRoom) + ". Not yet: " + names(away) : "Everyone in the fight"));
+  } else if (mine) {
+    const sheet = sheets[partyName(me)] ?? {};
+    const did = lastMove(posts, partyName(me));
+    if (did) rows.push(row("Last move", did));
+    const on = Object.entries(activeConditions()).map(([name, level]) => conditionLabel(name, level));
+    if (readRes(me).raging) on.unshift("Raging");
+    if (on.length) rows.push(row("On you", on.join(", ")));
+    const left = whatsLeft(sheet, readRes(me));
+    if (left.length) rows.push(row("You have", left.join(" · ")));
+  }
+  const up = order.filter(entry => entry.kind === "enemy" && entry.status !== "down");
+  if (up.length) rows.push(row("Still up", up.map(entry => entry.name + (entry.status === "bloodied" ? " (" + foeLook(entry) + ")" : "")).join(", ")));
+  renderInto($("left-rows"), rows);
+  const beats = lastTimeBeats(posts, (state.party ?? []).map(member => member.name));
+  $("left-story").hidden = !beats.length;
+  renderInto($("left-beats"), beats.map(beat => { const item = element("li", ""); item.append(element("b", "", beat.title), element("span", "", (beat.round ? "Round " + beat.round + " · " : "") + beat.line)); return item; }));
+}
 const pauseFight = () => holdFight(pauseScene(state.combat, turnName()), "Paused. Nothing moves until you pick the fight back up, tonight or next week.");
 const pickUpFight = () => holdFight(resumeScene({
   combat: state.combat, up: turnName(), party: state.party, hp: state.hp,
   story: storyLeftOff(state.scenes)?.text ?? ""
 }), "");
+$("left-play").onclick = () => { playingOn = turnHeld(); drawCombat(); drawAttack(); };
 $("combat-pause").onclick = () => heldNow() ? pickUpFight() : pauseFight();
 function drawPause() {
   const held = heldNow();
@@ -10904,7 +10980,7 @@ function drawPause() {
   button.className = (held ? "cta" : "ghost") + " combat-stop";
   $("combat-dm").hidden = !isHost || Boolean(held); // one thing to do: pick it back up
   $("combat-held").hidden = !held;
-  if (held) setText("combat-held", held === "left" && isHost ? "⏸️ You left this fight mid-round. The enemies wait until you pick it back up." : "⏸️ The fight is paused.");
+  if (held) setText("combat-held", isHost ? "⏸️ Nothing moves until you pick it back up. The TV is showing the last time you fought." : "⏸️ Paused, just as you left it. The DM starts it again.");
 }
 // Paused or picked back up, seen on any screen: the bar and the button follow,
 // and whoever is up gets their call now (their turn may have come first).
@@ -13414,6 +13490,70 @@ function boardFeats(first) {
     if (show) boardShow({ type: "hero", ...show });
   }
 }
+// ⏸️ The TV while a fight is on hold: Dot's candlelit ruin, the fight's best
+// moments one at a time, and a crest that lights as each player's phone joins.
+// It steps aside for a while when the DM posts something new.
+const HOLD_BEAT_MS = 7000, HOLD_ASIDE_MS = 90000;
+function drawBoardHold(latest = null) {
+  if (!boardMode || !state) return;
+  const box = $("board-hold");
+  const held = !ended && state.combat ? heldNow() : "";
+  if (!held) {
+    box.hidden = true;
+    document.body.classList.remove("board-hold-on");
+    if (board.hold) { clearInterval(board.hold.timer); board.hold = null; }
+    return;
+  }
+  board.hold ??= { scene: latest?.id ?? null, aside: 0, beat: 0, beats: [], timer: setInterval(turnHoldBeat, HOLD_BEAT_MS) };
+  const hold = board.hold;
+  if (latest && hold.scene !== latest.id) {
+    hold.aside = hold.scene === null || String(latest.text).startsWith(FIGHT_PAUSED) ? 0 : Date.now() + HOLD_ASIDE_MS;
+    hold.scene = latest.id;
+  }
+  box.hidden = Date.now() < hold.aside;
+  document.body.classList.toggle("board-hold-on", !box.hidden);
+  if (box.hidden) return;
+  const combat = state.combat;
+  hold.beats = lastTimeBeats(heldPosts(), (state.party ?? []).map(member => member.name));
+  setText("board-hold-kicker", "⏸️ Round " + (Number(combat.round) || 1) + (foesLeft(combat) ? " · " + foesLeft(combat) : ""));
+  setText("board-hold-up", turnName() ? turnName().replace(/^The /, "") + " is up first" : "");
+  const present = hereSet();
+  renderInto($("board-hold-party"), fightersIn(state.party, combat, index => isSittingOut(combat, index)).map(({ index, name }) => {
+    const member = state.party[index], record = state.hp?.[name];
+    const item = element("li", "hold-hero is-" + partyHpStatus(record) + (present.has(index) ? " is-here" : ""));
+    const crest = document.createElement("img");
+    crest.alt = "";
+    crest.src = "art/crests/" + crestFor(member) + ".svg";
+    item.append(crest, element("strong", "", shortName(name)), element("span", "", (record ? (record.hp <= 0 ? "Down" : record.hp + " / " + record.max) : "") + (present.has(index) ? " · here" : "")));
+    return item;
+  }));
+  drawHoldBeat();
+}
+function drawHoldBeat() {
+  const hold = board.hold, beat = hold?.beats[hold.beat % Math.max(1, hold.beats.length)];
+  $("board-hold-beat").hidden = !beat;
+  if (!beat) return;
+  const key = beat.id + beat.title;
+  if (hold.shown === key) return;
+  hold.shown = key;
+  const card = $("board-hold-beat");
+  card.className = "hold-beat is-" + beat.kind;
+  void card.offsetWidth; // replay the entrance
+  card.classList.add("is-in");
+  const member = state.party.find(entry => entry.name === beat.hero);
+  $("board-hold-crest").src = "art/crests/" + crestFor(member) + ".svg";
+  setText("board-hold-round", "Last time" + (beat.round ? " · round " + beat.round : ""));
+  setText("board-hold-title", beat.title);
+  setText("board-hold-line", beat.line);
+}
+// Between moments, the page behind the lock costs nothing: a hidden tab waits.
+function turnHoldBeat() {
+  if (!board.hold || document.hidden) return;
+  if (board.hold.aside && Date.now() >= board.hold.aside) { board.hold.aside = 0; drawBoard(); }
+  if ($("board-hold").hidden) return;
+  board.hold.beat += 1;
+  drawHoldBeat();
+}
 function drawBoard() {
   if (!boardMode || !state) return;
   const first = board.seen === null;
@@ -13471,6 +13611,7 @@ function drawBoard() {
     board.passages = ended ? ["The session has ended."] : picture ? [picture.caption || "A handout from the DM"] : recap ? scenePassages(recap.body || "…") : credits ? [(credits.title || "That's a wrap") + ". To be continued…"] : chapter ? [chapter.title + (chapter.line ? ". " + chapter.line : "")] : parseCampScene(latest?.text) ? ["Spend your two evenings on your phone, any time before the next game."] : scenePassages(sceneText(latest) || "Waiting for the DM.");
     boardPage(0);
   }
+  drawBoardHold(latest);
   drawRiddleBoard(latest);
   drawVoteBoard();
   drawTavernBoard();
@@ -13687,7 +13828,7 @@ function drawBoard() {
   if (!board.here || first) board.here = new Set(rollCallNew(new Set(), hereNow, state.party.length));
   else for (const index of rollCallNew(board.here, hereNow, state.party.length)) {
     board.here.add(index);
-    const entrance = !combat && !ended ? heroEntrance(state.party[index], { title: $("table-title").textContent, hall: journal?.hall }) : null;
+    const entrance = (!combat || heldNow()) && !ended ? heroEntrance(state.party[index], { title: $("table-title").textContent, hall: journal?.hall }) : null;
     if (entrance) boardShow({ type: "hero", ...entrance });
   }
   board.dying = ended ? [] : dyingNow(state.party, state.hp, deathCounts());

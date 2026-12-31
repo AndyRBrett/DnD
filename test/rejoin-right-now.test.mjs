@@ -48,11 +48,11 @@ test("the line goes on the card only when the card is on screen", async () => {
   const { default: vm } = await import("node:vm");
   const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
   const code = app.slice(app.indexOf("function showRightNow()"), app.indexOf("// One refresh at a time"));
-  const run = ({ tab, cardHidden }) => {
+  const run = ({ tab, cardHidden, held = "" }) => {
     const elements = { "catch-up": { hidden: cardHidden }, "catch-up-now": { hidden: true, textContent: "" } };
     const pops = [];
     const context = vm.createContext({ boardMode: false, document: { hidden: false }, currentTab: tab, rejoining: false,
-      $: id => elements[id], tableRightNow: () => "Round 2: your turn.", statusPop: (...args) => pops.push(args) });
+      $: id => elements[id], tableRightNow: () => "Round 2: your turn.", heldNow: () => held, statusPop: (...args) => pops.push(args) });
     vm.runInContext(code + "\nshowRightNow();", context);
     return { now: elements["catch-up-now"], pops };
   };
@@ -65,4 +65,6 @@ test("the line goes on the card only when the card is on screen", async () => {
     assert.equal(shown.now.hidden, true);
     assert.deepEqual(shown.pops, [["👋 Welcome back. Round 2: your turn.", "status", false, 8000]]);
   }
+  // A paused fight's card already says it on the Combat tab.
+  assert.deepEqual(run({ tab: "combat", cardHidden: false, held: "paused" }).pops, []);
 });
